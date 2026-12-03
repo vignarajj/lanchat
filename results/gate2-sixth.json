@@ -1,0 +1,10 @@
+{
+  "kind": "phase0-gate2-sixth-reject",
+  "room": "G28592",
+  "exportedAt": "2026-12-03T11:09:40.779Z",
+  "sixthLog": [
+    "16:39:40 server: room-full — room already has 5 peers",
+    "16:39:40 signaling connected",
+    "16:39:40 signaling wss://172.16.16.196:8443 room G28592 as opM4"
+  ]
+}

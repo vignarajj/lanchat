@@ -1,0 +1,89 @@
+{
+  "kind": "phase0-gate2-filefanout",
+  "room": "G28592",
+  "exportedAt": "2026-12-03T11:09:37.784Z",
+  "fileRows": [
+    {
+      "key": "2:p75",
+      "test": "file",
+      "to": "opM1",
+      "sent": 1,
+      "total": 1,
+      "acked": 0,
+      "seenI": {},
+      "dupes": 0,
+      "times": [],
+      "sha": "match",
+      "notes": "recv ok=true local sha 14177a4b5aa1…",
+      "recvMs": null,
+      "sentMs": 2624
+    },
+    {
+      "key": "2:p76",
+      "test": "file",
+      "to": "opM2",
+      "sent": 1,
+      "total": 1,
+      "acked": 0,
+      "seenI": {},
+      "dupes": 0,
+      "times": [],
+      "sha": "match",
+      "notes": "recv ok=true local sha 14177a4b5aa1…",
+      "recvMs": null,
+      "sentMs": 3840
+    },
+    {
+      "key": "2:p77",
+      "test": "file",
+      "to": "opM3",
+      "sent": 1,
+      "total": 1,
+      "acked": 0,
+      "seenI": {},
+      "dupes": 0,
+      "times": [],
+      "sha": "match",
+      "notes": "recv ok=true local sha 14177a4b5aa1…",
+      "recvMs": null,
+      "sentMs": 3281
+    },
+    {
+      "key": "2:p78",
+      "test": "file",
+      "to": "op63",
+      "sent": 1,
+      "total": 1,
+      "acked": 0,
+      "seenI": {},
+      "dupes": 0,
+      "times": [],
+      "sha": "match",
+      "notes": "recv ok=true local sha 14177a4b5aa1…",
+      "recvMs": null,
+      "sentMs": 4225
+    }
+  ],
+  "creatorPeers": [
+    {
+      "firstMs": 27,
+      "pairType": "host ↔ host",
+      "nick": "opM1"
+    },
+    {
+      "firstMs": 17,
+      "pairType": "host ↔ host",
+      "nick": "opM2"
+    },
+    {
+      "firstMs": 14,
+      "pairType": "host ↔ host",
+      "nick": "opM3"
+    },
+    {
+      "firstMs": 119,
+      "pairType": "host ↔ host",
+      "nick": "op63"
+    }
+  ]
+}

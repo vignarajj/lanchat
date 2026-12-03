@@ -1,0 +1,25 @@
+{
+  "kind": "phase0-gate2-hostkill",
+  "exportedAt": "2026-12-03T11:13:11.302Z",
+  "room": "G28592",
+  "hostWas": "opM0",
+  "survivors": {
+    "opM1": {
+      "connectionFailed": 1,
+      "icestate": ",,"
+    },
+    "opM2": {
+      "connectionFailed": 1,
+      "icestate": ",,"
+    },
+    "opM3": {
+      "connectionFailed": 1,
+      "icestate": ",,"
+    },
+    "op63": {
+      "connectionFailed": 2,
+      "icestate": ",,"
+    }
+  },
+  "survivorsNoticed": false
+}

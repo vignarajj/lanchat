@@ -1,0 +1,34 @@
+{
+  "kind": "phase0-gate2-serverkill-rejoin",
+  "exportedAt": "2026-12-03T11:13:03.471Z",
+  "room": "RJHJM3",
+  "results": {
+    "opM0": "clicked",
+    "opM1": "clicked",
+    "opM2": "clicked",
+    "opM3": "clicked",
+    "op63": "clicked"
+  },
+  "creatorPeers": [
+    {
+      "firstMs": 10,
+      "pairType": "host ↔ host",
+      "nick": "opM1"
+    },
+    {
+      "firstMs": 10,
+      "pairType": "host ↔ host",
+      "nick": "opM2"
+    },
+    {
+      "firstMs": 8,
+      "pairType": "host ↔ host",
+      "nick": "opM3"
+    },
+    {
+      "firstMs": 143,
+      "pairType": "host ↔ host",
+      "nick": "op63"
+    }
+  ]
+}
