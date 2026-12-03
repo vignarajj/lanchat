@@ -1,0 +1,17 @@
+pre  (57ms) mac: {"selfId":"p10","room":"G23482","nick":"opM0","peers":[{"nick":"opM1","dc":"open","firstMs":8,"pairType":"host ↔ host"},{"nick":"opM2","dc":"open","firstMs":7,"pairType":"host ↔ host"},{"nick":"opM3","dc":"open","firstMs":7,"pairType":"host ↔ host"}]}
+pre  (57ms) phone: {"selfId":"p14","room":"G23482","nick":"op63","peers":[{"nick":"opM0","dc":"open","firstMs":0,"pairType":"host ↔ prflx"},{"nick":"opM1","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM2","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM3","dc":"null","firstMs":null,"pairType":"(pending)"}]}
+pre  open dcs: mac=3 phone=1
+post (60ms) text fired (N=100 → all open peers)
+post (466ms) TEXT FLOW AFTER SLEEP: [{"sent":100,"total":100,"acked":100,"dupes":0},{"sent":100,"total":100,"acked":100,"dupes":0},{"sent":100,"total":100,"acked":100,"dupes":0}]
+VERDICT: SURVIVED — DataChannel alive and passing traffic after 5-min screen-off
+post phone state: {"selfId":"p14","room":"G23482","nick":"op63","peers":[{"nick":"opM0","dc":"open","firstMs":0,"pairType":"host ↔ prflx"},{"nick":"opM1","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM2","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM3","dc":"null","firstMs":null,"pairType":"(pending)"}]}
+phone btnText fired; waiting for Mac acks…
+file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:18
+const until = async (fn, timeout, label) => { const end = Date.now() + timeout; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch {} await new Promise(r => setTimeout(r, 400)); } throw new Error(`timeout ${label}: ${JSON.stringify(last)}`); };
+                                                                                                                                                                                                                                    ^
+
+Error: timeout phone-sent acks: null
+    at until (file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:18:229)
+    at async file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:24:14
+
+Node.js v26.7.0

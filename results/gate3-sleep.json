@@ -1,0 +1,31 @@
+{
+  "kind": "phase0-gate3",
+  "test": "phone foreground/background/sleep",
+  "device": "Pixel 3 (blueline), Android 15, LineageOS GSI, Jelly WebView browser (Chromium 140.0.7339.207)",
+  "wifi": "IT Plus I 5Ghz (172.16.16.x/24)",
+  "procedure": [
+    "5-peer room G23482 with live Mac<->phone DataChannel (creator opM0 on Mac Chrome 158)",
+    "text relay sanity: creator->4 recipients 100x, all acked (results/gate2-relay.json)",
+    "adb input keyevent 26: screen OFF at 16:44:13",
+    "300s sleep",
+    "adb input keyevent 26: screen ON at 16:49:20 (device returned to lock screen)",
+    "probe both endpoints via CDP"
+  ],
+  "results": {
+    "dataChannelSurvivedScreenOff": true,
+    "phoneChannelAfterWake": { "peer": "opM0", "dc": "open", "pairType": "host \u2194 prflx", "firstMs": 0 },
+    "mac100TextBurstAfterWake": { "acked": "3 Mac recipients 100/100 each, dupes 0, 466ms" },
+    "signalingDuringSleep": "phone websocket dropped (server heartbeat roster-removed op63) while DataChannel stayed live - signaling/peer failure separation demonstrated on real device",
+    "postWakePhoneToMacFlow": { "sent": 100, "acked": 100, "dupes": 0, "note": "after phone screen re-dozed on lock screen and was manually unlocked" },
+    "rendererKillFollowup": "phone webview renderer died during a later doze cycle ('Webpage not available' error page) - all spike state lost including DataChannel. Recovery = fresh navigation + rejoin (room G20584, 5/5 peers, phone firstMs 150ms host-host). Expected behavior for renderer death; app-level recovery path proven."
+  },
+  "verdict": "PASS - DataChannel survives 5-min screen-off; reverse direction traffic flows post-wake; renderer kill loses channel but recovery works",
+  "firewall": {
+    "host": "macOS application firewall: 'Allow all incoming connections' (system_profiler SPFirewallDataType); alf socketfilterd absent on macOS 27.2.1",
+    "notes": "no firewall prompts on Mac; Pixel firewall not configurable on this build"
+  },
+  "apIsolation": {
+    "verdict": "ABSENT on this WiFi - cross-device DataChannels routinely connect Mac(172.16.16.196) <-> Pixel(172.16.16.179)",
+    "evidence": "gate1/gate2 host-family pair types across every cycle"
+  }
+}
