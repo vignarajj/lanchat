@@ -1,0 +1,213 @@
+// LAN Chat signaling server — Phase 0.
+//
+// One HTTPS port serves both the WSS signaling endpoint for `ws` and the
+// static contents of spike/www, so pilot devices only need one trusted
+// origin. Responsibilities (and nothing more): room codes, roster,
+// heartbeat, and SDP/ICE relay routing. Payload traffic must never appear
+// on this process; the spike pages enforce that contract over DataChannels.
+
+import { readFile } from "node:fs/promises";
+import { createServer as createHttps, type Server as HttpsServer } from "node:https";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer, type WebSocket } from "ws";
+import { RoomStore, type Room } from "./rooms.ts";
+import { parseClientMessage, type ClientMessage, type ServerMessage } from "./protocol.ts";
+
+const HEARTBEAT_MS = 15_000;
+const HEARTBEAT_MISSES = 2;
+const SWEEP_MS = 10_000;
+
+interface Client {
+  id: string;
+  socket: WebSocket;
+  misses: number;
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const staticRoot = path.join(here, "..", "..", "spike", "www");
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
+/** Serves spike/www; rejects traversal. Exported for tests. */
+export function serveStatic(rootDir: string = staticRoot) {
+  return (req: IncomingMessage, res: ServerResponse): void => {
+    const filePath = (req.url ?? "/").split("?")[0]!;
+    if (filePath.includes("..")) {
+      res.writeHead(400).end("bad path");
+      return;
+    }
+    const target = filePath.endsWith("/") || filePath === "/" ? "index.html" : filePath;
+    readFile(path.join(rootDir, target))
+      .then((body) => {
+        const ext = path.extname(target).toLowerCase();
+        res.writeHead(200, { "content-type": MIME[ext] ?? "application/octet-stream" });
+        res.end(body);
+      })
+      .catch(() => res.writeHead(404).end("not found"));
+  };
+}
+
+export interface ServerOptions {
+  /** PEM material produced by scripts/gen-certs.sh. */
+  key: Buffer;
+  cert: Buffer;
+  staticHandler?: (req: IncomingMessage, res: ServerResponse) => void;
+  /** Overrides keep the heartbeat/sweep timers honest in fast tests. */
+  heartbeatMs?: number;
+  sweepMs?: number;
+  /** Fixed port for the operator-facing entrypoint; tests keep 0 (ephemeral). */
+  port?: number;
+}
+
+export interface RunningServer {
+  httpsServer: HttpsServer;
+  port: number;
+  stop: () => Promise<void>;
+}
+
+let nextPeerId = 0;
+
+export function startServer(store: RoomStore, options: ServerOptions): Promise<RunningServer> {
+  return new Promise((resolve, reject) => {
+    const httpsServer = createHttps({
+      key: options.key,
+      cert: options.cert,
+    }, options.staticHandler ?? serveStatic());
+
+    const wss = new WebSocketServer({ server: httpsServer });
+    const clients = new Map<string, Client>();
+
+    const send = (client: Client, message: ServerMessage): void => {
+      if (client.socket.readyState === client.socket.OPEN) {
+        client.socket.send(JSON.stringify(message));
+      }
+    };
+
+    const broadcast = (room: Room, message: ServerMessage, exceptId?: string): void => {
+      for (const peer of room.peers.values()) {
+        if (peer.alive && peer.id !== exceptId) {
+          const client = clients.get(peer.id);
+          if (client) send(client, message);
+        }
+      }
+    };
+
+    const leaveRoom = (id: string): void => {
+      const removed = store.remove(id);
+      if (removed?.changed) {
+        broadcast(removed.room, { type: "peers", peers: store.liveRoster(removed.room) });
+      }
+    };
+
+    wss.on("connection", (socket: WebSocket) => {
+      const id = `p${nextPeerId++}`;
+      const client: Client = { id, socket, misses: 0 };
+      clients.set(id, client);
+
+      socket.on("message", (data) => {
+        let parsed: ClientMessage | null;
+        try {
+          parsed = parseClientMessage(JSON.parse(data.toString()));
+        } catch {
+          parsed = null;
+        }
+        if (!parsed) {
+          send(client, { type: "error", code: "bad-frame", message: "unrecognized message" });
+          return;
+        }
+        if (parsed.type === "join") {
+          const result = store.join(parsed.room, id, parsed.nick);
+          if (!result.ok) {
+            send(client, { type: "error", code: result.code, message: result.message });
+            return;
+          }
+          send(client, { type: "joined", ...result.self, room: parsed.room, peers: result.peers });
+          broadcast(store.roomOf(parsed.room)!, { type: "peers", peers: result.peers }, id);
+          return;
+        }
+        if (parsed.type === "leave") {
+          leaveRoom(id);
+          return;
+        }
+        // relay: connection setup only (sdp / ice)
+        const outcome = store.route(id, parsed.to);
+        const hit = store.find(id);
+        const target = outcome === "delivered" ? clients.get(parsed.to) : undefined;
+        if (outcome !== "delivered" || !target || !hit) {
+          send(client, {
+            type: "error",
+            code: outcome,
+            message: outcome === "unknown-peer" ? "no such peer" : "you are not in a room",
+          });
+          return;
+        }
+        send(target, {
+          type: "relay",
+          from: { id: client.id, nick: hit.peer.nick },
+          kind: parsed.kind,
+          payload: parsed.payload,
+        });
+      });
+
+      socket.on("pong", () => { client.misses = 0; });
+      socket.on("close", () => {
+        leaveRoom(id);
+        clients.delete(id);
+      });
+      socket.on("error", () => socket.terminate());
+    });
+
+    const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
+    const sweepMs = options.sweepMs ?? SWEEP_MS;
+
+    const heartbeat = setInterval(() => {
+      for (const client of clients.values()) {
+        client.misses += 1;
+        if (client.misses >= HEARTBEAT_MISSES) {
+          client.socket.terminate();
+          continue;
+        }
+        client.socket.ping();
+      }
+    }, heartbeatMs);
+
+    const sweeper = setInterval(() => {
+      for (const room of store.sweep()) {
+        const live = store.roomOf(room.code);
+        if (live) {
+          broadcast(live, { type: "peers", peers: store.liveRoster(live) });
+        }
+      }
+    }, sweepMs);
+
+    httpsServer.once("error", reject);
+    httpsServer.listen(options.port ?? 0, "0.0.0.0", () => {
+      const address = httpsServer.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("server did not bind a port"));
+        return;
+      }
+      resolve({
+        httpsServer,
+        port: address.port,
+        stop: async () => {
+          clearInterval(heartbeat);
+          clearInterval(sweeper);
+          wss.clients.forEach((ws) => ws.terminate());
+          await new Promise<void>((res) => wss.close(() => res()));
+          httpsServer.closeAllConnections();
+          await new Promise<void>((res) => httpsServer.close(() => res()));
+        },
+      });
+    });
+  });
+}

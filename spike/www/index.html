@@ -1,0 +1,78 @@
+<!doctype html>
+<!--
+  Phase 0 spike — disposable. No product UI lives here.
+  Runs over trusted HTTPS/WSS from the LAN host; proves host-only WebRTC
+  DataChannels between two or five devices on the pilot network.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAN Chat — Phase 0 spike</title>
+<style>
+  :root { color-scheme: dark; font-family: ui-monospace, monospace; }
+  body { margin: 0 auto; max-width: 780px; padding: 1rem; font-size: 14px; }
+  section { border: 1px solid #444; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+  h1 { font-size: 16px; } h2 { font-size: 13px; margin: 0 0 0.5rem; color: #9ecbff; }
+  input, button, select { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #666; background: #222; color: #eee; }
+  button { cursor: pointer; } button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { border-color: #9ecbff; }
+  ul.log { height: 200px; overflow-y: auto; list-style: none; padding: 0; font-size: 12px; }
+  ul.log li { padding: 1px 0; border-bottom: 1px dotted #333; word-break: break-all; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td, th { border: 1px solid #444; padding: 3px 6px; text-align: left; }
+  .ok { color: #7dd487; } .bad { color: #ff8080; } .dim { color: #999; }
+  .peers span { display: inline-block; border: 1px solid #555; border-radius: 4px; padding: 2px 8px; margin: 2px; }
+  pre { white-space: pre-wrap; font-size: 11px; color: #bbb; }
+</style>
+</head>
+<body>
+<h1>LAN Chat — Phase 0 spike</h1>
+<p class="dim">Host-only ICE (no STUN/TURN), DataChannels, in-memory signaling.
+Evidence exports as JSON — keep them for the Phase 0 report.</p>
+
+<section>
+  <h2>1. Signaling</h2>
+  <label>Signaling URL <input id="sigUrl" size="40" placeholder="wss://…/signal"></label>
+  <label>Room code <input id="room" size="8" maxlength="6" style="text-transform:uppercase"></label>
+  <label>Nick <input id="nick" size="12"></label>
+  <label>ICE mode
+    <select id="iceMode">
+      <option value="host-only" selected>host-only (plan)</option>
+      <option value="public">+ public STUN (contrast only)</option>
+    </select>
+  </label>
+  <button id="btnJoin" class="primary">Create / Join</button>
+  <button id="btnLeave" disabled>Leave</button>
+  <div class="peers" id="peers"></div>
+</section>
+
+<section>
+  <h2>2. Peer connections</h2>
+  <button id="btnOffer" disabled class="primary">Offer to all peers</button>
+  <table id="dcTable"><thead><tr><th>Peer</th><th>State</th><th>Candidate pair</th><th>First ms</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>3. Tests</h2>
+  <p class="dim">Text: N messages, each acked by the receiver. File: generated
+  random bytes, streamed in 16 KiB chunks with backpressure, SHA-256 checked
+  both sides. Relay: host forwards a short payload to every joiner (Approach A).</p>
+  <label>N <input id="n" type="number" value="100" min="1" max="1000" size="4"></label>
+  <label>Payload <input id="payloadCap" type="number" value="2048" min="16" max="7168" size="5"></label>
+  <label>Size <input id="fileSize" type="number" value="25" min="0.02" max="40" step="0.02" size="6"></label> MiB
+  <button id="btnText" disabled>Text → all</button>
+  <button id="btnFile" disabled>File → all</button>
+  <button id="btnRelay" disabled>Relay (host only)</button>
+  <button id="btnExport" disabled>Export results JSON</button>
+  <table id="resTable"><thead><tr><th>Test</th><th>To</th><th>Sent/Total</th><th>Acked/Total</th><th>Dupes</th><th>Min/Avg/Max ms</th><th>SHA</th><th>Notes</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>4. Log</h2>
+  <ul class="log" id="log"></ul>
+</section>
+
+<script type="module" src="./spike.js"></script>
+</body>
+</html>
