@@ -6,3 +6,4 @@ certs/
 *.crt
 results/*.json
 .DS_Store
+.spike-chrome/

@@ -375,7 +375,10 @@ $("btnFile").onclick = async () => {
   const mib = Number($("fileSize").value);
   const run = beginRun("file");
   const bytes = new Uint8Array(Math.round(mib * 1024 * 1024));
-  crypto.getRandomValues(bytes);
+  // crypto.getRandomValues caps a single call at 65536 bytes — fill in segments.
+  for (let o = 0; o < bytes.length; o += 65536) {
+    crypto.getRandomValues(bytes.subarray(o, Math.min(o + 65536, bytes.length)));
+  }
   const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
   log.info(`file: ${mib} MiB → ${openPeers().length} peers (sha ${sha.slice(0, 12)}…)`);
   for (const peer of openPeers()) {
@@ -459,7 +462,9 @@ function onChunk(peer, buffer) {
   inbound.got += buffer.byteLength;
 }
 
-// --- export -------------------------------------------------------------------------
+// --- wiring -------------------------------------------------------------------------
+
+$("btnJoin").onclick = connectSig;
 
 $("btnExport").onclick = () => {
   const payload = {
@@ -520,3 +525,6 @@ const hex = (buffer) =>
 $("sigUrl").value = defaultSignalUrl();
 $("nick").value = "op" + (10 + Math.floor(Math.random() * 90));
 updateButtons();
+
+// --- debug/evidence export for CDP driver (harmless read handle) -------------
+window.__spike = state;
