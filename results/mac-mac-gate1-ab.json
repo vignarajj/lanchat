@@ -1,0 +1,83 @@
+{
+  "kind": "phase0-gate1-macmac",
+  "direction": "ab",
+  "room": "MK9016",
+  "exportedAt": "2026-12-03T10:16:44.605Z",
+  "offerer": "opMac",
+  "answerer": "opMac2",
+  "offererState": {
+    "selfId": "p29",
+    "room": "MK9016",
+    "iceMode": "host-only",
+    "peers": [
+      [
+        "p30",
+        {
+          "nick": "opMac2",
+          "dc": "open",
+          "firstMs": 10,
+          "pairType": "host ↔ host",
+          "offered": false,
+          "wasOfferer": true
+        }
+      ]
+    ],
+    "nResults": 2,
+    "rows": [
+      {
+        "test": "file",
+        "to": "opMac2",
+        "sent": 1,
+        "acked": 0,
+        "dupes": 0,
+        "notes": "recv ok=true local sha 0b0a9c2e0a65…",
+        "sha": "match"
+      }
+    ],
+    "log": [
+      "15:46:40 file: 25 MiB → 1 peers (sha 0b0a9c2e0a65…)",
+      "15:46:39 text: 100 × 2048B → each open peer, per-message ack",
+      "15:46:39 pair with opMac2: host ↔ host",
+      "15:46:39 channel open → opMac2 (firstMs 10)",
+      "15:46:39 host mode: this tab relays for the group (Approach A)",
+      "15:46:39 offer → opMac2 (expires in 60s)",
+      "15:46:39 peer in roster: opMac2",
+      "15:46:39 joined as p29",
+      "15:46:39 signaling connected",
+      "15:46:39 signaling wss://localhost:8443 room MK9016 as opMac"
+    ]
+  },
+  "answererState": {
+    "selfId": "p30",
+    "room": "MK9016",
+    "iceMode": "host-only",
+    "peers": [
+      [
+        "p29",
+        {
+          "nick": "opMac",
+          "dc": "open",
+          "firstMs": 0,
+          "pairType": "host ↔ host",
+          "offered": false,
+          "wasOfferer": false
+        }
+      ]
+    ],
+    "nResults": 0,
+    "rows": null,
+    "log": [
+      "15:46:44 file from opMac: SHA verified (25 MiB, recv 4318 ms)",
+      "15:46:40 incoming 25 MiB from opMac",
+      "15:46:39 pair with opMac: host ↔ host",
+      "15:46:39 channel open → opMac (firstMs 0)",
+      "15:46:39 channel open from opMac",
+      "15:46:39 peer in roster: opMac",
+      "15:46:39 joined as p30",
+      "15:46:39 signaling connected",
+      "15:46:39 signaling wss://localhost:8443 room MK9016 as opMac2"
+    ]
+  },
+  "offererConsole": [],
+  "answererConsole": []
+}

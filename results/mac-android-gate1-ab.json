@@ -1,0 +1,323 @@
+{
+  "kind": "phase0-gate1-mac-android",
+  "direction": "ab",
+  "room": "PY0599",
+  "exportedAt": "2026-12-03T10:59:45.003Z",
+  "offerer": "opMac",
+  "answerer": "op63",
+  "senderDevice": "mac",
+  "connectCycles": [
+    {
+      "cycle": 1,
+      "senderOpen": [
+        {
+          "firstMs": 134,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 2,
+      "senderOpen": [
+        {
+          "firstMs": 107,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "(pending)",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 3,
+      "senderOpen": [
+        {
+          "firstMs": 104,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "(pending)",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 4,
+      "senderOpen": [
+        {
+          "firstMs": 103,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 5,
+      "senderOpen": [
+        {
+          "firstMs": 109,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 6,
+      "senderOpen": [
+        {
+          "firstMs": 104,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 7,
+      "senderOpen": [
+        {
+          "firstMs": 123,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 8,
+      "senderOpen": [
+        {
+          "firstMs": 99,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "host ↔ prflx",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 9,
+      "senderOpen": [
+        {
+          "firstMs": 99,
+          "pairType": "host ↔ host",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 1,
+          "pairType": "(pending)",
+          "nick": "opMac"
+        }
+      ]
+    },
+    {
+      "cycle": 10,
+      "senderOpen": [
+        {
+          "firstMs": 92,
+          "pairType": "(pending)",
+          "nick": "op63"
+        }
+      ],
+      "receiverOpen": [
+        {
+          "firstMs": 0,
+          "pairType": "(pending)",
+          "nick": "opMac"
+        }
+      ]
+    }
+  ],
+  "macState": {
+    "selfId": "p45",
+    "room": "PY0599",
+    "nick": "opMac",
+    "btnJoinDisabled": true,
+    "btnLeaveDisabled": false,
+    "roomField": "PY0599",
+    "nickField": "opMac",
+    "peers": [
+      [
+        "p33",
+        {
+          "nick": "op63",
+          "dc": "open",
+          "firstMs": 92,
+          "pairType": "(pending)",
+          "offered": false,
+          "wasOfferer": true
+        }
+      ]
+    ],
+    "rows": [
+      {
+        "test": "file",
+        "to": "op63",
+        "sent": 1,
+        "acked": 0,
+        "dupes": 0,
+        "notes": "recv ok=true local sha 3c573cb47aea…",
+        "sha": "match"
+      }
+    ],
+    "log": [
+      "16:29:40 file: 25 MiB → 1 peers (sha 3c573cb47aea…)",
+      "16:29:39 text: 100 × 2048B → each open peer, per-message ack",
+      "16:29:39 channel open → op63 (firstMs 92)",
+      "16:29:39 host mode: this tab relays for the group (Approach A)",
+      "16:29:39 offer → op63 (expires in 60s)",
+      "16:29:39 peer in roster: op63",
+      "16:29:39 joined as p45",
+      "16:29:39 signaling connected",
+      "16:29:39 signaling wss://172.16.16.196:8443 room PY0599 as opMac",
+      "16:29:39 signaling closed — open DataChannels are independent",
+      "16:29:39 channel closed → op63",
+      "16:29:39 left room; results cleared",
+      "16:29:38 pair with op63: host ↔ host",
+      "16:29:38 channel open → op63 (firstMs 99)",
+      "16:29:38 host mode: this tab relays for the group (Approach A)",
+      "16:29:38 offer → op63 (expires in 60s)",
+      "16:29:38 peer in roster: op63",
+      "16:29:38 joined as p44",
+      "16:29:38 signaling connected",
+      "16:29:38 signaling wss://172.16.16.196:8443 room PY0599 as opMac",
+      "16:29:38 signaling closed — open DataChannels are independent",
+      "16:29:38 channel closed → op63",
+      "16:29:38 left room; results cleared",
+      "16:29:38 pair with op63: host ↔ host",
+      "16:29:38 channel open → op63 (firstMs 99)",
+      "16:29:38 host mode: this tab relays for the group (Approach A)",
+      "16:29:38 offer → op63 (expires in 60s)",
+      "16:29:38 peer in roster: op63",
+      "16:29:38 joined as p43",
+      "16:29:38 signaling connected",
+      "16:29:38 signaling wss://172.16.16.196:8443 room PY0599 as opMac",
+      "16:29:38 signaling closed — open DataChannels are independent",
+      "16:29:38 channel closed → op63",
+      "16:29:38 left room; results cleared",
+      "16:29:37 pair with op63: host ↔ host",
+      "16:29:37 channel open → op63 (firstMs 123)",
+      "16:29:37 host mode: this tab relays for the group (Approach A)",
+      "16:29:37 offer → op63 (expires in 60s)",
+      "16:29:37 peer in roster: op63",
+      "16:29:37 joined as p42"
+    ]
+  },
+  "phoneState": {
+    "selfId": "p33",
+    "room": "PY0599",
+    "nick": "op63",
+    "btnJoinDisabled": true,
+    "btnLeaveDisabled": false,
+    "roomField": "PY0599",
+    "nickField": "op63",
+    "peers": [
+      [
+        "p45",
+        {
+          "nick": "opMac",
+          "dc": "open",
+          "firstMs": 0,
+          "pairType": "(pending)",
+          "offered": false,
+          "wasOfferer": false
+        }
+      ]
+    ],
+    "rows": null,
+    "log": [
+      "4:29:44 PM file from opMac: SHA verified (25 MiB, recv 3865 ms)",
+      "4:29:40 PM incoming 25 MiB from opMac",
+      "4:29:39 PM channel open → opMac (firstMs 0)",
+      "4:29:39 PM channel open from opMac",
+      "4:29:39 PM peer in roster: opMac",
+      "4:29:39 PM channel closed → opMac",
+      "4:29:38 PM channel open → opMac (firstMs 1)",
+      "4:29:38 PM channel open from opMac",
+      "4:29:38 PM peer in roster: opMac",
+      "4:29:38 PM channel closed → opMac",
+      "4:29:38 PM pair with opMac: host ↔ prflx",
+      "4:29:38 PM channel open → opMac (firstMs 1)",
+      "4:29:38 PM channel open from opMac",
+      "4:29:38 PM peer in roster: opMac",
+      "4:29:38 PM channel closed → opMac",
+      "4:29:37 PM pair with opMac: host ↔ prflx",
+      "4:29:37 PM channel open → opMac (firstMs 1)",
+      "4:29:37 PM channel open from opMac",
+      "4:29:37 PM peer in roster: opMac",
+      "4:29:37 PM channel closed → opMac",
+      "4:29:37 PM pair with opMac: host ↔ prflx",
+      "4:29:37 PM channel open → opMac (firstMs 1)",
+      "4:29:37 PM channel open from opMac",
+      "4:29:37 PM peer in roster: opMac",
+      "4:29:37 PM channel closed → opMac",
+      "4:29:36 PM pair with opMac: host ↔ prflx",
+      "4:29:36 PM channel open → opMac (firstMs 1)",
+      "4:29:36 PM channel open from opMac",
+      "4:29:36 PM peer in roster: opMac",
+      "4:29:36 PM channel closed → opMac",
+      "4:29:36 PM pair with opMac: host ↔ prflx",
+      "4:29:36 PM channel open → opMac (firstMs 1)",
+      "4:29:36 PM channel open from opMac",
+      "4:29:36 PM peer in roster: opMac",
+      "4:29:36 PM channel closed → opMac",
+      "4:29:35 PM channel open → opMac (firstMs 1)",
+      "4:29:35 PM channel open from opMac",
+      "4:29:35 PM peer in roster: opMac",
+      "4:29:35 PM channel closed → opMac",
+      "4:29:35 PM channel open → opMac (firstMs 1)"
+    ]
+  },
+  "senderConsole": [],
+  "receiverConsole": []
+}
