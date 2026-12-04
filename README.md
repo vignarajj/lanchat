@@ -5,9 +5,10 @@ hosted by their creator, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-Currently at **Phase 1** (app/server foundation with room-scoped direct
-channels, per `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`). Phase 0
-feasibility evidence lives in `docs/PHASE_0_REPORT.md`.
+Currently at **Phase 1 complete** (app/server foundation with room-scoped
+direct channels, per `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`).
+Evidence: `docs/PHASE_0_REPORT.md` (feasibility) and
+`docs/PHASE_1_REPORT.md` (foundation + device acceptance).
 
 ## Layout
 
@@ -20,7 +21,7 @@ app/      Svelte 5 + Vite + Tailwind 4: the product shell — join flow with
           negotiation, bounded ≤30s reconnect). Chat surfaces arrive next.
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
 docs/     protocol-events.md (wire inventory), PHASE_0_REPORT.md,
-          PHASE_0_RUNBOOK.md, PLAN_STATUS.md, decisions/
+          PHASE_0_RUNBOOK.md, PHASE_1_REPORT.md, PLAN_STATUS.md, decisions/
 scripts/  gen-certs.sh — self-signed cert, SAN = localhost + LAN IPs
 ```
 
