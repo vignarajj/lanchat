@@ -1,0 +1,30 @@
+import { fileURLToPath, URL } from "node:url";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { defineConfig } from "vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
+
+const repoRoot = path.resolve(fileURLToPath(import.meta.url), "..", "..");
+
+// Dev server reuses the operator self-signed certs so every device sees one
+// trusted origin story: same CA as the signaling server on :8443.
+const https = {
+  key: readFileSync(path.join(repoRoot, "certs", "key.pem")),
+  cert: readFileSync(path.join(repoRoot, "certs", "cert.pem")),
+};
+
+export default defineConfig({
+  plugins: [tailwindcss(), svelte()],
+  resolve: {
+    alias: {
+      // Single source of truth for the wire protocol: the server package.
+      "@protocol": fileURLToPath(new URL("../server/src/protocol.ts", import.meta.url)),
+    },
+  },
+  server: {
+    https,
+    port: 5174,
+    strictPort: true,
+  },
+});

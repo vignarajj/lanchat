@@ -13,13 +13,12 @@
   },
   "scripts": {
     "dev": "tsx server/run.ts",
+    "app": "pnpm --filter @lanchat/app dev",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
+    "check": "vitest run && tsc --noEmit",
     "gen:certs": "bash scripts/gen-certs.sh"
-  },
-  "dependencies": {
-    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

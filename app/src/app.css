@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  /* Pilot theme tokens (plan §9 1.1): dark slate surfaces, cyan accents.
+     Values mirror the reference screens; components reference only tokens. */
+  --color-surface-0: #0b1220;
+  --color-surface-1: #111a2c;
+  --color-surface-2: #1a2540;
+  --color-line: #24304e;
+  --color-ink: #e6edf7;
+  --color-ink-dim: #8fa3c0;
+  --color-accent: #22d3ee;
+  --color-accent-ink: #06222c;
+  --color-good: #34d399;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+
+  --radius-card: 1rem;
+}
+
+html,
+body {
+  color: var(--color-ink);
+  background: var(--color-surface-0);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

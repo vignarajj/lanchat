@@ -13,7 +13,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { RoomStore, type Room } from "./rooms.ts";
-import { parseClientMessage, type ClientMessage, type ServerMessage } from "./protocol.ts";
+import {
+  FRAME_LIMIT,
+  FRAME_VIOLATION_LIMIT,
+  FRAME_WINDOW_MS,
+  PROTOCOL_VERSION,
+  parseClientMessage,
+  type ClientMessage,
+  type ServerMessage,
+} from "./protocol.ts";
 
 const HEARTBEAT_MS = 15_000;
 const HEARTBEAT_MISSES = 2;
@@ -23,6 +31,11 @@ interface Client {
   id: string;
   socket: WebSocket;
   misses: number;
+  /** Timestamps of data frames inside the current throttle window. */
+  frameTimes: number[];
+  /** Windows in which the client exceeded the frame limit. */
+  throttleViolations: number;
+  throttleWarned: boolean;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -66,6 +79,12 @@ export interface ServerOptions {
   sweepMs?: number;
   /** Fixed port for the operator-facing entrypoint; tests keep 0 (ephemeral). */
   port?: number;
+  /**
+   * Extra browser origins allowed to open the signaling socket. Same-origin
+   * traffic (the single-8443 contract) is always allowed; the Vite dev server
+   * origin is added here during development.
+   */
+  allowedOrigins?: string[];
 }
 
 export interface RunningServer {
@@ -108,12 +127,60 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       }
     };
 
-    wss.on("connection", (socket: WebSocket) => {
+    /** Same-origin or explicitly allowed; absent Origin (non-browser) passes. */
+    const originAllowed = (req: IncomingMessage): boolean => {
+      const origin = req.headers.origin;
+      if (!origin) return true;
+      const host = req.headers.host;
+      try {
+        if (host && new URL(origin).host === host) return true;
+      } catch {
+        return false;
+      }
+      return (options.allowedOrigins ?? []).includes(origin);
+    };
+
+    wss.on("connection", (socket: WebSocket, req: IncomingMessage) => {
+      if (!originAllowed(req)) {
+        socket.close(1008, "origin not allowed");
+        return;
+      }
       const id = `p${nextPeerId++}`;
-      const client: Client = { id, socket, misses: 0 };
+      const nowMs = () => store.clock();
+      const client: Client = {
+        id,
+        socket,
+        misses: 0,
+        frameTimes: [],
+        throttleViolations: 0,
+        throttleWarned: false,
+      };
       clients.set(id, client);
 
       socket.on("message", (data) => {
+        // Throttle (plan §9 1.2): sliding window, drop + warn, terminate on
+        // repeat abuse. Protocol-level pings/pongs are not counted here.
+        const t = nowMs();
+        client.frameTimes = client.frameTimes.filter((ts) => t - ts < FRAME_WINDOW_MS);
+        if (client.frameTimes.length >= FRAME_LIMIT) {
+          client.throttleViolations += 1;
+          if (!client.throttleWarned) {
+            client.throttleWarned = true;
+            send(client, {
+              type: "error",
+              code: "throttled",
+              message: "too many messages; slow down",
+            });
+          }
+          if (client.throttleViolations >= FRAME_VIOLATION_LIMIT) {
+            client.socket.terminate();
+            return;
+          }
+          return;
+        }
+        client.frameTimes.push(t);
+        client.throttleWarned = false;
+
         let parsed: ClientMessage | null;
         try {
           parsed = parseClientMessage(JSON.parse(data.toString()));
@@ -125,10 +192,29 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           return;
         }
         if (parsed.type === "join") {
+          if (parsed.pv !== PROTOCOL_VERSION) {
+            send(client, {
+              type: "error",
+              code: "version-mismatch",
+              message: `client speaks protocol v${parsed.pv}, server expects v${PROTOCOL_VERSION}`,
+            });
+            socket.close(4009, "version-mismatch");
+            return;
+          }
           const result = store.join(parsed.room, id, parsed.nick);
           if (!result.ok) {
             send(client, { type: "error", code: result.code, message: result.message });
             return;
+          }
+          if (result.takeover) {
+            const evicted = clients.get(result.takeover.evictedId);
+            if (evicted) {
+              send(evicted, {
+                type: "session-taken",
+                message: "another tab joined with your nick",
+              });
+              evicted.socket.close(4002, "session-taken");
+            }
           }
           send(client, { type: "joined", ...result.self, room: parsed.room, peers: result.peers });
           broadcast(store.roomOf(parsed.room)!, { type: "peers", peers: result.peers }, id);

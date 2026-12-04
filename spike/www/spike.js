@@ -65,7 +65,7 @@ function connectSig() {
   state.sig = sig;
   sig.onopen = () => {
     log.ok("signaling connected");
-    sig.send(JSON.stringify({ type: "join", room: state.room, nick: state.nick }));
+    sig.send(JSON.stringify({ type: "join", room: state.room, nick: state.nick, pv: 1 }));
   };
   sig.onmessage = (ev) => onSignal(JSON.parse(ev.data));
   sig.onerror = () => log.bad("signaling error (server unreachable / TLS untrusted)");

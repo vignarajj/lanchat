@@ -13,7 +13,10 @@ not an edit here.
 | 0 | 0.4 environment outcomes + fleet definition | 0.4 | **Pass** | Yes (gate3-sleep.json) | Yes (report §4–5) | (this commit) | Sleep: DC survived 5-min screen-off, phone→Mac 100/100 post-wake; renderer death measured + recovery proven; AP isolation absent; firewall no prompts |
 | 0 | 0.4 repo baseline: git, commands, review flow | 0.4 | Done | Yes | Yes (README) | a2a16ef | |
 | 0 | Phase 0 report + re-estimate → review | §12 | Done — awaiting user review | — | Final | (this commit) | docs/PHASE_0_REPORT.md: verdict PASS, one NOT-RUN cell documented, re-estimates final |
-| 1 | Runtime, rooms, transport | P1 | Not Started | — | — | — | Gated on Phase 0 pass + user review |
+| 1 | 1.1 stack scaffold + theme/nav shell | 1.1 | In Progress | Yes (svelte-check/vitest) | Yes (README) | — | Svelte 5 + Vite 7 + Tailwind 4, workspace [server, app], @protocol alias |
+| 1 | 1.2 protocol v1 + room hardening | 1.2 | In Progress | Yes (25 server tests) | Yes (protocol-events.md) | — | pv gate/version-mismatch, duplicate-tab takeover, throttle, origin policy, room-capacity |
+| 1 | 1.3 peer lifecycle + reconnect UI | 1.3 | In Progress | Yes (15 app tests) | Yes (README lifecycle) | — | perfect negotiation, candidate buffering, offer TTL, bounded reconnect, JoinCard states |
+| 1 | P1 device acceptance (2-device join + reconnect) | §9 | Not Started | — | — | — | needs both devices; runs after commit |
 | 2 | Durable direct messaging + schema + export | P2 | Not Started | — | — | — | |
 | 3 | Direct file transfer + consent + integrity | P3 | Not Started | — | — | — | |
 | 4 | Groups + host relay + per-recipient delivery | P4 | Not Started | — | — | — | |

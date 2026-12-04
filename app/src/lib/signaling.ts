@@ -1,0 +1,224 @@
+// LAN Chat signaling client (plan §9 1.2/1.3).
+//
+// Typed WSS client for the @lanchat/server protocol. Owns:
+// - the versioned join handshake (PROTOCOL_VERSION),
+// - a bounded reconnect window: tries a new session for at most
+//   RECONNECT_WINDOW_MS, backing off 500ms→5s; past the window the client is
+//   "dead" and only a manual retry re-arms it (room-lost UX, plan §Phase1).
+// - server error codes surfaced verbatim for the join screen.
+//
+// No framework imports — the state machine is unit-testable headless.
+
+import {
+  PROTOCOL_VERSION,
+  type ClientMessage,
+  type ServerMessage,
+} from "@protocol";
+
+export { PROTOCOL_VERSION };
+
+export type SignalingState = "connecting" | "online" | "reconnecting" | "dead";
+
+export const RECONNECT_WINDOW_MS = 30_000;
+const BACKOFF_BASE_MS = 500;
+const BACKOFF_CAP_MS = 5_000;
+
+export interface SignalingEvents {
+  onState?: (state: SignalingState, detail: string) => void;
+  onJoined?: (msg: Extract<ServerMessage, { type: "joined" }>) => void;
+  onPeers?: (msg: Extract<ServerMessage, { type: "peers" }>) => void;
+  onRelay?: (msg: Extract<ServerMessage, { type: "relay" }>) => void;
+  onError?: (code: string, message: string) => void;
+  /** Duplicate-tab takeover: the CURRENT client was evicted; do not reconnect. */
+  onTaken?: (message: string) => void;
+}
+
+export interface SignalingSocket {
+  send(data: string): void;
+  close(): void;
+  addEventListener(type: "open", fn: () => void): void;
+  addEventListener(type: "message", fn: (ev: { data: unknown }) => void): void;
+  addEventListener(type: "close", fn: (ev: { code: number }) => void): void;
+}
+
+export interface SignalingSocketFactory {
+  (url: string): SignalingSocket;
+}
+
+export const defaultSocketFactory: SignalingSocketFactory = (url) => new WebSocket(url) as unknown as SignalingSocket;
+
+export class SignalingClient {
+  private socket: SignalingSocket | null = null;
+  private reconnecting = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private windowStart = 0;
+  private attempt = 0;
+  private stopped = true;
+  private detail = "";
+  private readonly handlers: SignalingEvents;
+  private readonly windowMs: number;
+
+  constructor(
+    private readonly socketFactory: SignalingSocketFactory = defaultSocketFactory,
+    events: SignalingEvents = {},
+    private readonly state: (s: SignalingState, detail?: string) => void = () => {},
+    opts: { reconnectWindowMs?: number } = {},
+  ) {
+    this.handlers = {
+      onState: events.onState,
+      onJoined: events.onJoined,
+      onPeers: events.onPeers,
+      onRelay: events.onRelay,
+      onError: events.onError,
+      onTaken: events.onTaken,
+    };
+    this.windowMs = opts.reconnectWindowMs ?? RECONNECT_WINDOW_MS;
+  }
+
+  /** Assignable event handlers; the App UI wires these directly. */
+  get onState() { return this.handlers.onState; }
+  set onState(fn: SignalingEvents["onState"]) { this.handlers.onState = fn; }
+  get onJoined() { return this.handlers.onJoined; }
+  set onJoined(fn: SignalingEvents["onJoined"]) { this.handlers.onJoined = fn; }
+  get onPeers() { return this.handlers.onPeers; }
+  set onPeers(fn: SignalingEvents["onPeers"]) { this.handlers.onPeers = fn; }
+  get onRelay() { return this.handlers.onRelay; }
+  set onRelay(fn: SignalingEvents["onRelay"]) { this.handlers.onRelay = fn; }
+  get onError() { return this.handlers.onError; }
+  set onError(fn: SignalingEvents["onError"]) { this.handlers.onError = fn; }
+  get onTaken() { return this.handlers.onTaken; }
+  set onTaken(fn: SignalingEvents["onTaken"]) { this.handlers.onTaken = fn; }
+
+  /** Snapshot for the join screen without subscribing to events. */
+  getState(): { state: SignalingState; detail: string; room: string; nick: string } {
+    return { state: this.phase, detail: this.detail, room: this.room, nick: this.nick };
+  }
+
+  get current(): SignalingState {
+    return this.phase;
+  }
+
+  private phase: SignalingState = "connecting";
+
+  private setState(next: SignalingState, detail = ""): void {
+    this.phase = next;
+    this.detail = detail;
+    this.handlers.onState?.(next, detail);
+  }
+
+  connect(url: string, room: string, nick: string): void {
+    this.url = url;
+    this.room = room;
+    this.nick = nick;
+    this.stopped = false;
+    this.attempt = 0;
+    this.setState("connecting");
+    this.open();
+  }
+
+  private url = "";
+  private room = "";
+  private nick = "";
+
+  /** Manual retry after the window expired (or after a deliberate stop). */
+  retry(): void {
+    if (this.stopped) return this.connect(this.url, this.room, this.nick);
+    this.attempt = 0;
+    this.reconnecting = false;
+    this.setState("connecting", "manual retry");
+    this.open();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.phase === "reconnecting") this.setState("dead", "stopped");
+    this.reconnecting = false;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.socket?.close();
+    this.socket = null;
+  }
+
+  send(message: ClientMessage): void {
+    if (this.socket) this.socket.send(JSON.stringify(message));
+  }
+
+  relay(to: string, kind: "sdp" | "ice", payload: unknown): void {
+    this.send({ type: "relay", to, kind, payload });
+  }
+
+  private open(): void {
+    const socket = this.socketFactory(this.url);
+    this.socket = socket;
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({ type: "join", room: this.room, nick: this.nick, pv: PROTOCOL_VERSION }));
+    });
+    socket.addEventListener("message", (ev) => {
+      let msg: ServerMessage | null = null;
+      try {
+        msg = JSON.parse(String(ev.data)) as ServerMessage;
+      } catch {
+        return;
+      }
+      switch (msg.type) {
+        case "joined":
+          this.attempt = 0;
+          this.reconnecting = false;
+          this.setState("online");
+          this.handlers.onJoined?.(msg);
+          break;
+        case "peers":
+          this.handlers.onPeers?.(msg);
+          break;
+        case "relay":
+          this.handlers.onRelay?.(msg);
+          break;
+        case "session-taken":
+          this.handlers.onTaken?.(msg.message);
+          this.stop();
+          break;
+        case "error":
+          // fatal join problems stop the machine; transient ones just surface
+          if (['room-full', "room-capacity", "bad-code", "version-mismatch"].includes(msg.code)) {
+            this.handlers.onError?.(msg.code, msg.message);
+            this.stop();
+          } else {
+            this.handlers.onError?.(msg.code, msg.message);
+          }
+          break;
+      }
+    });
+    socket.addEventListener("close", (ev) => {
+      if (this.stopped) return;
+      // The server closes with a policy code on takeover/version faults; the
+      // message handler already surfaced them. Reconnect only on transport loss.
+      this.scheduleReconnect(`closed (${ev.code})`);
+    });
+  }
+
+  private scheduleReconnect(detail: string): void {
+    if (this.reconnecting) return;
+    this.reconnecting = true;
+    if (this.attempt === 0) this.windowStart = Date.now();
+    const elapsed = Date.now() - this.windowStart;
+    if (elapsed >= this.windowMs) {
+      this.setState("dead", detail);
+      this.reconnecting = false;
+      return;
+    }
+    const delay = Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** this.attempt);
+    this.attempt += 1;
+    this.setState("reconnecting", detail);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.stopped) {
+        this.reconnecting = false;
+        return;
+      }
+      this.reconnecting = false;
+      this.open();
+    }, delay);
+  }
+}

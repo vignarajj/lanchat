@@ -1,0 +1,169 @@
+// Phase 1: signaling client state machine tests.
+// The client is framework-free with an injected socket factory, so the
+// reconnect window, fatal-error handling and takeover flow run in plain node.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  PROTOCOL_VERSION,
+  RECONNECT_WINDOW_MS,
+  SignalingClient,
+} from "./signaling.ts";
+
+class FakeSocket {
+  sent: unknown[] = [];
+  handlers = new Map<string, (ev: unknown) => void>();
+  readyState = 0;
+  closed = false;
+
+  constructor(private readonly hooks: {
+    onopen?: (socket: FakeSocket) => void;
+    onclose?: (socket: FakeSocket, code: number) => void;
+    onmessage?: { code: string; message?: string; type?: string }[];
+    failOpen?: boolean;
+  } = {}) {}
+
+  addEventListener(name: string, fn: (ev: never) => void): void {
+    this.handlers.set(name, fn as (ev: unknown) => void);
+  }
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
+  }
+  close(): void {
+    this.closed = true;
+    this.handlers.get("close")?.({ code: 1000 });
+  }
+  /** Test driver: open the fake socket and let the client react. */
+  open(): void {
+    if (this.hooks.failOpen) {
+      this.handlers.get("error")?.({});
+      this.handlers.get("close")?.({ code: 1006 });
+      return;
+    }
+    this.readyState = 1;
+    this.handlers.get("open")?.({});
+  }
+  /** Test driver: server pushes a frame. */
+  push(msg: unknown): void {
+    this.handlers.get("message")?.({ data: JSON.stringify(msg) });
+  }
+  /** Test driver: simulate transport drop. */
+  drop(code = 1006): void {
+    this.handlers.get("error")?.({});
+    this.handlers.get("close")?.({ code });
+  }
+}
+
+function makeClient(hooks: ConstructorParameters<typeof FakeSocket>[0] = {}) {
+  const sockets: FakeSocket[] = [];
+  const client = new SignalingClient(
+    (/* url */) => {
+      const s = new FakeSocket(hooks);
+      sockets.push(s);
+      queueMicrotask(() => s.open());
+      return s;
+    },
+    {},
+    undefined,
+    { reconnectWindowMs: 150 },
+  );
+  return { client, sockets };
+}
+
+describe("SignalingClient", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sends a pv-stamped join once the socket opens", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1");
+    expect(client.getState().state).toBe("connecting");
+    await vi.advanceTimersByTimeAsync(0); // flush queued socket open
+    const join = sockets[0]!.sent[0] as { type: string; pv: number };
+    expect(join).toEqual({ type: "join", room: "ABC234", nick: "op1", pv: PROTOCOL_VERSION });
+  });
+
+  it("goes online on joined and resets attempts", () => {
+    const { client, sockets } = makeClient();
+    const states: string[] = [];
+    client.onState = (s) => states.push(s);
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    expect(client.getState().state).toBe("online");
+    expect(states).toContain("online");
+  });
+
+  it("reconnects with exponential backoff inside the window, then dies", async () => {
+    vi.useRealTimers();
+    const { client, sockets } = makeClient({ failOpen: true });
+    client.connect(`wss://x`, "ABC234", "op1");
+    // attempt 1 opened+failed in microtask; now poll for reconnect attempts.
+    const started = Date.now();
+    while (client.getState().state !== "dead" && Date.now() - started < 2000) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(sockets.length).toBe(2); // second connect attempt succeeded in dying
+    expect(client.getState().state).toBe("dead");
+  }, 4000);
+
+  it("stops reconnecting on fatal room errors", async () => {
+    vi.useFakeTimers();
+    const { client, sockets } = makeClient();
+    const errors: string[] = [];
+    client.onError = (code) => errors.push(code);
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "error", code: "room-full", message: "room already has 5 peers" });
+    expect(errors).toContain("room-full");
+    await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS + 10);
+    expect(sockets.length).toBe(1); // no new attempts
+    expect(client.getState().state).toBe("connecting"); // never went online
+  });
+
+  it("treats session-taken as fatal and reports it", () => {
+    const { client, sockets } = makeClient();
+    const taken: string[] = [];
+    client.onTaken = (m) => taken.push(m);
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "session-taken", message: "another tab joined with your nick" });
+    expect(taken).toEqual(["another tab joined with your nick"]);
+    expect(sockets[0]!.closed).toBe(true);
+  });
+
+  it("routes roster and relay frames to their events", () => {
+    const { client, sockets } = makeClient();
+    const peers: string[][] = [];
+    let relayFrom = "";
+    client.onPeers = (p) => peers.push(p.peers.map((x) => x.nick));
+    client.onRelay = (msg) => {
+      relayFrom = `${msg.from.id}:${msg.from.nick}:${msg.kind}`;
+    };
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "peers", peers: [{ id: "p2", nick: "op2" }] });
+    sockets[0]!.push({ type: "relay", from: { id: "p2", nick: "op2" }, kind: "sdp", payload: {} });
+    expect(peers).toEqual([["op2"]]);
+    expect(relayFrom).toBe("p2:op2:sdp");
+  });
+
+  it("manual retry re-arms a dead client", () => {
+    const { client, sockets } = makeClient({ failOpen: true });
+    client.connect("wss://x", "ABC234", "op1");
+    client.retry();
+    expect(client.getState().state).toBe("connecting");
+    expect(sockets.some((s) => s !== undefined)).toBe(true);
+  });
+
+  it("stop() cancels pending reconnects", async () => {
+    vi.useFakeTimers();
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.drop();
+    expect(client.getState().state).toBe("reconnecting");
+    client.stop();
+    await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS + 10);
+    expect(sockets.length).toBe(1);
+    expect(client.getState().state).toBe("dead");
+  });
+});

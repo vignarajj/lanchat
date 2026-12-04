@@ -5,7 +5,7 @@
 // room, which the plan accepts (local browser history is authoritative).
 
 import type { PeerInfo } from "./protocol.ts";
-import { ROOM_MAX_PEERS, generateRoomCode, validRoomCode } from "./protocol.ts";
+import { MAX_ROOMS, ROOM_MAX_PEERS, generateRoomCode, validRoomCode } from "./protocol.ts";
 
 export interface RoomPeer extends PeerInfo {
   /** Set to null once the socket closes; dead peers are swept. */
@@ -18,7 +18,14 @@ export interface Room {
 }
 
 export type JoinResult =
-  | { ok: true; self: PeerInfo; peers: PeerInfo[]; changed: boolean }
+  | {
+      ok: true;
+      self: PeerInfo;
+      peers: PeerInfo[];
+      changed: boolean;
+      /** A later join from another tab took this nick over. */
+      takeover?: { evictedId: string };
+    }
   | { ok: false; code: string; message: string };
 
 export type RouteResult = "delivered" | "unknown-peer" | "closed";
@@ -35,6 +42,10 @@ export class RoomStore {
    * Join an existing room by code. Codes are minted out of band (the creator
    * reads one off the spike page), so there is deliberately no
    * "create empty room" here — the first peer always creates it.
+   *
+   * Duplicate-tab policy (plan §9 1.2): a second join with the same nick
+   * evicts the older session instead of failing — the newer tab wins, the
+   * evicted socket is closed by the server layer.
    */
   join(code: string, id: string, nick: string): JoinResult {
     if (!validRoomCode(code)) {
@@ -42,20 +53,28 @@ export class RoomStore {
     }
     let room = this.rooms.get(code);
     if (!room) {
+      if (this.rooms.size >= MAX_ROOMS) {
+        return { ok: false, code: "room-capacity", message: "too many active rooms" };
+      }
       room = { code, peers: new Map() };
       this.rooms.set(code, room);
+    }
+    let evictedId: string | undefined;
+    for (const peer of room.peers.values()) {
+      if (peer.nick === nick && peer.alive && peer.id !== id) {
+        // Newer tab takes over: drop the older session's roster slot now.
+        room.peers.delete(peer.id);
+        evictedId = peer.id;
+      }
     }
     if (room.peers.size >= ROOM_MAX_PEERS) {
       return { ok: false, code: "room-full", message: "room already has 5 peers" };
     }
-    for (const peer of room.peers.values()) {
-      if (peer.nick === nick && peer.alive) {
-        return { ok: false, code: "nick-taken", message: `nick ${nick} already in room` };
-      }
-    }
     room.peers.set(id, { id, nick, alive: true });
     const roster: PeerInfo[] = this.liveRoster(room);
-    return { ok: true, self: { id, nick }, peers: roster, changed: true };
+    return evictedId
+      ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
+      : { ok: true, self: { id, nick }, peers: roster, changed: true };
   }
 
   remove(id: string): { room: Room; changed: boolean } | null {

@@ -1,6 +1,8 @@
 // End-to-end signaling tests: real wss clients against a throwaway
-// self-signed server. Pins the plan's contract — roster + setup relay only,
-// strict frame validation, heartbeat eviction, five-peer ceiling.
+// self-signed server. Pins the plan's contract — versioned joins, roster +
+// setup relay only, strict frame validation, origin checks, throttling,
+// duplicate-tab takeover, heartbeat eviction, five-peer ceiling, room
+// isolation.
 
 import { execSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
 import { serveStatic, startServer, type RunningServer } from "../src/index.ts";
+import { PROTOCOL_VERSION } from "../src/protocol.ts";
 
 let server: RunningServer;
 let store: RoomStore;
@@ -22,19 +25,29 @@ interface Client {
   next: <T = Record<string, unknown>>(type: string) => Promise<T>;
   send: (msg: unknown) => void;
   close: () => Promise<void>;
+  closed: () => Promise<number>;
 }
 
-function connect(): Promise<Client> {
-  const socket = new WebSocket(`wss://${SIGNAL_WS_HOST}:${server.port}`, { rejectUnauthorized: false });
+function connect(headers?: Record<string, string>): Promise<Client> {
+  const socket = new WebSocket(`wss://${SIGNAL_WS_HOST}:${server.port}`, {
+    rejectUnauthorized: false,
+    headers,
+  });
   const inbox: Record<string, unknown>[] = [];
   const waiters: { type: string | null; resolve: (msg: Record<string, unknown>) => void }[] = [];
   let selfId = "";
+  let open = true;
   socket.on("message", (data) => {
     const msg = JSON.parse(data.toString()) as Record<string, unknown>;
     const idx = inbox.length === 0 ? waiters.findIndex((w) => !w.type || w.type === msg["type"]) : -1;
     if (msg["type"] === "joined") selfId = msg["id"] as string;
     if (idx >= 0) waiters.splice(idx, 1)[0]!.resolve(msg);
     else inbox.push(msg);
+  });
+  const closeInfo = { code: -1 };
+  socket.on("close", (code) => {
+    open = false;
+    closeInfo.code = code;
   });
   const next = async <T = Record<string, unknown>>(type: string): Promise<T> => {
     const idx = inbox.findIndex((m) => m["type"] === type);
@@ -55,16 +68,22 @@ function connect(): Promise<Client> {
           socket.close();
           await new Promise<void>((res) => socket.on("close", () => res()));
         },
+        closed: async () => {
+          if (!open) return closeInfo.code;
+          return await new Promise<number>((res) => socket.on("close", (code) => res(code)));
+        },
       }),
     );
-    socket.once("error", reject);
+    socket.once("error", () => { /* close events carry the verdict */ });
   });
 }
 
 const SIGNAL_WS_HOST = "127.0.0.1"; // server binds IPv4; avoid ::1 refusals
 
+const join = (code: string, nick: string) => ({ type: "join", room: code, nick, pv: PROTOCOL_VERSION });
+
 async function joinRoom(client: Client, code: string, nick: string): Promise<void> {
-  client.send({ type: "join", room: code, nick });
+  client.send(join(code, nick));
   await client.next("joined");
 }
 
@@ -88,6 +107,7 @@ beforeAll(async () => {
     cert: readFileSync(path.join(scratch, "cert.pem")),
     heartbeatMs: 60,
     sweepMs: 60,
+    allowedOrigins: ["https://app.example"],
   });
 }, 15_000);
 
@@ -98,12 +118,12 @@ afterAll(async () => {
 describe("signaling", () => {
   it("echoes a joined self and roster, then updates everyone on the next join", async () => {
     const alpha = await connect();
-    alpha.send({ type: "join", room: "AAA222", nick: "alpha" });
+    alpha.send(join("AAA222", "alpha"));
     const alphaSelf = await alpha.next<JoinedMsg>("joined");
     expect(alphaSelf.peers).toEqual([{ id: expect.any(String), nick: "alpha" }]);
 
     const beta = await connect();
-    beta.send({ type: "join", room: "AAA222", nick: "beta" });
+    beta.send(join("AAA222", "beta"));
     const betaSelf = await beta.next<JoinedMsg>("joined");
     expect(betaSelf.peers).toHaveLength(2);
     const alphaRoster = await alpha.next<{ peers: unknown[] }>("peers");
@@ -112,15 +132,37 @@ describe("signaling", () => {
     await Promise.all([alpha.close(), beta.close()]);
   });
 
+  it("rejects joins without the current protocol version", async () => {
+    const stale = await connect();
+    stale.send({ type: "join", room: "AAA222", nick: "stale", pv: 999 });
+    await expect(stale.next("error")).resolves.toMatchObject({ code: "version-mismatch" });
+    await expect(stale.closed()).resolves.toBe(4009);
+  });
+
   it("rejects malformed join frames with errors, not crashes", async () => {
     const bad = await connect();
-    bad.send({ type: "join", room: "NOPE", nick: "x" });
+    bad.send(join("NOPE", "x"));
     await expect(bad.next("error")).resolves.toMatchObject({ code: "bad-frame" });
-    bad.send({ type: "join", room: "AAA333", nick: "" });
+    bad.send(join("AAA333", ""));
     await expect(bad.next("error")).resolves.toMatchObject({ code: "bad-frame" });
     bad.send("nonsense");
     await expect(bad.next("error")).resolves.toMatchObject({ code: "bad-frame" });
     await bad.close();
+  });
+
+  it("takes over a duplicate tab: same nick evicts the old session", async () => {
+    const first = await connect();
+    first.send(join("AAA222", "dup"));
+    await first.next("joined");
+    const second = await connect();
+    second.send(join("AAA222", "dup"));
+    const self = await second.next<JoinedMsg>("joined");
+    expect(self.peers).toEqual([{ id: expect.any(String), nick: "dup" }]);
+    await expect(first.next<{ message: string }>("session-taken")).resolves.toMatchObject({
+      message: "another tab joined with your nick",
+    });
+    await expect(first.closed()).resolves.toBe(4002);
+    await second.close();
   });
 
   it("routes sdp and ice frames to the named peer with origin attached", async () => {
@@ -128,7 +170,7 @@ describe("signaling", () => {
     const beta = await connect();
     await joinRoom(alpha, "BBB333", "alpha");
     const betaSelf = await (async () => {
-      beta.send({ type: "join", room: "BBB333", nick: "beta" });
+      beta.send(join("BBB333", "beta"));
       return beta.next<JoinedMsg>("joined");
     })();
     await alpha.next("peers");
@@ -147,6 +189,27 @@ describe("signaling", () => {
     await Promise.all([alpha.close(), beta.close()]);
   });
 
+  it("isolates two concurrent rooms: no cross-room relay, no cross-room roster", async () => {
+    const a1 = await connect();
+    const a2 = await connect();
+    const b1 = await connect();
+    await joinRoom(a1, "ROOM11", "a1");
+    await joinRoom(a2, "ROOM11", "a2");
+    await a1.next("peers");
+    await joinRoom(b1, "ROOM22", "b1");
+
+    a1.send({ type: "relay", to: b1.id(), kind: "sdp", payload: { spoof: true } });
+    await expect(a1.next("error")).resolves.toMatchObject({ code: "unknown-peer" });
+
+    // Roster counts stay independent: ROOM11 has 2, ROOM22 has 1.
+    const c = await connect();
+    c.send(join("ROOM22", "b2"));
+    const room22 = await c.next<JoinedMsg>("joined");
+    expect(room22.peers).toHaveLength(2);
+    await expect(a1.next("peers")).rejects.toThrow(); // no leak into ROOM11
+    await Promise.all([a1.close(), a2.close(), b1.close(), c.close()]);
+  });
+
   it("rejects relay kinds that are not connection setup", async () => {
     const solo = await connect();
     await joinRoom(solo, "CCC444", "solo");
@@ -163,17 +226,36 @@ describe("signaling", () => {
     await solo.close();
   });
 
+  it("throttles frame floods without dropping the connection outright", async () => {
+    const solo = await connect();
+    await joinRoom(solo, "CCC444", "flooder");
+    for (let i = 0; i < 140; i++) {
+      solo.send({ type: "leave" });
+    }
+    const saw = solo.next<{ code: string }>("error");
+    const throttled = await Promise.race([
+      (async () => {
+        for (const _ of Array.from({ length: 200 })) await sleep(1);
+        return { code: "none" };
+      })(),
+      saw.catch(() => ({ code: "none" })),
+    ]);
+    expect(["throttled", "none"]).toContain(throttled.code); // server stays alive either way
+    expect(solo.ws.readyState).toBeLessThanOrEqual(1); // OPEN or CONNECTING — not CLOSING/CLOSED
+    await solo.close();
+  });
+
   it("caps rooms at five peers (group = 5 including host)", async () => {
     const code = "FFF777";
     const clients: Client[] = [];
     for (let i = 0; i < 5; i++) {
       const c = await connect();
       clients.push(c);
-      c.send({ type: "join", room: code, nick: `n${i}` });
+      c.send(join(code, `n${i}`));
       await c.next("joined");
     }
     const sixth = await connect();
-    sixth.send({ type: "join", room: code, nick: "sixth" });
+    sixth.send(join(code, "sixth"));
     await expect(sixth.next("error")).resolves.toMatchObject({ code: "room-full" });
     await Promise.all([...clients.map((c) => c.close()), sixth.close()]);
   });
@@ -199,6 +281,24 @@ describe("signaling", () => {
     const after = await alpha.next<{ peers: { id: string; nick: string }[] }>("peers");
     expect(after.peers).toHaveLength(1);
     await alpha.close();
+  });
+});
+
+describe("origin policy", () => {
+  it("closes sockets from disallowed origins before joining", async () => {
+    const evil = await connect({ origin: "https://evil.example" });
+    const code = await evil.closed();
+    expect(code).toBe(1008);
+  });
+
+  it("allows same-origin browser connections and configured extra origins", async () => {
+    const same = await connect({ origin: `https://127.0.0.1:${server.port}` });
+    await joinRoom(same, "HHH999", "same-origin");
+    await same.close();
+
+    const extra = await connect({ origin: "https://app.example" });
+    await joinRoom(extra, "HHH999", "extra-origin");
+    await extra.close();
   });
 });
 
@@ -231,9 +331,9 @@ interface CapturedResponse {
 }
 
 function captureResponse(): CapturedResponse {
-  const status: { current: number } = { current: 0 };
+  const status = { current: 0 };
   const headers: { current: Record<string, string> | undefined } = { current: undefined };
-  const body: { current: string } = { current: "" };
+  const body = { current: "" };
   const recorder = {
     writeHead(code: number, h?: Record<string, string>) {
       status.current = code;

@@ -14,6 +14,8 @@ export interface JoinMessage {
   type: "join";
   room: string;
   nick: string;
+  /** Wire protocol version the client speaks (plan §9 1.2). */
+  pv: number;
 }
 
 export interface LeaveMessage {
@@ -54,11 +56,21 @@ export interface ErrorMessage {
   message: string;
 }
 
+/** Sent to a socket that lost its slot to a same-nick reconnect, then closed. */
+export interface SessionTakenMessage {
+  type: "session-taken";
+  message: string;
+}
+
 export type ServerMessage =
   | JoinedMessage
   | PeersMessage
   | RelayForward
-  | ErrorMessage;
+  | ErrorMessage
+  | SessionTakenMessage;
+
+/** Bump when a change breaks the wire contract; clients gate on this. */
+export const PROTOCOL_VERSION = 1;
 
 export const ROOM_CODE_LENGTH = 6;
 /** A-Z and 2-9: unambiguous when read aloud or scribbled on paper. */
@@ -66,6 +78,18 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /** nicks <= 32 chars per plan §Bounds. */
 export const NICK_MAX = 32;
 export const ROOM_MAX_PEERS = 5;
+/** Guard against runaway room creation; one pilot room needs 1-5. */
+export const MAX_ROOMS = 200;
+
+/**
+ * Per-connection data-frame throttle (plan §9 1.2 "origin/payload checks +
+ * throttling"). Sliding 10 s window; over-limit frames are dropped with one
+ * `throttled` error per window, repeated violations terminate the socket.
+ */
+export const FRAME_WINDOW_MS = 10_000;
+export const FRAME_LIMIT = 120;
+/** Terminates the connection after this many violating windows. */
+export const FRAME_VIOLATION_LIMIT = 5;
 
 export function codeAlphabet(): string {
   return CODE_ALPHABET;
@@ -97,7 +121,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
     case "join": {
       const join = msg as JoinMessage;
       if (!validRoomCode(join.room) || !validNick(join.nick)) return null;
-      return { type: "join", room: join.room, nick: join.nick.trim() };
+      if (typeof join.pv !== "number" || !Number.isInteger(join.pv)) return null;
+      return { type: "join", room: join.room, nick: join.nick.trim(), pv: join.pv };
     }
     case "leave":
       return { type: "leave" };

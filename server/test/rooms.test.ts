@@ -37,11 +37,14 @@ describe("RoomStore", () => {
     expect(sixth).toMatchObject({ ok: false, code: "room-full" });
   });
 
-  it("rejects duplicate live nicks in the same room", () => {
+  it("takes over duplicate live nicks instead of rejecting (duplicate-tab policy)", () => {
     const store = new RoomStore();
     store.join("ABC123", "p1", "alice");
     const dup = store.join("ABC123", "p2", "alice");
-    expect(dup).toMatchObject({ ok: false, code: "nick-taken" });
+    expect(dup).toMatchObject({ ok: true, takeover: { evictedId: "p1" } });
+    const room = store.roomOf("ABC123");
+    expect(room?.peers.has("p1")).toBe(false);
+    expect(room?.peers.get("p2")?.nick).toBe("alice");
   });
 
   it("rejects malformed room codes", () => {
