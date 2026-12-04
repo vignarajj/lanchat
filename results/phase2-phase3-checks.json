@@ -1,0 +1,82 @@
+{
+  "kind": "phase2-phase3-verification",
+  "date": "2026-12-04",
+  "automated": {
+    "command": "pnpm test",
+    "testFiles": 10,
+    "tests": 90,
+    "result": "PASS",
+    "coverage": [
+      "protocol/room/signaling regressions",
+      "profile identity + theme",
+      "payload validation and binary chunk codec",
+      "IndexedDB schema v1\u2192v2 upgrade, blocked upgrade, CRUD, export, clear",
+      "100 messages each way, ack loss/retry/dedupe, unread, drafts, storage failure",
+      "0-byte/1-byte/chunk-boundary/25 MiB files, consent, cancel, disconnect, integrity, quota, retry, backpressure"
+    ]
+  },
+  "staticChecks": {
+    "typecheck": "PASS (tsc --noEmit)",
+    "svelteCheck": "PASS (0 errors / 0 warnings)",
+    "productionBuild": "PASS (vite build)"
+  },
+  "browserSmoke": {
+    "browser": "HeadlessChrome/158.0.8127.108 on macOS, two separate browser profiles",
+    "app": "https://localhost:5174 (Vite dev)",
+    "signaling": "wss://localhost:8443",
+    "room": "SMK113",
+    "checks": {
+      "join": "PASS \u2014 both peers online, direct channel open",
+      "directMessage": "PASS \u2014 sent, receiver rendered, sender reached delivered ack",
+      "fileTransfer": "PASS \u2014 consent modal, accepted, both sides complete",
+      "consoleErrors": 0
+    }
+  },
+  "browserUi": {
+    "browser": "HeadlessChrome/158.0.8127.108 on macOS, two separate browser profiles",
+    "room": "UI6168",
+    "checks": {
+      "reloadRestoresHistory": "PASS \u2014 acknowledged message and conversation survived reload",
+      "theme": "PASS \u2014 light theme applied and persisted across reload",
+      "clearHistory": "PASS \u2014 confirmation removed conversation and messages",
+      "consoleErrors": 0
+    }
+  },
+  "notRun": [
+    "Keyboard-only/manual accessibility matrix and 360/390/768/1280 px visual pass (Phase 6)",
+    "Full browser/device matrix, soak, packaging and rollback rehearsal (Phase 6)"
+  ],
+  "deviceAcceptance": {
+    "fleet": {
+      "mac": "macOS \u00b7 Chrome/158.0.8127.108 headless",
+      "phone": "Pixel 3 (8BVX1FYMH) \u00b7 Android 15 LineageOS \u00b7 Jelly WebView Chromium/140",
+      "lan": "same WiFi, host-candidate DataChannels, signaling wss://172.16.16.196:8443"
+    },
+    "phase2": {
+      "room": "P23DEV",
+      "messages": "PASS \u2014 100 each way, 0 failed, 0 duplicate incoming ids",
+      "export": "PASS \u2014 version 1, 200 messages, metadata only",
+      "evidence": "results/phase2-device-acceptance.json"
+    },
+    "phase3": {
+      "room": "P23DEV",
+      "smallFiles": "PASS \u2014 0-byte, 1-byte, 2x16 KiB chunk boundary",
+      "largeFiles": "PASS \u2014 25 MiB both directions with matching SHA-256",
+      "perfRoom": "PERF23",
+      "macToPhone": "PASS \u2014 5.3 s, 39.39 Mbps, 20/20 probes during transfer, p95 112 ms, max 112 ms",
+      "phoneToMac": "PASS \u2014 8.4 s, 24.89 Mbps, 20/20 probes during transfer, p95 63 ms, max 66 ms",
+      "evidence": [
+        "results/phase3-device-acceptance.json",
+        "results/phase3-device-perf.json"
+      ]
+    },
+    "resources": {
+      "macHeapPeakBytes": 84325101,
+      "phoneHeapNote": "performance.memory quantized at 10,000,000 bytes on WebView",
+      "usageGrowthPer25MiB": "~26\u201328 MB",
+      "usageAfterClear": "dropped on both devices",
+      "persisted": "false on both (best-effort; eviction cannot be forced non-destructively)",
+      "quotaFailure": "covered by fault-injection tests; not forced on device"
+    }
+  }
+}

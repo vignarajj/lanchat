@@ -1,16 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  /* Pilot theme tokens (plan §9 1.1): dark slate surfaces, cyan accents.
-     Values mirror the reference screens; components reference only tokens. */
+  /* Dark baseline (plan §8 visual baseline: #0F172A/#1E293B family). */
   --color-surface-0: #0b1220;
   --color-surface-1: #111a2c;
   --color-surface-2: #1a2540;
   --color-line: #24304e;
   --color-ink: #e6edf7;
   --color-ink-dim: #8fa3c0;
-  --color-accent: #22d3ee;
-  --color-accent-ink: #06222c;
+  --color-accent: #6366f1;
+  --color-accent-ink: #ffffff;
   --color-good: #34d399;
   --color-warn: #fbbf24;
   --color-bad: #f87171;
@@ -18,9 +17,49 @@
   --radius-card: 1rem;
 }
 
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-surface-0: #f3f5fa;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #e9edf5;
+  --color-line: #d4dcea;
+  --color-ink: #182238;
+  --color-ink-dim: #5a6b87;
+  --color-accent: #4f46e5;
+  --color-accent-ink: #ffffff;
+  --color-good: #047857;
+  --color-warn: #b45309;
+  --color-bad: #b91c1c;
+}
+
 html,
 body {
   color: var(--color-ink);
   background: var(--color-surface-0);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
 }

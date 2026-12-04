@@ -1,0 +1,908 @@
+// Bounded direct file transfer (plan §9 Phase 3).
+//
+// - offer precedes bytes; receiver consent required; offers expire in 60 s
+// - ≤25 MiB, ≤16 KiB chunks, one outgoing + one incoming transfer at a time
+// - bounded backpressure: one chunk read/queued at a time, bounded channel
+//   buffer, yielding so chat frames stay responsive
+// - strict chunk order/count/length + whole-file SHA-256 before completion
+// - receiver persists the blob before acknowledging completion; storage
+//   failure withholds the success acknowledgment
+
+import type { Profile } from "./profile.ts";
+import { randomId } from "./profile.ts";
+import type { ChatStorage, FileRecord } from "./storage.ts";
+import {
+  CHUNK_BYTES,
+  FILE_TYPE_FALLBACK,
+  MAX_FILE_BYTES,
+  OFFER_TTL_MS,
+  conversationIdFor,
+  decodeChunk,
+  decodeFrame,
+  encodeChunk,
+  encodeFrame,
+  expectedChunks,
+  safeFileType,
+  sanitizeFileName,
+  sha256Hex,
+  validOfferShape,
+  validSha256,
+  type FileOfferFrame,
+} from "./wire.ts";
+
+export const TRANSFER_HIGH_WATER = 1024 * 1024;
+export const TRANSFER_STALL_MS = 30_000;
+const PROGRESS_PERSIST_EVERY = 32;
+
+export interface FileSource {
+  name: string;
+  size: number;
+  type: string;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+}
+
+export interface FileTransport {
+  isOpen(peerId: string): boolean;
+  send(peerId: string, data: string | ArrayBuffer): boolean;
+  bufferedAmount(peerId: string): number;
+  waitForDrain(peerId: string): Promise<void>;
+  /** Negotiated channel limit (RTCSctpTransport.maxMessageSize), or 0. */
+  maxMessageSize(peerId: string): number;
+}
+
+export interface FileManagerEvents {
+  onChange?: () => void;
+  onOffer?: (file: FileRecord, peerId: string) => void;
+  onComplete?: (file: FileRecord) => void;
+  onStorageError?: (operation: string, error: unknown) => void;
+  onNotice?: (text: string) => void;
+}
+
+export interface FileManagerOptions {
+  storage: ChatStorage;
+  profile: Profile;
+  room: string;
+  transport: FileTransport;
+  /** Resolve the server peer currently bound to a conversation. */
+  peerForConversation: (conversationId: string) => string | undefined;
+  /** Persistent profile id announced by a connected peer. */
+  peerProfileId: (peerId: string) => string | undefined;
+  events?: FileManagerEvents;
+  now?: () => number;
+  stallMs?: number;
+  yield?: () => Promise<void>;
+}
+
+interface Outgoing {
+  record: FileRecord;
+  peerId: string;
+  source: FileSource;
+  blob?: Blob;
+  offset: number;
+  nextIndex: number;
+  pumping: boolean;
+  cancelled: boolean;
+}
+
+interface Incoming {
+  record: FileRecord;
+  peerId: string;
+  chunks: Uint8Array<ArrayBuffer>[];
+  receivedBytes: number;
+  expectedIndex: number;
+}
+
+const defaultYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+export class FileTransferManager {
+  private readonly storage: ChatStorage;
+  profile: Profile;
+  room: string;
+  private readonly transport: FileTransport;
+  private readonly peerForConversation: (conversationId: string) => string | undefined;
+  private readonly peerProfileId: (peerId: string) => string | undefined;
+  private readonly events: FileManagerEvents;
+  private readonly now: () => number;
+  private readonly stallMs: number;
+  private readonly yield: () => Promise<void>;
+
+  private outgoing = new Map<string, Outgoing>();
+  private incoming = new Map<string, Incoming>();
+  private activeOutgoing: string | null = null;
+  private activeIncoming: string | null = null;
+  private offerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private stallTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private completeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(options: FileManagerOptions) {
+    this.storage = options.storage;
+    this.profile = options.profile;
+    this.room = options.room;
+    this.transport = options.transport;
+    this.peerForConversation = options.peerForConversation;
+    this.peerProfileId = options.peerProfileId;
+    this.events = options.events ?? {};
+    this.now = options.now ?? (() => Date.now());
+    this.stallMs = options.stallMs ?? TRANSFER_STALL_MS;
+    this.yield = options.yield ?? defaultYield;
+  }
+
+  get activeOutgoingId(): string | null {
+    return this.activeOutgoing;
+  }
+
+  get activeIncomingId(): string | null {
+    return this.activeIncoming;
+  }
+
+  record(id: string): FileRecord | undefined {
+    return this.outgoing.get(id)?.record ?? this.incoming.get(id)?.record;
+  }
+
+  async sendFile(
+    conversationId: string,
+    peerId: string,
+    source: FileSource,
+    blob?: Blob,
+  ): Promise<FileRecord> {
+    if (this.activeOutgoing) throw new Error("another outgoing transfer is active");
+    if (!this.transport.isOpen(peerId)) throw new Error("peer is offline");
+    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > MAX_FILE_BYTES) {
+      throw new Error("file exceeds the 25 MiB limit");
+    }
+    const name = sanitizeFileName(source.name);
+    const type = safeFileType(source.type);
+    const negotiated = this.transport.maxMessageSize(peerId);
+    if (negotiated > 0 && negotiated <= 256) throw new Error("channel message limit too small");
+    const chunkSize =
+      negotiated > 0 ? Math.max(1, Math.min(CHUNK_BYTES, negotiated - 64)) : CHUNK_BYTES;
+    const totalChunks = expectedChunks(source.size, chunkSize);
+
+    let sha256: string;
+    try {
+      sha256 = await sha256Hex(await source.arrayBuffer());
+    } catch (error) {
+      this.events.onNotice?.(`could not read file: ${String(error)}`);
+      throw new Error("could not read file");
+    }
+
+    const now = this.now();
+    const record: FileRecord = {
+      id: randomId(),
+      conversationId,
+      direction: "out",
+      name,
+      size: source.size,
+      type,
+      sha256,
+      chunkSize,
+      totalChunks,
+      state: "offering",
+      progress: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await this.storage.putFile(record);
+    } catch (error) {
+      this.events.onStorageError?.("putFile", error);
+      throw new Error("could not store outgoing file metadata");
+    }
+
+    const outgoing: Outgoing = {
+      record,
+      peerId,
+      source,
+      blob,
+      offset: 0,
+      nextIndex: 0,
+      pumping: false,
+      cancelled: false,
+    };
+    this.outgoing.set(record.id, outgoing);
+    this.activeOutgoing = record.id;
+
+    const offer: FileOfferFrame = {
+      v: 1,
+      kind: "file-offer",
+      room: this.room,
+      conversationId,
+      sender: this.profile.id,
+      id: record.id,
+      ts: now,
+      name,
+      size: record.size,
+      fileType: type,
+      sha256,
+      chunkSize,
+      totalChunks,
+    };
+    if (!this.transport.send(peerId, encodeFrame(offer))) {
+      await this.failOutgoing(outgoing, "disconnected");
+      return record;
+    }
+    this.armOfferTimer(record.id);
+    this.emitChange();
+    return record;
+  }
+
+  private armOfferTimer(id: string): void {
+    this.clearTimer(this.offerTimers, id);
+    this.offerTimers.set(
+      id,
+      setTimeout(() => {
+        this.offerTimers.delete(id);
+        const outgoing = this.outgoing.get(id);
+        if (outgoing && outgoing.record.state === "offering") {
+          void this.cancelOutgoing(outgoing, "offer expired", true);
+          return;
+        }
+        const incoming = this.incoming.get(id);
+        if (incoming && incoming.record.state === "waiting") {
+          this.declineIncoming(incoming, "expired");
+        }
+      }, OFFER_TTL_MS),
+    );
+  }
+
+  /** Receiver consent. */
+  async accept(transferId: string): Promise<void> {
+    const incoming = this.incoming.get(transferId);
+    if (!incoming || incoming.record.state !== "waiting") return;
+    if (this.activeIncoming && this.activeIncoming !== transferId) {
+      this.declineIncoming(incoming, "busy");
+      return;
+    }
+    this.activeIncoming = transferId;
+    incoming.record.state = "receiving";
+    incoming.record.updatedAt = this.now();
+    await this.persistFile(incoming.record);
+    this.sendControl(incoming.peerId, {
+      v: 1,
+      kind: "file-accept",
+      room: this.room,
+      conversationId: incoming.record.conversationId,
+      sender: this.profile.id,
+      id: transferId,
+      ts: this.now(),
+    });
+    this.clearTimer(this.offerTimers, transferId);
+    this.armStallTimer(transferId);
+    this.emitChange();
+  }
+
+  /** Receiver declines consent (or sender cancels its own offer). */
+  async decline(transferId: string, reason = "declined"): Promise<void> {
+    const incoming = this.incoming.get(transferId);
+    if (incoming) {
+      this.declineIncoming(incoming, reason);
+      return;
+    }
+    const outgoing = this.outgoing.get(transferId);
+    if (outgoing && outgoing.record.state === "offering") {
+      await this.cancelOutgoing(outgoing, reason, true);
+    }
+  }
+
+  private declineIncoming(incoming: Incoming, reason: string): void {
+    this.clearTimer(this.offerTimers, incoming.record.id);
+    incoming.record.state = "declined";
+    incoming.record.error = reason;
+    incoming.record.updatedAt = this.now();
+    void this.persistFile(incoming.record);
+    this.sendControl(incoming.peerId, {
+      v: 1,
+      kind: "file-decline",
+      room: this.room,
+      conversationId: incoming.record.conversationId,
+      sender: this.profile.id,
+      id: incoming.record.id,
+      ts: this.now(),
+      reason,
+    });
+    this.releaseIncoming(incoming.record.id);
+    this.emitChange();
+  }
+
+  /** Cancel from either end; partial data is dropped. */
+  async cancel(transferId: string, reason = "cancelled"): Promise<void> {
+    const outgoing = this.outgoing.get(transferId);
+    if (outgoing) {
+      await this.cancelOutgoing(outgoing, reason, true);
+      return;
+    }
+    const incoming = this.incoming.get(transferId);
+    if (incoming) {
+      this.sendControl(incoming.peerId, {
+        v: 1,
+        kind: "file-cancel",
+        room: this.room,
+        conversationId: incoming.record.conversationId,
+        sender: this.profile.id,
+        id: transferId,
+        ts: this.now(),
+        reason,
+      });
+      this.clearTimer(this.stallTimers, transferId);
+      this.clearTimer(this.offerTimers, transferId);
+      incoming.record.state = "cancelled";
+      incoming.record.error = reason;
+      incoming.record.updatedAt = this.now();
+      await this.persistFile(incoming.record);
+      this.releaseIncoming(transferId);
+      this.emitChange();
+    }
+  }
+
+  private async cancelOutgoing(outgoing: Outgoing, reason: string, notify: boolean): Promise<void> {
+    if (outgoing.cancelled) return;
+    outgoing.cancelled = true;
+    this.clearTimer(this.offerTimers, outgoing.record.id);
+    this.clearTimer(this.completeTimers, outgoing.record.id);
+    outgoing.record.state = "cancelled";
+    outgoing.record.error = reason;
+    outgoing.record.updatedAt = this.now();
+    if (notify && this.transport.isOpen(outgoing.peerId)) {
+      this.sendControl(outgoing.peerId, {
+        v: 1,
+        kind: "file-cancel",
+        room: this.room,
+        conversationId: outgoing.record.conversationId,
+        sender: this.profile.id,
+        id: outgoing.record.id,
+        ts: this.now(),
+        reason,
+      });
+    }
+    await this.persistFile(outgoing.record);
+    this.releaseOutgoing(outgoing.record.id);
+    this.emitChange();
+  }
+
+  /** Retry is a fresh offer from byte zero; never a resume. */
+  async retry(transferId: string): Promise<FileRecord | undefined> {
+    const outgoing = this.outgoing.get(transferId);
+    if (!outgoing) return undefined;
+    if (!["failed", "cancelled", "declined", "interrupted"].includes(outgoing.record.state)) {
+      return undefined;
+    }
+    if (this.activeOutgoing) throw new Error("another outgoing transfer is active");
+    return this.sendFile(
+      outgoing.record.conversationId,
+      outgoing.peerId,
+      outgoing.source,
+      outgoing.blob,
+    );
+  }
+
+  private async pump(outgoing: Outgoing): Promise<void> {
+    if (outgoing.pumping) return;
+    outgoing.pumping = true;
+    try {
+      while (
+        !outgoing.cancelled &&
+        outgoing.record.state === "sending" &&
+        outgoing.offset < outgoing.record.size
+      ) {
+        if (!this.transport.isOpen(outgoing.peerId)) throw new Error("disconnected");
+        if (this.transport.bufferedAmount(outgoing.peerId) > TRANSFER_HIGH_WATER) {
+          await this.transport.waitForDrain(outgoing.peerId);
+          continue;
+        }
+        const start = outgoing.offset;
+        const end = Math.min(start + outgoing.record.chunkSize, outgoing.record.size);
+        const buffer = await outgoing.source.slice(start, end).arrayBuffer();
+        const payload = new Uint8Array(buffer);
+        if (payload.length !== end - start) throw new Error("short file read");
+        const frame = encodeChunk(
+          {
+            transferId: outgoing.record.id,
+            conversationId: outgoing.record.conversationId,
+            index: outgoing.nextIndex,
+          },
+          payload,
+        );
+        if (!this.transport.send(outgoing.peerId, frame)) throw new Error("disconnected");
+        outgoing.offset = end;
+        outgoing.nextIndex += 1;
+        outgoing.record.progress = end;
+        outgoing.record.updatedAt = this.now();
+        if (
+          outgoing.nextIndex % PROGRESS_PERSIST_EVERY === 0 ||
+          outgoing.offset >= outgoing.record.size
+        ) {
+          await this.persistFile(outgoing.record);
+        }
+        this.emitChange();
+        // Yield so text/ack frames interleave with the transfer.
+        await this.yield();
+      }
+      if (outgoing.cancelled || outgoing.record.state !== "sending") return;
+      this.sendControl(outgoing.peerId, {
+        v: 1,
+        kind: "file-end",
+        room: this.room,
+        conversationId: outgoing.record.conversationId,
+        sender: this.profile.id,
+        id: outgoing.record.id,
+        ts: this.now(),
+        totalBytes: outgoing.record.size,
+        totalChunks: outgoing.record.totalChunks,
+        sha256: outgoing.record.sha256,
+      });
+      outgoing.record.state = "waiting";
+      outgoing.record.updatedAt = this.now();
+      await this.persistFile(outgoing.record);
+      this.armCompleteTimer(outgoing.record.id);
+      this.emitChange();
+    } catch (error) {
+      await this.failOutgoing(outgoing, error instanceof Error ? error.message : String(error));
+    } finally {
+      outgoing.pumping = false;
+    }
+  }
+
+  private async failOutgoing(outgoing: Outgoing, reason: string): Promise<void> {
+    if (outgoing.cancelled) return;
+    outgoing.cancelled = true;
+    this.clearTimer(this.offerTimers, outgoing.record.id);
+    this.clearTimer(this.completeTimers, outgoing.record.id);
+    outgoing.record.state = reason === "disconnected" ? "interrupted" : "failed";
+    outgoing.record.error = reason;
+    outgoing.record.updatedAt = this.now();
+    await this.persistFile(outgoing.record);
+    this.releaseOutgoing(outgoing.record.id);
+    this.emitChange();
+  }
+
+  private armCompleteTimer(id: string): void {
+    this.clearTimer(this.completeTimers, id);
+    this.completeTimers.set(
+      id,
+      setTimeout(() => {
+        this.completeTimers.delete(id);
+        const outgoing = this.outgoing.get(id);
+        if (outgoing && outgoing.record.state === "waiting") {
+          void this.failOutgoing(outgoing, "no completion acknowledgment");
+        }
+      }, this.stallMs),
+    );
+  }
+
+  private armStallTimer(id: string): void {
+    this.clearTimer(this.stallTimers, id);
+    this.stallTimers.set(
+      id,
+      setTimeout(() => {
+        this.stallTimers.delete(id);
+        const incoming = this.incoming.get(id);
+        if (incoming && incoming.record.state === "receiving") {
+          void this.failIncoming(incoming, "stalled").then(() => {
+            if (this.transport.isOpen(incoming.peerId)) {
+              this.sendComplete(incoming.peerId, incoming.record, false, "stalled");
+            }
+          });
+        }
+      }, this.stallMs),
+    );
+  }
+
+  private async rejectIncoming(incoming: Incoming, reason: string): Promise<void> {
+    await this.failIncoming(incoming, reason);
+    if (this.transport.isOpen(incoming.peerId)) {
+      this.sendComplete(incoming.peerId, incoming.record, false, reason);
+    }
+  }
+
+  private async failIncoming(incoming: Incoming, reason: string): Promise<void> {
+    this.clearTimer(this.stallTimers, incoming.record.id);
+    this.clearTimer(this.offerTimers, incoming.record.id);
+    incoming.record.state = reason === "disconnected" ? "interrupted" : "failed";
+    incoming.record.error = reason;
+    incoming.record.updatedAt = this.now();
+    await this.persistFile(incoming.record);
+    this.releaseIncoming(incoming.record.id);
+    this.emitChange();
+  }
+
+  /** Route one untrusted DataChannel frame (text or binary). */
+  receive(peerId: string, data: string | ArrayBuffer): void {
+    if (typeof data !== "string") {
+      this.handleChunk(peerId, data);
+      return;
+    }
+    const frame = decodeFrame(data);
+    if (!frame || frame.kind === "hello" || frame.kind === "msg" || frame.kind === "ack" || frame.kind === "typing") {
+      return;
+    }
+    if (frame.room !== this.room) return;
+    if (frame.sender !== this.peerProfileId(peerId)) {
+      this.events.onNotice?.("dropped file frame with spoofed sender");
+      return;
+    }
+    const expectedConversation = conversationIdFor(this.profile.id, frame.sender);
+    if (frame.conversationId !== expectedConversation) {
+      this.events.onNotice?.("dropped file frame for another conversation");
+      return;
+    }
+    switch (frame.kind) {
+      case "file-offer":
+        void this.handleOffer(peerId, frame);
+        break;
+      case "file-accept": {
+        const outgoing = this.outgoing.get(frame.id);
+        if (!outgoing || outgoing.peerId !== peerId) return;
+        if (outgoing.record.state !== "offering") {
+          // The offer was cancelled/expired while accept was in flight.
+          this.sendControl(peerId, {
+            v: 1,
+            kind: "file-cancel",
+            room: this.room,
+            conversationId: outgoing.record.conversationId,
+            sender: this.profile.id,
+            id: outgoing.record.id,
+            ts: this.now(),
+            reason: "offer no longer active",
+          });
+          return;
+        }
+        this.clearTimer(this.offerTimers, frame.id);
+        outgoing.record.state = "sending";
+        outgoing.record.updatedAt = this.now();
+        void this.persistFile(outgoing.record);
+        this.emitChange();
+        void this.pump(outgoing);
+        break;
+      }
+      case "file-decline": {
+        const outgoing = this.outgoing.get(frame.id);
+        if (!outgoing || outgoing.peerId !== peerId) return;
+        this.clearTimer(this.offerTimers, frame.id);
+        outgoing.cancelled = true;
+        outgoing.record.state = "declined";
+        outgoing.record.error = frame.reason || "declined";
+        outgoing.record.updatedAt = this.now();
+        void this.persistFile(outgoing.record);
+        this.releaseOutgoing(frame.id);
+        this.emitChange();
+        break;
+      }
+      case "file-cancel": {
+        const outgoing = this.outgoing.get(frame.id);
+        if (outgoing && outgoing.peerId === peerId) {
+          outgoing.cancelled = true;
+          this.clearTimer(this.offerTimers, frame.id);
+          this.clearTimer(this.completeTimers, frame.id);
+          outgoing.record.state = "cancelled";
+          outgoing.record.error = frame.reason || "cancelled";
+          outgoing.record.updatedAt = this.now();
+          void this.persistFile(outgoing.record);
+          this.releaseOutgoing(frame.id);
+          this.emitChange();
+          return;
+        }
+        const incoming = this.incoming.get(frame.id);
+        if (incoming && incoming.peerId === peerId) {
+          this.clearTimer(this.stallTimers, frame.id);
+          this.clearTimer(this.offerTimers, frame.id);
+          incoming.record.state = "cancelled";
+          incoming.record.error = frame.reason || "cancelled";
+          incoming.record.updatedAt = this.now();
+          void this.persistFile(incoming.record);
+          this.releaseIncoming(frame.id);
+          this.emitChange();
+        }
+        break;
+      }
+      case "file-end":
+        void this.handleEnd(peerId, frame);
+        break;
+      case "file-complete": {
+        const outgoing = this.outgoing.get(frame.id);
+        if (!outgoing || outgoing.peerId !== peerId) return;
+        this.clearTimer(this.completeTimers, frame.id);
+        if (frame.ok) {
+          outgoing.record.state = "complete";
+          outgoing.record.error = undefined;
+          outgoing.record.progress = outgoing.record.size;
+          // Keep a local copy when possible; metadata remains if it fails.
+          if (outgoing.blob) outgoing.record.blob = outgoing.blob;
+        } else {
+          outgoing.record.state = "failed";
+          outgoing.record.error = frame.error || "receiver failed";
+        }
+        outgoing.record.updatedAt = this.now();
+        void this.persistFile(outgoing.record).then(() => this.events.onComplete?.(outgoing.record));
+        this.releaseOutgoing(frame.id);
+        this.emitChange();
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  private async handleOffer(peerId: string, frame: FileOfferFrame): Promise<void> {
+    if (!validOfferShape(frame) || !validSha256(frame.sha256)) {
+      this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "invalid offer");
+      return;
+    }
+    if (this.incoming.has(frame.id) || this.activeIncoming) {
+      this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "busy");
+      return;
+    }
+    const now = this.now();
+    const record: FileRecord = {
+      id: frame.id,
+      conversationId: frame.conversationId,
+      direction: "in",
+      name: sanitizeFileName(frame.name),
+      size: frame.size,
+      type: safeFileType(frame.fileType),
+      sha256: frame.sha256,
+      chunkSize: frame.chunkSize,
+      totalChunks: frame.totalChunks,
+      state: "waiting",
+      progress: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      await this.storage.putFile(record);
+    } catch (error) {
+      this.events.onStorageError?.("putFile", error);
+      this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "storage");
+      return;
+    }
+    this.incoming.set(record.id, {
+      record,
+      peerId,
+      chunks: [],
+      receivedBytes: 0,
+      expectedIndex: 0,
+    });
+    // Reserve the single incoming slot while the consent prompt is open.
+    this.activeIncoming = record.id;
+    this.armOfferTimer(record.id);
+    this.events.onOffer?.(record, peerId);
+    this.emitChange();
+  }
+
+  private sendDeclineRaw(peerId: string, conversationId: string, id: string, reason: string): void {
+    this.sendControl(peerId, {
+      v: 1,
+      kind: "file-decline",
+      room: this.room,
+      conversationId,
+      sender: this.profile.id,
+      id,
+      ts: this.now(),
+      reason,
+    });
+  }
+
+  private handleChunk(peerId: string, data: ArrayBuffer): void {
+    const decoded = decodeChunk(data);
+    if (!decoded) {
+      const active = this.activeIncoming ? this.incoming.get(this.activeIncoming) : undefined;
+      if (active && active.peerId === peerId && active.record.state === "receiving") {
+        void this.rejectIncoming(active, "malformed chunk");
+      } else {
+        this.events.onNotice?.("dropped malformed file chunk");
+      }
+      return;
+    }
+    const { header, payload } = decoded;
+    const incoming = this.incoming.get(header.transferId);
+    if (!incoming || incoming.peerId !== peerId || incoming.record.state !== "receiving") {
+      this.events.onNotice?.("dropped unsolicited file chunk");
+      return;
+    }
+    if (header.conversationId !== incoming.record.conversationId) {
+      void this.rejectIncoming(incoming, "conversation mismatch");
+      return;
+    }
+    if (header.index >= incoming.record.totalChunks) {
+      void this.rejectIncoming(incoming, "unexpected chunk");
+      return;
+    }
+    if (header.index !== incoming.expectedIndex) {
+      void this.rejectIncoming(incoming, "out-of-order chunk");
+      return;
+    }
+    const expectedLength =
+      header.index === incoming.record.totalChunks - 1
+        ? incoming.record.size - incoming.record.chunkSize * header.index
+        : incoming.record.chunkSize;
+    if (payload.length !== expectedLength || payload.length > CHUNK_BYTES) {
+      void this.rejectIncoming(incoming, "malformed chunk length");
+      return;
+    }
+    incoming.chunks.push(new Uint8Array(payload));
+    incoming.receivedBytes += payload.length;
+    incoming.expectedIndex += 1;
+    incoming.record.progress = incoming.receivedBytes;
+    incoming.record.updatedAt = this.now();
+    if (
+      incoming.expectedIndex % PROGRESS_PERSIST_EVERY === 0 ||
+      incoming.expectedIndex >= incoming.record.totalChunks
+    ) {
+      void this.persistFile(incoming.record);
+    }
+    this.armStallTimer(incoming.record.id);
+    this.emitChange();
+  }
+
+  private async handleEnd(
+    peerId: string,
+    frame: Extract<ReturnType<typeof decodeFrame>, { kind: "file-end" }>,
+  ): Promise<void> {
+    const incoming = this.incoming.get(frame.id);
+    if (!incoming || incoming.peerId !== peerId || incoming.record.state !== "receiving") return;
+    this.clearTimer(this.stallTimers, frame.id);
+    const record = incoming.record;
+    if (
+      frame.totalBytes !== record.size ||
+      frame.totalChunks !== record.totalChunks ||
+      frame.sha256 !== record.sha256 ||
+      incoming.receivedBytes !== record.size ||
+      incoming.expectedIndex !== record.totalChunks
+    ) {
+      await this.failIncoming(incoming, "incomplete transfer");
+      this.sendComplete(peerId, record, false, "incomplete transfer");
+      return;
+    }
+    let blob: Blob;
+    try {
+      blob = new Blob(incoming.chunks, { type: record.type || FILE_TYPE_FALLBACK });
+      const actual = await sha256Hex(await blob.arrayBuffer());
+      if (actual !== record.sha256) {
+        await this.failIncoming(incoming, "integrity check failed");
+        this.sendComplete(peerId, record, false, "integrity check failed");
+        return;
+      }
+    } catch (error) {
+      await this.failIncoming(incoming, `decode failed: ${String(error)}`);
+      this.sendComplete(peerId, record, false, "decode failed");
+      return;
+    }
+    record.state = "complete";
+    record.progress = record.size;
+    record.blob = blob;
+    record.error = undefined;
+    record.updatedAt = this.now();
+    try {
+      // Durable receiver copy first — only then acknowledge completion.
+      await this.storage.putFile(record);
+    } catch (error) {
+      record.state = "failed";
+      record.error = "storage";
+      delete record.blob;
+      await this.persistFile(record);
+      this.events.onStorageError?.("putFile", error);
+      this.sendComplete(peerId, record, false, "storage");
+      this.releaseIncoming(record.id);
+      this.emitChange();
+      return;
+    }
+    this.sendComplete(peerId, record, true, "");
+    this.events.onComplete?.(record);
+    this.releaseIncoming(record.id);
+    this.emitChange();
+  }
+
+  private sendComplete(peerId: string, record: FileRecord, ok: boolean, error: string): void {
+    this.sendControl(peerId, {
+      v: 1,
+      kind: "file-complete",
+      room: this.room,
+      conversationId: record.conversationId,
+      sender: this.profile.id,
+      id: record.id,
+      ts: this.now(),
+      ok,
+      error,
+    });
+  }
+
+  private sendControl(
+    peerId: string,
+    frame:
+      | { v: 1; kind: "file-accept"; room: string; conversationId: string; sender: string; id: string; ts: number }
+      | { v: 1; kind: "file-decline" | "file-cancel"; room: string; conversationId: string; sender: string; id: string; ts: number; reason: string }
+      | { v: 1; kind: "file-end"; room: string; conversationId: string; sender: string; id: string; ts: number; totalBytes: number; totalChunks: number; sha256: string }
+      | { v: 1; kind: "file-complete"; room: string; conversationId: string; sender: string; id: string; ts: number; ok: boolean; error: string },
+  ): void {
+    this.transport.send(peerId, encodeFrame(frame));
+  }
+
+  private async persistFile(record: FileRecord): Promise<void> {
+    try {
+      await this.storage.putFile(record);
+    } catch (error) {
+      this.events.onStorageError?.("putFile", error);
+    }
+  }
+
+  private releaseOutgoing(id: string): void {
+    // Keep the record/source for the session so manual retry and the file
+    // card remain usable; only the single-flight slot is released.
+    if (this.activeOutgoing === id) this.activeOutgoing = null;
+  }
+
+  private releaseIncoming(id: string): void {
+    const incoming = this.incoming.get(id);
+    // Drop buffered chunks promptly; the metadata record stays readable.
+    if (incoming) incoming.chunks = [];
+    if (this.activeIncoming === id) this.activeIncoming = null;
+  }
+
+  private clearTimer(map: Map<string, ReturnType<typeof setTimeout>>, id: string): void {
+    const timer = map.get(id);
+    if (timer) clearTimeout(timer);
+    map.delete(id);
+  }
+
+  /** Cancel in-memory transfers for a conversation; storage is cleared by
+   * the data-controls layer in the same operation. */
+  async cancelForConversation(conversationId: string): Promise<void> {
+    const work: Promise<void>[] = [];
+    for (const outgoing of [...this.outgoing.values()]) {
+      if (outgoing.record.conversationId === conversationId) {
+        work.push(this.cancelOutgoing(outgoing, "history cleared", false));
+      }
+    }
+    for (const incoming of [...this.incoming.values()]) {
+      if (incoming.record.conversationId === conversationId) {
+        this.clearTimer(this.stallTimers, incoming.record.id);
+        this.clearTimer(this.offerTimers, incoming.record.id);
+        incoming.record.state = "cancelled";
+        incoming.record.error = "history cleared";
+        this.releaseIncoming(incoming.record.id);
+      }
+    }
+    await Promise.all(work);
+    this.emitChange();
+  }
+
+  async cancelAll(): Promise<void> {
+    const work: Promise<void>[] = [];
+    for (const outgoing of [...this.outgoing.values()]) {
+      work.push(this.cancelOutgoing(outgoing, "history cleared", false));
+    }
+    for (const incoming of [...this.incoming.values()]) {
+      this.clearTimer(this.stallTimers, incoming.record.id);
+      this.clearTimer(this.offerTimers, incoming.record.id);
+      incoming.record.state = "cancelled";
+      incoming.record.error = "history cleared";
+      this.releaseIncoming(incoming.record.id);
+    }
+    await Promise.all(work);
+    this.emitChange();
+  }
+
+  handlePeerClose(peerId: string): void {
+    const live = new Set(["offering", "waiting", "sending", "receiving"]);
+    for (const outgoing of [...this.outgoing.values()]) {
+      if (outgoing.peerId === peerId && live.has(outgoing.record.state)) {
+        void this.failOutgoing(outgoing, "disconnected");
+      }
+    }
+    for (const incoming of [...this.incoming.values()]) {
+      if (incoming.peerId === peerId && live.has(incoming.record.state)) {
+        void this.failIncoming(incoming, "disconnected");
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const id of this.offerTimers.keys()) this.clearTimer(this.offerTimers, id);
+    for (const id of this.stallTimers.keys()) this.clearTimer(this.stallTimers, id);
+    for (const id of this.completeTimers.keys()) this.clearTimer(this.completeTimers, id);
+  }
+
+  private emitChange(): void {
+    this.events.onChange?.();
+  }
+}

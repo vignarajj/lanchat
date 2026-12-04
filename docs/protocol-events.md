@@ -10,11 +10,17 @@ A join frame carries `pv` (protocol version). `pv` missing or not an integer →
 `bad-frame`. Integer `pv !== PROTOCOL_VERSION (1)` → `version-mismatch` error
 and the server closes the socket with code 4009.
 
+Join may also carry an optional `pid` (persistent browser-profile id, 1–64
+chars). It is additive to v1: a second tab in the same browser profile takes
+over the older session even if the nickname changed. Clients that omit it
+keep the original nick-based takeover. Payload frames (chat/files) are
+documented separately in `payload-events.md`.
+
 ## Client → server
 
 | Frame | Shape | Notes |
 |---|---|---|
-| join | `{type:'join', room, nick, pv}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed |
+| join | `{type:'join', room, nick, pv, pid?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars |
 | leave | `{type:'leave'}` | drops the peer from its room |
 | relay | `{type:'relay', to, kind:'sdp'\|'ice', payload}` | routed to `to` only if both peers share the room |
 
@@ -50,9 +56,10 @@ and the server closes the socket with code 4009.
   Violations are closed with 1008 before registration.
 - **Heartbeats:** server pings every 15s; a socket missing both responses is
   terminated and swept.
-- **Duplicate tabs:** joining a room with a nick that is already live takes
-  over that seat — the old socket gets `session-taken` and is closed; the new
-  join proceeds exactly as if the seat were free.
+- **Duplicate tabs:** joining a room with a live nick — or with the same
+  optional `pid` even under a different nick — takes over that seat. The old
+  socket gets `session-taken` and is closed; the new join proceeds exactly as
+  if the seat were free.
 - **Rooms are in-memory:** a server restart loses every room. Clients see it
   as a transport loss and hit the ≤30s bounded reconnect window, ending in the
   manual-retry (room-lost) state per plan §9.

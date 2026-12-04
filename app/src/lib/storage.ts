@@ -1,0 +1,105 @@
+// Storage contracts shared by the IndexedDB implementation, the in-memory
+// test implementation, and the messaging/file state machines.
+
+export type MessageState = "pending" | "sent" | "delivered" | "failed";
+
+export interface Conversation {
+  /** Stable across reconnects: derived from both persistent profile ids. */
+  id: string;
+  /** Remote persistent profile id. */
+  peerId: string;
+  nick: string;
+  avatar: string;
+  /** Room code the conversation was last seen in (metadata, not identity). */
+  room: string;
+  createdAt: number;
+  updatedAt: number;
+  lastMessageAt: number;
+  lastPreview: string;
+  unread: number;
+  draft: string;
+}
+
+export interface MessageRecord {
+  id: string;
+  conversationId: string;
+  direction: "out" | "in";
+  senderId: string;
+  /** Sender-assigned per-conversation sequence (ordering within a sender). */
+  seq: number;
+  /** Local send/receive time. No global wall-clock ordering is promised. */
+  ts: number;
+  text: string;
+  state: MessageState;
+  error?: string;
+  ackedAt?: number;
+}
+
+export type FileTransferState =
+  | "offering" // sender: offer sent, waiting for consent
+  | "waiting" // receiver: offer shown, waiting for user decision
+  | "sending"
+  | "receiving"
+  | "complete"
+  | "declined"
+  | "cancelled"
+  | "interrupted"
+  | "failed";
+
+export interface FileRecord {
+  /** Transfer id (also the file-offer frame id). */
+  id: string;
+  conversationId: string;
+  direction: "out" | "in";
+  name: string;
+  size: number;
+  type: string;
+  sha256: string;
+  chunkSize: number;
+  totalChunks: number;
+  state: FileTransferState;
+  /** Bytes transferred so far (for progress UI). */
+  progress: number;
+  error?: string;
+  blob?: Blob;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface FileMetadata extends Omit<FileRecord, "blob"> {
+  /** True when the bytes are present locally. Metadata may outlive a blob. */
+  stored: boolean;
+}
+
+export interface ExportData {
+  app: "lanchat";
+  version: 1;
+  exportedAt: number;
+  scope: { type: "all" } | { type: "chat"; conversationId: string };
+  conversations: Conversation[];
+  messages: MessageRecord[];
+  /** Metadata only — never file bytes, never statuses. */
+  files: FileMetadata[];
+}
+
+export interface ChatStorage {
+  getConversation(id: string): Promise<Conversation | undefined>;
+  listConversations(): Promise<Conversation[]>;
+  putConversation(conversation: Conversation): Promise<void>;
+  patchConversation(id: string, patch: Partial<Conversation>): Promise<void>;
+  /** Atomic message + conversation write: outgoing record before send. */
+  saveOutgoing(message: MessageRecord, conversation: Conversation): Promise<void>;
+  /** Atomic message + conversation write: receiver persists before ack. */
+  saveIncoming(message: MessageRecord, conversation: Conversation): Promise<void>;
+  getMessage(id: string): Promise<MessageRecord | undefined>;
+  listMessages(conversationId: string): Promise<MessageRecord[]>;
+  patchMessage(id: string, patch: Partial<MessageRecord>): Promise<void>;
+  putFile(file: FileRecord): Promise<void>;
+  getFile(id: string): Promise<FileRecord | undefined>;
+  listFiles(conversationId: string): Promise<FileRecord[]>;
+  patchFile(id: string, patch: Partial<FileRecord>): Promise<void>;
+  deleteFile(id: string): Promise<void>;
+  clearConversation(id: string): Promise<void>;
+  clearAll(): Promise<void>;
+  exportData(scope?: { type: "all" } | { type: "chat"; conversationId: string }): Promise<ExportData>;
+}

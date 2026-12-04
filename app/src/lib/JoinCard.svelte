@@ -1,21 +1,24 @@
 <script lang="ts">
   // Join flow with the plan §9 1.3 contract visible: every signaling state,
   // every server error code, and the room-lost/manual-retry UX are surfaced.
+  import { untrack } from "svelte";
   import type { SignalingState } from "./signaling.ts";
 
   let url = $state(
     `wss://${typeof location !== "undefined" && location.hostname ? location.hostname : "localhost"}:8443`,
   );
   let code = $state("");
-  let nick = $state(`op${Math.floor(Math.random() * 90) + 10}`);
 
-  let { phase, stateDetail, error, taken, onjoin }: {
+  let { phase, stateDetail, error, taken, initialNick, onjoin }: {
     phase: SignalingState;
     stateDetail: string;
     error: { code: string; message: string } | null;
     taken: string;
+    initialNick: string;
     onjoin: (url: string, room: string, nick: string) => void;
   } = $props();
+
+  let nick = $state(untrack(() => initialNick) || `op${Math.floor(Math.random() * 90) + 10}`);
 
   const ERROR_TEXT: Record<string, string> = {
     "version-mismatch": "App and server speak different protocol versions — reload this page.",

@@ -5,10 +5,13 @@ hosted by their creator, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-Currently at **Phase 1 complete** (app/server foundation with room-scoped
-direct channels, per `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`).
-Evidence: `docs/PHASE_0_REPORT.md` (feasibility) and
-`docs/PHASE_1_REPORT.md` (foundation + device acceptance).
+Currently at **Phase 3 complete** (durable direct messaging and bounded
+direct file transfer, per `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`).
+Phases 0–3 have real-device acceptance evidence on Mac + Pixel 3, including
+25 MiB transfers with 20 chat probes during transfer (p95 ≤ 112 ms).
+Evidence: `docs/PHASE_0_REPORT.md`, `docs/PHASE_1_REPORT.md`,
+`docs/PHASE_2_REPORT.md`, `docs/PHASE_3_REPORT.md`, and the JSON artifacts
+in `results/`.
 
 ## Layout
 
@@ -16,12 +19,13 @@ Evidence: `docs/PHASE_0_REPORT.md` (feasibility) and
 server/   TypeScript + ws: HTTPS/WSS signaling (version-1 protocol, rooms,
           roster, heartbeat, origin/throttle checks, SDP/ICE routing only)
           + static serving of spike/www
-app/      Svelte 5 + Vite + Tailwind 4: the product shell — join flow with
-          real signaling states, roster, peer pair lifecycle (perfect
-          negotiation, bounded ≤30s reconnect). Chat surfaces arrive next.
+app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
+          (IndexedDB, ack/retry, unread, drafts, typing, export/clear),
+          bounded file transfer (consent, chunking, integrity), themes,
+          and peer pair lifecycle (perfect negotiation, ≤30s reconnect)
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
-docs/     protocol-events.md (wire inventory), PHASE_0_REPORT.md,
-          PHASE_0_RUNBOOK.md, PHASE_1_REPORT.md, PLAN_STATUS.md, decisions/
+docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
+          PHASE_0…3 reports, PHASE_0_RUNBOOK.md, PLAN_STATUS.md, decisions/
 scripts/  gen-certs.sh — self-signed cert, SAN = localhost + LAN IPs
 ```
 
@@ -40,7 +44,21 @@ pnpm --filter @lanchat/app check   # svelte-check (app)
 Open `https://localhost:5174` on the LAN machine and on any device that has
 installed the CA (`certs/cert.pem` — per-OS steps in `docs/PHASE_0_RUNBOOK.md`).
 Pick the same 6-character room code on both ends; the roster and live channel
-states show up immediately.
+states show up immediately. Start a DM from People, exchange messages, and
+use the paperclip to offer a file (the receiver must accept).
+
+## Direct chat and files (Phases 2–3)
+
+- Local history/profile/files live in IndexedDB (schema v2); small identity
+  and theme preferences live in localStorage. No server-side history.
+- Delivery: `pending → sent → delivered`, or `failed` with manual retry.
+  `delivered` requires the receiver's ack after its durable write. No read
+  receipts, no offline outbox.
+- JSON export per chat or all chats includes messages and file metadata, not
+  bytes or statuses. Clear history preserves profile/theme.
+- Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
+  SHA-256 integrity, one transfer per direction, bounded backpressure, retry
+  from zero. Completed files have an explicit Download action.
 
 ## Room lifecycle
 

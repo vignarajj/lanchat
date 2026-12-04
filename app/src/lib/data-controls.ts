@@ -1,0 +1,54 @@
+// Data controls (plan §9 2.3): versioned JSON export and clear-history.
+// Clearing cancels in-flight transfers first, then removes local records.
+// Profile and theme live outside IndexedDB and are deliberately preserved.
+
+import type { FileTransferManager } from "./files.ts";
+import type { Messenger } from "./messaging.ts";
+import type { ChatStorage, ExportData } from "./storage.ts";
+
+export class DataControls {
+  constructor(
+    private readonly storage: ChatStorage,
+    private readonly messenger: Messenger,
+    private readonly files: FileTransferManager,
+  ) {}
+
+  async exportData(
+    scope: { type: "all" } | { type: "chat"; conversationId: string } = { type: "all" },
+  ): Promise<ExportData> {
+    return this.storage.exportData(scope);
+  }
+
+  async exportJSON(
+    scope: { type: "all" } | { type: "chat"; conversationId: string } = { type: "all" },
+  ): Promise<string> {
+    return `${JSON.stringify(await this.exportData(scope), null, 2)}\n`;
+  }
+
+  async clearConversation(conversationId: string): Promise<void> {
+    await this.files.cancelForConversation(conversationId);
+    await this.messenger.clearConversation(conversationId);
+  }
+
+  async clearAll(): Promise<void> {
+    await this.files.cancelAll();
+    await this.messenger.clearAll();
+  }
+}
+
+/** Browser download helper; object URLs are revoked after the click. */
+export function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+export function downloadJSON(filename: string, json: string): void {
+  downloadBlob(filename, new Blob([json], { type: "application/json" }));
+}

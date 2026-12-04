@@ -86,6 +86,19 @@ describe("SignalingClient", () => {
     expect(join).toEqual({ type: "join", room: "ABC234", nick: "op1", pv: PROTOCOL_VERSION });
   });
 
+  it("includes the persistent profile id in join when provided", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1", "profile-1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[0]!.sent[0]).toEqual({
+      type: "join",
+      room: "ABC234",
+      nick: "op1",
+      pv: PROTOCOL_VERSION,
+      pid: "profile-1",
+    });
+  });
+
   it("goes online on joined and resets attempts", () => {
     const { client, sockets } = makeClient();
     const states: string[] = [];

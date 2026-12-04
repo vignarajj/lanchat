@@ -17,8 +17,8 @@ not an edit here.
 | 1 | 1.2 protocol v1 + room hardening | 1.2 | Done | Yes (25 server tests) | Yes (protocol-events.md) | fa895d2 | pv gate/version-mismatch, duplicate-tab takeover, throttle, origin policy, room-capacity |
 | 1 | 1.3 peer lifecycle + reconnect UI | 1.3 | Done | Yes (15 app tests; 40/40 total) | Yes (README lifecycle) | fa895d2 | perfect negotiation, candidate buffering, offer TTL, bounded reconnect, JoinCard states |
 | 1 | P1 device acceptance (2-device join + reconnect) | §9 | **Pass** | Yes (results/phase1-acceptance.json) | Yes (PHASE_1_REPORT.md §3) | 666351f | Mac + Pixel 3 in room P1ACPT: join online, kill→reconnecting→auto-rejoin inside 30s window, expiry→'room lost'→manual retry; dev split-origin fix c65e08e + JoinCard disabled-rule fix in same commit |
-| 2 | Durable direct messaging + schema + export | P2 | Not Started | — | — | — | |
-| 3 | Direct file transfer + consent + integrity | P3 | Not Started | — | — | — | |
+| 2 | Durable direct messaging + schema + export | P2 | **Done — device acceptance PASS** | Yes (90 unit + Mac/Pixel) | Yes (PHASE_2_REPORT.md, payload-events.md) | working tree | 100 each way, 0 failed/dupes; export 200 messages; IndexedDB v2, profile identity, ack/retry/dedupe, unread/drafts/typing, themes, clear; optional `pid` takeover |
+| 3 | Direct file transfer + consent + integrity | P3 | **Done — device acceptance PASS** | Yes (90 unit + Mac/Pixel) | Yes (PHASE_3_REPORT.md, payload-events.md) | working tree | 25 MiB both ways; 20 probes during transfer p95 112 ms (Mac→Pixel) / 63 ms (Pixel→Mac); consent, bounds, backpressure, SHA-256, quota-safe completion |
 | 4 | Groups + host relay + per-recipient delivery | P4 | Not Started | — | — | — | |
 | 5 | Photo statuses (24h) | P5 | Not Started | — | — | — | |
 | 6 | Qualify, package, pilot, rollback rehearsal | P6 | Not Started | — | — | — | |
@@ -37,9 +37,10 @@ not an edit here.
 
 ## Next recommended phase
 
-Phase 0 + Phase 1 complete. User review of the Phase 1 acceptance artifact
-(`results/phase1-acceptance.json`) → then Phase 2 (durable direct messaging,
-IndexedDB schema, delivery states, export).
+Phases 0–3 complete with real-device acceptance (Phase 2/3 evidence:
+`results/phase2-device-acceptance.json`, `results/phase3-device-acceptance.json`,
+`results/phase3-device-perf.json`). Start Phase 4 (creator-hosted groups,
+per-recipient delivery, group file consent, host lifecycle).
 
 ## Stop conditions inherited from the plan
 

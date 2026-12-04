@@ -201,7 +201,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             socket.close(4009, "version-mismatch");
             return;
           }
-          const result = store.join(parsed.room, id, parsed.nick);
+          const result = store.join(parsed.room, id, parsed.nick, parsed.pid);
           if (!result.ok) {
             send(client, { type: "error", code: result.code, message: result.message });
             return;

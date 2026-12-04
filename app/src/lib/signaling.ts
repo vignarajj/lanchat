@@ -106,10 +106,11 @@ export class SignalingClient {
     this.handlers.onState?.(next, detail);
   }
 
-  connect(url: string, room: string, nick: string): void {
+  connect(url: string, room: string, nick: string, profileId?: string): void {
     this.url = url;
     this.room = room;
     this.nick = nick;
+    this.profileId = profileId;
     this.stopped = false;
     this.attempt = 0;
     this.setState("connecting");
@@ -119,10 +120,11 @@ export class SignalingClient {
   private url = "";
   private room = "";
   private nick = "";
+  private profileId: string | undefined;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -153,7 +155,15 @@ export class SignalingClient {
     const socket = this.socketFactory(this.url);
     this.socket = socket;
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ type: "join", room: this.room, nick: this.nick, pv: PROTOCOL_VERSION }));
+      socket.send(
+        JSON.stringify({
+          type: "join",
+          room: this.room,
+          nick: this.nick,
+          pv: PROTOCOL_VERSION,
+          ...(this.profileId !== undefined ? { pid: this.profileId } : {}),
+        }),
+      );
     });
     socket.addEventListener("message", (ev) => {
       let msg: ServerMessage | null = null;

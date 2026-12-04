@@ -1,0 +1,271 @@
+import { describe, expect, it } from "vitest";
+import { Messenger } from "./messaging.ts";
+import { MemoryChatStorage } from "./storage-memory.ts";
+import type { Profile } from "./profile.ts";
+import { conversationIdFor, decodeFrame, encodeFrame, type MessageFrame } from "./wire.ts";
+
+const alice: Profile = { id: "alice", nick: "Alice", avatar: "", createdAt: 0, updatedAt: 0 };
+const bob: Profile = { id: "bob", nick: "Bob", avatar: "🦊", createdAt: 0, updatedAt: 0 };
+
+async function waitFor(predicate: () => boolean, timeout = 2_000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeout) throw new Error("waitFor timed out");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
+interface Harness {
+  a: Messenger;
+  b: Messenger;
+  sa: MemoryChatStorage;
+  sb: MemoryChatStorage;
+  convA: string;
+  convB: string;
+  sentByA: string[];
+  sentByB: string[];
+  setDropAcks(value: boolean): void;
+  droppedAcks: string[];
+}
+
+async function harness(options: { ackTimeoutMs?: number; typingTtlMs?: number } = {}): Promise<Harness> {
+  const sa = new MemoryChatStorage();
+  const sb = new MemoryChatStorage();
+  const sentByA: string[] = [];
+  const sentByB: string[] = [];
+  const droppedAcks: string[] = [];
+  let dropAcks = false;
+  let a!: Messenger;
+  let b!: Messenger;
+
+  a = new Messenger({
+    storage: sa,
+    profile: alice,
+    room: "ABC234",
+    ackTimeoutMs: options.ackTimeoutMs ?? 60,
+    typingTtlMs: options.typingTtlMs ?? 60,
+    transport: {
+      isOpen: (peerId) => peerId === "pB",
+      send: (peerId, data) => {
+        if (peerId !== "pB") return false;
+        sentByA.push(data);
+        const frame = decodeFrame(data);
+        if (frame?.kind === "ack" && dropAcks) {
+          droppedAcks.push(data);
+          return true;
+        }
+        b.receive("pA", data);
+        return true;
+      },
+    },
+  });
+  b = new Messenger({
+    storage: sb,
+    profile: bob,
+    room: "ABC234",
+    ackTimeoutMs: options.ackTimeoutMs ?? 60,
+    typingTtlMs: options.typingTtlMs ?? 60,
+    transport: {
+      isOpen: (peerId) => peerId === "pA",
+      send: (peerId, data) => {
+        if (peerId !== "pA") return false;
+        sentByB.push(data);
+        const frame = decodeFrame(data);
+        if (frame?.kind === "ack" && dropAcks) {
+          droppedAcks.push(data);
+          return true;
+        }
+        a.receive("pB", data);
+        return true;
+      },
+    },
+  });
+
+  a.announce("pB");
+  b.announce("pA");
+  const convA = conversationIdFor(alice.id, bob.id);
+  const convB = conversationIdFor(bob.id, alice.id);
+  await a.openDirect(bob.id, bob.nick, bob.avatar);
+  await b.openDirect(alice.id, alice.nick, alice.avatar);
+  return {
+    a,
+    b,
+    sa,
+    sb,
+    convA,
+    convB,
+    sentByA,
+    sentByB,
+    setDropAcks: (value) => { dropAcks = value; },
+    droppedAcks,
+  };
+}
+
+describe("Messenger", () => {
+  it("binds persistent identity from the hello handshake", async () => {
+    const h = await harness();
+    expect(h.a.getPeer("pB")).toMatchObject({ profileId: "bob", nick: "Bob", avatar: "🦊" });
+    expect(h.b.getPeer("pA")).toMatchObject({ profileId: "alice", nick: "Alice" });
+    expect(h.a.isPeerOnline(h.convA)).toBe(true);
+  });
+
+  it("drops spoofed senders, wrong-room frames and malformed payloads", async () => {
+    const h = await harness();
+    const spoof: MessageFrame = {
+      v: 1,
+      kind: "msg",
+      room: "ABC234",
+      conversationId: h.convA,
+      sender: "mallory",
+      id: "x1",
+      ts: 1,
+      seq: 0,
+      text: "spoof",
+    };
+    h.a.receive("pB", encodeFrame(spoof));
+    h.a.receive("pB", JSON.stringify({ ...spoof, room: "ZZZ999", sender: "bob" }));
+    h.a.receive("pB", "{bad json");
+    expect(h.a.getMessages(h.convA)).toEqual([]);
+  });
+
+  it("exchanges 100 messages each way with sender sequence and no duplicates", async () => {
+    const h = await harness();
+    for (let i = 0; i < 100; i++) {
+      await h.a.sendText(h.convA, `a-${i}`);
+      await h.b.sendText(h.convB, `b-${i}`);
+    }
+    await waitFor(() => {
+      const aOut = h.a.getMessages(h.convA).filter((m) => m.direction === "out");
+      const bOut = h.b.getMessages(h.convB).filter((m) => m.direction === "out");
+      return (
+        aOut.length === 100 &&
+        bOut.length === 100 &&
+        aOut.every((m) => m.state === "delivered") &&
+        bOut.every((m) => m.state === "delivered")
+      );
+    });
+    const aOut = h.a.getMessages(h.convA).filter((m) => m.direction === "out");
+    const bIn = h.b.getMessages(h.convB).filter((m) => m.direction === "in");
+    expect(aOut.map((m) => m.seq)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    expect(bIn.map((m) => m.seq)).toEqual(Array.from({ length: 100 }, (_, i) => i));
+    expect(new Set(bIn.map((m) => m.id)).size).toBe(100);
+    expect(h.b.getMessages(h.convB).filter((m) => m.direction === "in").length).toBe(100);
+  });
+
+  it("times out a lost ack, retries the same id, and dedupes the receiver", async () => {
+    const h = await harness({ ackTimeoutMs: 40 });
+    h.setDropAcks(true);
+    const message = await h.a.sendText(h.convA, "once");
+    await waitFor(() => h.a.getMessages(h.convA).find((m) => m.id === message.id)?.state === "failed");
+    h.setDropAcks(false);
+    await h.a.retry(message.id);
+    await waitFor(() => h.a.getMessages(h.convA).find((m) => m.id === message.id)?.state === "delivered");
+    const received = h.b.getMessages(h.convB).filter((m) => m.direction === "in");
+    expect(received.length).toBe(1);
+    expect(received[0]!.id).toBe(message.id);
+
+    // Replay the original frame: idempotent re-ack, still one bubble.
+    h.b.receive("pA", h.sentByA.find((frame) => decodeFrame(frame)?.kind === "msg")!);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.b.getMessages(h.convB).filter((m) => m.direction === "in").length).toBe(1);
+  });
+
+  it("increments unread while closed and resets on open", async () => {
+    const h = await harness();
+    await h.a.sendText(h.convA, "unread");
+    await waitFor(() => h.b.getConversation(h.convB)?.unread === 1);
+    await h.b.setActive(h.convB);
+    await waitFor(() => h.b.getConversation(h.convB)?.unread === 0);
+  });
+
+  it("withholds the ack when the receiver cannot persist", async () => {
+    const h = await harness({ ackTimeoutMs: 40 });
+    h.sb.failNext("saveIncoming");
+    const message = await h.a.sendText(h.convA, "lost");
+    await waitFor(() => h.a.getMessages(h.convA).find((m) => m.id === message.id)?.state === "failed");
+    expect(h.b.getMessages(h.convB).length).toBe(0);
+    expect(h.sb.messages.size).toBe(0);
+  });
+
+  it("never sends an outgoing message whose local write failed", async () => {
+    const h = await harness();
+    h.sa.failNext("saveOutgoing");
+    const before = h.sentByA.length;
+    const message = await h.a.sendText(h.convA, "doomed");
+    expect(message.state).toBe("failed");
+    expect(message.error).toBe("storage");
+    expect(h.sentByA.length).toBe(before);
+    expect(h.b.getMessages(h.convB).length).toBe(0);
+  });
+
+  it("does not resurrect cleared history from a delayed ack", async () => {
+    const h = await harness({ ackTimeoutMs: 40 });
+    h.setDropAcks(true);
+    await h.a.sendText(h.convA, "clear me");
+    await waitFor(() => h.droppedAcks.length === 1);
+    await h.a.clearAll();
+    expect(h.a.listConversations()).toEqual([]);
+    h.a.receive("pB", h.droppedAcks[0]!);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.a.listConversations()).toEqual([]);
+    expect(await h.sa.listConversations()).toEqual([]);
+    expect(await h.sa.listMessages(h.convA)).toEqual([]);
+  });
+
+  it("persists drafts and restores them in a fresh messenger", async () => {
+    const h = await harness();
+    await h.a.setDraft(h.convA, "unfinished thought");
+    const restored = new Messenger({
+      storage: h.sa,
+      profile: alice,
+      room: "ABC234",
+      transport: { isOpen: () => false, send: () => false },
+    });
+    await restored.init();
+    expect(restored.getConversation(h.convA)?.draft).toBe("unfinished thought");
+  });
+
+  it("keeps typing ephemeral and expires it", async () => {
+    const h = await harness({ typingTtlMs: 30 });
+    h.a.notifyTyping(h.convA);
+    await waitFor(() => h.b.isTyping(h.convB));
+    await waitFor(() => !h.b.isTyping(h.convB));
+    expect(h.sb.messages.size).toBe(0);
+  });
+
+  it("marks in-flight messages failed when the peer disconnects", async () => {
+    const h = await harness({ ackTimeoutMs: 5_000 });
+    h.setDropAcks(true);
+    const message = await h.a.sendText(h.convA, "in flight");
+    h.a.handlePeerClose("pB");
+    const stored = h.a.getMessages(h.convA).find((m) => m.id === message.id);
+    expect(stored?.state).toBe("failed");
+    expect(stored?.error).toBe("disconnected");
+    expect((await h.sa.getMessage(message.id))?.state).toBe("failed");
+  });
+
+  it("marks unacknowledged outgoing messages failed after a reload", async () => {
+    const h = await harness({ ackTimeoutMs: 5_000 });
+    h.setDropAcks(true);
+    const message = await h.a.sendText(h.convA, "in flight at reload");
+    await waitFor(() => h.a.getMessages(h.convA).find((m) => m.id === message.id)?.state === "sent");
+    const restored = new Messenger({
+      storage: h.sa,
+      profile: alice,
+      room: "ABC234",
+      transport: { isOpen: () => false, send: () => false },
+    });
+    await restored.init();
+    const stored = restored.getMessages(h.convA).find((m) => m.id === message.id);
+    expect(stored?.state).toBe("failed");
+    expect(stored?.error).toBe("interrupted");
+    expect((await h.sa.getMessage(message.id))?.state).toBe("failed");
+  });
+
+  it("rejects empty and oversized text before creating records", async () => {
+    const h = await harness();
+    await expect(h.a.sendText(h.convA, "   ")).rejects.toThrow("empty");
+    await expect(h.a.sendText(h.convA, "x".repeat(8193))).rejects.toThrow("8 KiB");
+    expect(h.a.getMessages(h.convA)).toEqual([]);
+  });
+});

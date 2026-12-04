@@ -16,6 +16,12 @@ export interface JoinMessage {
   nick: string;
   /** Wire protocol version the client speaks (plan §9 1.2). */
   pv: number;
+  /**
+   * Optional persistent browser-profile id (plan §8 identity). Lets a second
+   * tab in the same browser profile take over even when the nickname changed.
+   * Older clients omit it; the server falls back to nick-based takeover.
+   */
+  pid?: string;
 }
 
 export interface LeaveMessage {
@@ -122,7 +128,19 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       const join = msg as JoinMessage;
       if (!validRoomCode(join.room) || !validNick(join.nick)) return null;
       if (typeof join.pv !== "number" || !Number.isInteger(join.pv)) return null;
-      return { type: "join", room: join.room, nick: join.nick.trim(), pv: join.pv };
+      if (
+        join.pid !== undefined &&
+        (typeof join.pid !== "string" || join.pid.length === 0 || join.pid.length > 64)
+      ) {
+        return null;
+      }
+      return {
+        type: "join",
+        room: join.room,
+        nick: join.nick.trim(),
+        pv: join.pv,
+        ...(join.pid !== undefined ? { pid: join.pid } : {}),
+      };
     }
     case "leave":
       return { type: "leave" };

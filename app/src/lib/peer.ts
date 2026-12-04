@@ -20,6 +20,10 @@ interface DescriptionPayload {
 
 export interface PeerEvents {
   onChannelState?: (peerId: string, state: ChannelState) => void;
+  /** DataChannel is open and ready for payload frames. */
+  onOpen?: (peerId: string, channel: RTCDataChannel) => void;
+  /** Untrusted payload frame (text or binary) from this peer. */
+  onData?: (peerId: string, data: string | ArrayBuffer) => void;
   onLog?: (line: string) => void;
 }
 
@@ -74,7 +78,14 @@ export class PeerPair {
 
   private attachChannel(dc: RTCDataChannel): void {
     this.dc = dc;
-    dc.onopen = () => this.events.onChannelState?.(this.peerId, "open");
+    dc.binaryType = "arraybuffer";
+    dc.onopen = () => {
+      this.events.onChannelState?.(this.peerId, "open");
+      this.events.onOpen?.(this.peerId, dc);
+    };
+    dc.onmessage = (ev: MessageEvent) => {
+      this.events.onData?.(this.peerId, ev.data as string | ArrayBuffer);
+    };
     (dc as RTCDataChannel & { onstatechange: null | (() => void) }).onstatechange = () => {
       const map: Record<string, ChannelState> = { open: "open", closed: "closed" };
       this.events.onChannelState?.(this.peerId, map[dc.readyState] ?? "connecting");
@@ -179,6 +190,13 @@ export class PeerPair {
 
   get dataChannel(): RTCDataChannel | null {
     return this.dc;
+  }
+
+  /** Negotiated SCTP message cap; 0 when the browser does not expose it. */
+  get maxMessageSize(): number {
+    const sctp = (this.pc as RTCPeerConnection & { sctp?: RTCSctpTransport | null }).sctp;
+    const max = sctp?.maxMessageSize;
+    return typeof max === "number" && Number.isFinite(max) && max > 0 ? max : 0;
   }
 
   dispose(): void {

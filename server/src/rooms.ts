@@ -8,6 +8,8 @@ import type { PeerInfo } from "./protocol.ts";
 import { MAX_ROOMS, ROOM_MAX_PEERS, generateRoomCode, validRoomCode } from "./protocol.ts";
 
 export interface RoomPeer extends PeerInfo {
+  /** Persistent browser-profile id, when the client supplied one. */
+  pid?: string;
   /** Set to null once the socket closes; dead peers are swept. */
   alive: boolean;
 }
@@ -47,7 +49,7 @@ export class RoomStore {
    * evicts the older session instead of failing — the newer tab wins, the
    * evicted socket is closed by the server layer.
    */
-  join(code: string, id: string, nick: string): JoinResult {
+  join(code: string, id: string, nick: string, pid?: string): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
     }
@@ -61,7 +63,8 @@ export class RoomStore {
     }
     let evictedId: string | undefined;
     for (const peer of room.peers.values()) {
-      if (peer.nick === nick && peer.alive && peer.id !== id) {
+      const sameProfile = pid !== undefined && peer.pid === pid;
+      if ((sameProfile || peer.nick === nick) && peer.alive && peer.id !== id) {
         // Newer tab takes over: drop the older session's roster slot now.
         room.peers.delete(peer.id);
         evictedId = peer.id;
@@ -70,7 +73,7 @@ export class RoomStore {
     if (room.peers.size >= ROOM_MAX_PEERS) {
       return { ok: false, code: "room-full", message: "room already has 5 peers" };
     }
-    room.peers.set(id, { id, nick, alive: true });
+    room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true });
     const roster: PeerInfo[] = this.liveRoster(room);
     return evictedId
       ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }

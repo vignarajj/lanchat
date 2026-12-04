@@ -1,0 +1,65 @@
+// Versioned IndexedDB schema (plan §9 2.1 / 3.3).
+//
+// v1: conversations + messages (Phase 2).
+// v2: adds the files store (Phase 3) — an additive, backward-readable
+// migration; older builds keep reading their stores, newer builds keep file
+// metadata readable if a blob is later removed.
+
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type { Conversation, FileRecord, MessageRecord } from "./storage.ts";
+
+export const DB_NAME = "lanchat";
+export const DB_VERSION = 2;
+
+export interface LanChatDB extends DBSchema {
+  conversations: {
+    key: string;
+    value: Conversation;
+    indexes: { byUpdatedAt: number; byPeer: string };
+  };
+  messages: {
+    key: string;
+    value: MessageRecord;
+    indexes: { byConversation: string; byConversationSeq: [string, number] };
+  };
+  files: {
+    key: string;
+    value: FileRecord;
+    indexes: { byConversation: string };
+  };
+}
+
+export interface OpenDbOptions {
+  name?: string;
+  onBlocked?: (currentVersion: number, blockedVersion: number | null) => void;
+  onBlocking?: (currentVersion: number, blockedVersion: number | null) => void;
+  onTerminated?: () => void;
+}
+
+export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase<LanChatDB>> {
+  return openDB<LanChatDB>(options.name ?? DB_NAME, DB_VERSION, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        const conversations = db.createObjectStore("conversations", { keyPath: "id" });
+        conversations.createIndex("byUpdatedAt", "updatedAt");
+        conversations.createIndex("byPeer", "peerId");
+        const messages = db.createObjectStore("messages", { keyPath: "id" });
+        messages.createIndex("byConversation", "conversationId");
+        messages.createIndex("byConversationSeq", ["conversationId", "seq"]);
+      }
+      if (oldVersion < 2) {
+        const files = db.createObjectStore("files", { keyPath: "id" });
+        files.createIndex("byConversation", "conversationId");
+      }
+    },
+    blocked(currentVersion, blockedVersion) {
+      options.onBlocked?.(currentVersion, blockedVersion);
+    },
+    blocking(currentVersion, blockedVersion) {
+      options.onBlocking?.(currentVersion, blockedVersion);
+    },
+    terminated() {
+      options.onTerminated?.();
+    },
+  });
+}

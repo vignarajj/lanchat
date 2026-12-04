@@ -1,0 +1,43 @@
+{
+  "kind": "phase2-device-acceptance",
+  "date": "2026-12-04T08:34:44.300Z",
+  "room": "P23DEV",
+  "fleet": {
+    "mac": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "phone": "Mozilla/5.0 (Linux; Android 15; Pixel 3 Build/BP1A.250505.005) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.7339.207 Mobile Safari/537.36"
+  },
+  "signaling": "wss://172.16.16.196:8443",
+  "messages": {
+    "result": "PASS",
+    "mac": {
+      "out": 100,
+      "in": 100,
+      "uniqueIn": 100,
+      "failed": 0
+    },
+    "phone": {
+      "out": 100,
+      "in": 100,
+      "uniqueIn": 100,
+      "failed": 0
+    },
+    "durationMs": 1586
+  },
+  "export": {
+    "result": "PASS",
+    "mac": {
+      "version": 1,
+      "conversations": 1,
+      "messages": 200,
+      "files": 0,
+      "hasBlob": false
+    },
+    "phone": {
+      "version": 1,
+      "conversations": 1,
+      "messages": 200,
+      "files": 0,
+      "hasBlob": false
+    }
+  }
+}
