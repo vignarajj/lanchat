@@ -24,6 +24,8 @@ export default defineConfig({
   },
   server: {
     https,
+    // LAN-pilot: phones join over the WiFi, so dev must bind all interfaces.
+    host: true,
     port: 5174,
     strictPort: true,
   },

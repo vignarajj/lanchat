@@ -80,7 +80,7 @@
 
   <button
     type="submit"
-    disabled={phase === "connecting" || phase === "reconnecting"}
+    disabled={phase === "reconnecting"}
     class="w-full rounded-xl bg-accent px-4 py-2.5 font-semibold text-accent-ink disabled:opacity-50"
   >
     {phase === "reconnecting" ? "Reconnecting…" : phase === "connecting" ? "Connecting…" : "Create / Join"}

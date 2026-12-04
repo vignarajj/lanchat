@@ -1,6 +1,7 @@
 // One-shot: open spike page in the :9333 instance, close the chrome://intro tab.
-import WebSocket from "ws";
-const url = "https://172.16.16.196:8443";
+import { createRequire } from "node:module";
+const WebSocket = createRequire(new URL("./server/package.json", import.meta.url))("ws");
+const url = process.argv[2] ?? "https://172.16.16.196:8443";
 const port = 9333;
 
 const create = async () => {

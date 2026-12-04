@@ -1,0 +1,43 @@
+{
+  "kind": "phase1-device-acceptance",
+  "date": "2026-12-04",
+  "room": "P1ACPT",
+  "fleet": {
+    "mac": "macOS 27.2.1 · Chrome/158.0.8127.89 (spike profile) · app at https://172.16.16.196:5174",
+    "phone": "Pixel 3 (8BVX1FYMH) · Android 15 LineageOS · Jelly WebView Chromium/140 · same app URL"
+  },
+  "join": {
+    "result": "PASS",
+    "mac": "header chip 'online · opMac#p1@P1ACPT', People-list channel chip open (goodChips 3 = header + self + peer channel open)",
+    "phone": "header chip 'online · op63#p2@P1ACPT', channel chip open"
+  },
+  "scenarioA_shortOutage": {
+    "label": "signaling server killed; restart within the 30s reconnect window",
+    "result": "PASS both devices",
+    "kill": {
+      "mac": "chip 'reconnecting… · opMac#p1@P1ACPT' at +2ms of watch",
+      "phone": "chip 'reconnecting… · op63#p2@P1ACPT' at +921ms of watch"
+    },
+    "restart": {
+      "mac": "chip 'online · opMac#p0@P1ACPT' at +1ms of watch — auto-reconnect + rejoin by room code (server room recreated in-memory; peer ids advance)",
+      "phone": "chip 'online · op63#p1@P1ACPT' at +12ms of watch"
+    },
+    "channelAfter": "goodChips 3 on both ⇒ cross-device DataChannel re-established"
+  },
+  "scenarioB_windowExpiry": {
+    "label": "outage longer than the 30s window → dead + manual retry",
+    "result": "PASS both devices",
+    "dead": {
+      "mac": "chip 'room lost · opMac#p0@P1ACPT' at +32498ms after kill (window expiry boundary)",
+      "phone": "chip 'room lost · op63#p1@P1ACPT' (entered dead during inter-watch gap; hit at +919ms of its watch)"
+    },
+    "manualRetry": "Leave → fresh JoinCard → Create / Join on both devices after server restart → 'online · opMac#p0@P1ACPT' / 'online · op63#p1@P1ACPT', goodChips 3"
+  },
+  "notes": [
+    "App pages hold self#id@room through reconnecting/dead phases; self clears only via Leave (leave() → JoinCard returns).",
+    "Driver bug fixed during acceptance: concatenated setField snippets declared 'const el' three times in one Runtime.evaluate scope → SyntaxError silently ignored (exceptionDetails) → fields never set → validation silently bailed. setField is now an IIFE per field.",
+    "JoinCard disabled-rule fix (phase === 'reconnecting' only) verified: fresh-page 'connecting' and dead-state buttons stay clickable.",
+    "Kill semantics: server kill must use LISTEN-only lsof (-sTCP:LISTEN) — a plain :8443 match kills Chrome's renderer connections too (auto-reload side effect), which polluted earlier runs.",
+    "Early probe evidence before driver fix: single-eval join probe joined room P1ACPT with sf=1 submit + selfTag in 1.2s."
+  ]
+}

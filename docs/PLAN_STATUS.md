@@ -13,10 +13,10 @@ not an edit here.
 | 0 | 0.4 environment outcomes + fleet definition | 0.4 | **Pass** | Yes (gate3-sleep.json) | Yes (report §4–5) | (this commit) | Sleep: DC survived 5-min screen-off, phone→Mac 100/100 post-wake; renderer death measured + recovery proven; AP isolation absent; firewall no prompts |
 | 0 | 0.4 repo baseline: git, commands, review flow | 0.4 | Done | Yes | Yes (README) | a2a16ef | |
 | 0 | Phase 0 report + re-estimate → review | §12 | Done — awaiting user review | — | Final | (this commit) | docs/PHASE_0_REPORT.md: verdict PASS, one NOT-RUN cell documented, re-estimates final |
-| 1 | 1.1 stack scaffold + theme/nav shell | 1.1 | In Progress | Yes (svelte-check/vitest) | Yes (README) | — | Svelte 5 + Vite 7 + Tailwind 4, workspace [server, app], @protocol alias |
-| 1 | 1.2 protocol v1 + room hardening | 1.2 | In Progress | Yes (25 server tests) | Yes (protocol-events.md) | — | pv gate/version-mismatch, duplicate-tab takeover, throttle, origin policy, room-capacity |
-| 1 | 1.3 peer lifecycle + reconnect UI | 1.3 | In Progress | Yes (15 app tests) | Yes (README lifecycle) | — | perfect negotiation, candidate buffering, offer TTL, bounded reconnect, JoinCard states |
-| 1 | P1 device acceptance (2-device join + reconnect) | §9 | Not Started | — | — | — | needs both devices; runs after commit |
+| 1 | 1.1 stack scaffold + theme/nav shell | 1.1 | Done | Yes (svelte-check 0/0, vitest) | Yes (README) | fa895d2 | Svelte 5 + Vite 7 + Tailwind 4, workspace [server, app], @protocol alias |
+| 1 | 1.2 protocol v1 + room hardening | 1.2 | Done | Yes (25 server tests) | Yes (protocol-events.md) | fa895d2 | pv gate/version-mismatch, duplicate-tab takeover, throttle, origin policy, room-capacity |
+| 1 | 1.3 peer lifecycle + reconnect UI | 1.3 | Done | Yes (15 app tests; 40/40 total) | Yes (README lifecycle) | fa895d2 | perfect negotiation, candidate buffering, offer TTL, bounded reconnect, JoinCard states |
+| 1 | P1 device acceptance (2-device join + reconnect) | §9 | **Pass** | Yes (results/phase1-acceptance.json) | Yes | (this commit) | Mac + Pixel 3 in room P1ACPT: join online, kill→reconnecting→auto-rejoin inside 30s window, expiry→'room lost'→manual retry; dev split-origin fix c65e08e + JoinCard disabled-rule fix in same commit |
 | 2 | Durable direct messaging + schema + export | P2 | Not Started | — | — | — | |
 | 3 | Direct file transfer + consent + integrity | P3 | Not Started | — | — | — | |
 | 4 | Groups + host relay + per-recipient delivery | P4 | Not Started | — | — | — | |
@@ -37,8 +37,9 @@ not an edit here.
 
 ## Next recommended phase
 
-Phase 0 complete (PASS, one NOT-RUN cell documented). User review of
-`docs/PHASE_0_REPORT.md` → then Phase 1 (runtime, rooms, transport).
+Phase 0 + Phase 1 complete. User review of the Phase 1 acceptance artifact
+(`results/phase1-acceptance.json`) → then Phase 2 (durable direct messaging,
+IndexedDB schema, delivery states, export).
 
 ## Stop conditions inherited from the plan
 
