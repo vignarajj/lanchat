@@ -14,7 +14,17 @@ const repoRoot = path.join(here, "..");
 const key = readFileSync(path.join(repoRoot, "certs", "key.pem"));
 const cert = readFileSync(path.join(repoRoot, "certs", "cert.pem"));
 
-const running = await startServer(new RoomStore(), { key, cert, port: 8443 });
+// Dev mode serves the app from vite :5174 while signaling stays on :8443,
+// so the app origin is cross-port until Phase 6 serves the built app from
+// this server. Allow those exact origins; production goes same-origin.
+const devOrigins = (["localhost", ...Object.keys(networkInterfaces())
+  .map((k) => networkInterfaces()[k] ?? [])
+  .flat()
+  .filter((iface) => iface && iface.family === "IPv4" && !iface.internal)
+  .map((iface) => iface?.address)]
+).map((host) => `https://${host}:5174`);
+
+const running = await startServer(new RoomStore(), { key, cert, port: 8443, allowedOrigins: devOrigins });
 
 const lanAddresses = Object.values(networkInterfaces())
   .flat()

@@ -3,7 +3,9 @@
   // every server error code, and the room-lost/manual-retry UX are surfaced.
   import type { SignalingState } from "./signaling.ts";
 
-  let url = $state(`wss://${typeof location !== "undefined" && location.host ? location.host : "localhost:8443"}`);
+  let url = $state(
+    `wss://${typeof location !== "undefined" && location.hostname ? location.hostname : "localhost"}:8443`,
+  );
   let code = $state("");
   let nick = $state(`op${Math.floor(Math.random() * 90) + 10}`);
 
