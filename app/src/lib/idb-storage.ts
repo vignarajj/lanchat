@@ -9,6 +9,7 @@ import type {
   ExportData,
   FileMetadata,
   FileRecord,
+  GroupRecord,
   MessageRecord,
 } from "./storage.ts";
 
@@ -62,6 +63,13 @@ export class IdbChatStorage implements ChatStorage {
     await tx.done;
   }
 
+  async saveGroupMessage(message: MessageRecord, group: GroupRecord): Promise<void> {
+    const tx = this.db.transaction(["messages", "groups"], "readwrite");
+    await tx.objectStore("messages").put(message);
+    await tx.objectStore("groups").put(group);
+    await tx.done;
+  }
+
   async getMessage(id: string): Promise<MessageRecord | undefined> {
     return this.db.get("messages", id);
   }
@@ -107,7 +115,7 @@ export class IdbChatStorage implements ChatStorage {
   }
 
   async clearConversation(id: string): Promise<void> {
-    const tx = this.db.transaction(["messages", "conversations", "files"], "readwrite");
+    const tx = this.db.transaction(["messages", "conversations", "files", "groups"], "readwrite");
     for (const storeName of ["messages", "files"] as const) {
       const index = tx.objectStore(storeName).index("byConversation");
       let cursor = await index.openCursor(IDBKeyRange.only(id));
@@ -117,31 +125,61 @@ export class IdbChatStorage implements ChatStorage {
       }
     }
     await tx.objectStore("conversations").delete(id);
+    await tx.objectStore("groups").delete(id);
     await tx.done;
   }
 
+  async getGroup(id: string): Promise<GroupRecord | undefined> {
+    return this.db.get("groups", id);
+  }
+
+  async listGroups(): Promise<GroupRecord[]> {
+    const all = await this.db.getAll("groups");
+    return all.sort((a, b) => b.lastMessageAt - a.lastMessageAt || b.createdAt - a.createdAt);
+  }
+
+  async putGroup(group: GroupRecord): Promise<void> {
+    await this.db.put("groups", group);
+  }
+
+  async patchGroup(id: string, patch: Partial<GroupRecord>): Promise<void> {
+    const tx = this.db.transaction("groups", "readwrite");
+    const current = await tx.store.get(id);
+    if (current) await tx.store.put({ ...current, ...patch, id });
+    await tx.done;
+  }
+
+  async deleteGroup(id: string): Promise<void> {
+    await this.db.delete("groups", id);
+  }
+
   async clearAll(): Promise<void> {
-    const tx = this.db.transaction(["messages", "conversations", "files"], "readwrite");
+    const tx = this.db.transaction(["messages", "conversations", "files", "groups"], "readwrite");
     await tx.objectStore("messages").clear();
     await tx.objectStore("conversations").clear();
     await tx.objectStore("files").clear();
+    await tx.objectStore("groups").clear();
     await tx.done;
   }
 
   async exportData(
     scope: { type: "all" } | { type: "chat"; conversationId: string } = { type: "all" },
   ): Promise<ExportData> {
-    const tx = this.db.transaction(["messages", "conversations", "files"], "readonly");
+    const tx = this.db.transaction(["messages", "conversations", "files", "groups"], "readonly");
     let conversations: Conversation[];
+    let groups: GroupRecord[];
     let messages: MessageRecord[];
     let files: FileRecord[];
     if (scope.type === "chat") {
       const conversation = await tx.objectStore("conversations").get(scope.conversationId);
       conversations = conversation ? [conversation] : [];
+      const group = await tx.objectStore("groups").get(scope.conversationId);
+      groups = group ? [group] : [];
       messages = await tx.objectStore("messages").index("byConversation").getAll(scope.conversationId);
       files = await tx.objectStore("files").index("byConversation").getAll(scope.conversationId);
     } else {
       conversations = await tx.objectStore("conversations").getAll();
+      groups = await tx.objectStore("groups").getAll();
       messages = await tx.objectStore("messages").getAll();
       files = await tx.objectStore("files").getAll();
     }
@@ -152,6 +190,7 @@ export class IdbChatStorage implements ChatStorage {
       exportedAt: Date.now(),
       scope,
       conversations: conversations.sort(byRecency),
+      groups,
       messages: messages.sort(byMessageOrder),
       files: files.map(fileMetadata),
     };

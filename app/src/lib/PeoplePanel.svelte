@@ -4,19 +4,28 @@
   import type { RemotePeer } from "./messaging.ts";
   import Avatar from "./Avatar.svelte";
 
-  let { peers, selfId, channelStates, profiles, onmessage }: {
+  let { peers, selfId, channelStates, profiles, onmessage, onnewgroup }: {
     peers: PeerInfo[];
     selfId: string;
     channelStates: Record<string, ChannelState>;
     profiles: Record<string, RemotePeer>;
     onmessage: (peerId: string) => void;
+    onnewgroup: () => void;
   } = $props();
 
   const others = $derived(peers.filter((p) => p.id !== selfId));
 </script>
 
 <section class="p-4">
-  <h2 class="text-sm font-semibold text-ink-dim">People in this room</h2>
+  <div class="flex items-center justify-between">
+    <h2 class="text-sm font-semibold text-ink-dim">People in this room</h2>
+    <button
+      class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+      onclick={onnewgroup}
+    >
+      New group
+    </button>
+  </div>
   <p class="mt-1 text-xs text-ink-dim">
     Room peers only — no LAN scanning. A peer is online when its direct channel is open.
   </p>

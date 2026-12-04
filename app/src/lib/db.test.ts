@@ -51,7 +51,7 @@ describe("IndexedDB schema", () => {
     const db = await openLanChatDB({ name: uniqueName() });
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "messages"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages"]);
     const tx = db.transaction("messages", "readonly");
     expect([...tx.store.indexNames].sort()).toEqual(["byConversation", "byConversationSeq"]);
     await tx.done;
@@ -75,7 +75,7 @@ describe("IndexedDB schema", () => {
 
     const db = await openLanChatDB({ name });
     openDbs.push(db);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "messages"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages"]);
     const storage = new IdbChatStorage(db);
     expect((await storage.getConversation("dm:a|b"))?.nick).toBe("Peer");
     expect((await storage.listMessages("dm:a|b")).map((m) => m.id)).toEqual(["m1"]);

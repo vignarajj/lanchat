@@ -33,6 +33,40 @@ export interface MessageRecord {
   state: MessageState;
   error?: string;
   ackedAt?: number;
+  /** Group relay sequence assigned by the host. */
+  relaySeq?: number;
+  /** Group author (same as senderId for direct messages). */
+  authorId?: string;
+  /** Per-recipient delivery for group messages. */
+  receipts?: Record<string, "pending" | "delivered">;
+  /** Host-generated membership/lifecycle event. */
+  system?: boolean;
+}
+
+export interface GroupMember {
+  profileId: string;
+  nick: string;
+  avatar: string;
+}
+
+export type GroupState = "active" | "unavailable" | "ended";
+
+export interface GroupRecord {
+  id: string;
+  room: string;
+  name: string;
+  /** Creator/relay host. Loss of this browser session ends the group. */
+  hostId: string;
+  /** Immutable membership snapshot (3–5 including host). */
+  members: GroupMember[];
+  createdAt: number;
+  /** Host-assigned relay sequence high-water mark. */
+  relaySeq: number;
+  state: GroupState;
+  lastMessageAt: number;
+  lastPreview: string;
+  unread: number;
+  draft: string;
 }
 
 export type FileTransferState =
@@ -64,6 +98,13 @@ export interface FileRecord {
   blob?: Blob;
   createdAt: number;
   updatedAt: number;
+  /** Group author (absent for direct transfers). */
+  authorId?: string;
+  /** Per-recipient consent/completion for group transfers. */
+  groupRecipients?: Record<
+    string,
+    "pending" | "accepted" | "declined" | "complete" | "failed"
+  >;
 }
 
 export interface FileMetadata extends Omit<FileRecord, "blob"> {
@@ -77,6 +118,7 @@ export interface ExportData {
   exportedAt: number;
   scope: { type: "all" } | { type: "chat"; conversationId: string };
   conversations: Conversation[];
+  groups: GroupRecord[];
   messages: MessageRecord[];
   /** Metadata only — never file bytes, never statuses. */
   files: FileMetadata[];
@@ -91,6 +133,8 @@ export interface ChatStorage {
   saveOutgoing(message: MessageRecord, conversation: Conversation): Promise<void>;
   /** Atomic message + conversation write: receiver persists before ack. */
   saveIncoming(message: MessageRecord, conversation: Conversation): Promise<void>;
+  /** Atomic group message + group write (receiver persists before ack). */
+  saveGroupMessage(message: MessageRecord, group: GroupRecord): Promise<void>;
   getMessage(id: string): Promise<MessageRecord | undefined>;
   listMessages(conversationId: string): Promise<MessageRecord[]>;
   patchMessage(id: string, patch: Partial<MessageRecord>): Promise<void>;
@@ -99,6 +143,11 @@ export interface ChatStorage {
   listFiles(conversationId: string): Promise<FileRecord[]>;
   patchFile(id: string, patch: Partial<FileRecord>): Promise<void>;
   deleteFile(id: string): Promise<void>;
+  getGroup(id: string): Promise<GroupRecord | undefined>;
+  listGroups(): Promise<GroupRecord[]>;
+  putGroup(group: GroupRecord): Promise<void>;
+  patchGroup(id: string, patch: Partial<GroupRecord>): Promise<void>;
+  deleteGroup(id: string): Promise<void>;
   clearConversation(id: string): Promise<void>;
   clearAll(): Promise<void>;
   exportData(scope?: { type: "all" } | { type: "chat"; conversationId: string }): Promise<ExportData>;

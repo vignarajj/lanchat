@@ -7,18 +7,35 @@ import { PeerPair, type ChannelState } from "./peer.ts";
 import { PROTOCOL_VERSION, type PeerInfo } from "@protocol";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
-import type { ChatStorage, Conversation, FileRecord, MessageRecord } from "./storage.ts";
+import type {
+  ChatStorage,
+  Conversation,
+  FileRecord,
+  GroupRecord,
+  MessageRecord,
+} from "./storage.ts";
 import { Messenger, type RemotePeer } from "./messaging.ts";
 import {
   FileTransferManager,
   TRANSFER_HIGH_WATER,
   type FileSource,
 } from "./files.ts";
+import { GroupManager } from "./groups.ts";
+import { GroupFileManager } from "./group-files.ts";
 import { DataControls, downloadJSON } from "./data-controls.ts";
 import { loadProfile, saveProfile, updateProfile, type Profile } from "./profile.ts";
 
 export { PROTOCOL_VERSION, RECONNECT_WINDOW_MS } from "./signaling.ts";
-export type { SignalingState, ChannelState, PeerInfo, Conversation, MessageRecord, FileRecord, RemotePeer };
+export type {
+  SignalingState,
+  ChannelState,
+  PeerInfo,
+  Conversation,
+  MessageRecord,
+  FileRecord,
+  GroupRecord,
+  RemotePeer,
+};
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -39,6 +56,8 @@ export class LanChatSession {
   storage: ChatStorage | null;
   messenger: Messenger | null = null;
   files: FileTransferManager | null = null;
+  groupManager: GroupManager | null = null;
+  groupFiles: GroupFileManager | null = null;
   controls: DataControls | null = null;
 
   phase: SignalingState = "connecting";
@@ -161,6 +180,11 @@ export class LanChatSession {
       },
       events: {
         onChange: () => this.emit(),
+        onPeerReady: (peer) => this.groupManager?.handlePeerOpen(peer.profileId),
+        onPeerGone: (peer) => {
+          this.groupManager?.handlePeerClose(peer.profileId);
+          this.groupFiles?.handlePeerClose(peer.profileId);
+        },
         onStorageError: (op, error) => this.storageError(op, error),
         onNotice: (text) => this.notice(text),
       },
@@ -173,7 +197,7 @@ export class LanChatSession {
         isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         bufferedAmount: (peerId) => this.pairs.get(peerId)?.dataChannel?.bufferedAmount ?? 0,
-        waitForDrain: (peerId) => this.waitForDrain(peerId),
+        waitForDrain: (peerId, highWater) => this.waitForDrain(peerId, highWater),
         maxMessageSize: (peerId) => this.pairs.get(peerId)?.maxMessageSize ?? 0,
       },
       peerForConversation: (conversationId) => this.messenger?.peerIdForConversation(conversationId),
@@ -197,10 +221,74 @@ export class LanChatSession {
         onNotice: (text) => this.notice(text),
       },
     });
-    this.controls = new DataControls(this.storage, this.messenger, this.files);
-    this.roomReady = this.messenger.init().catch((error) => {
+    this.groupManager = new GroupManager({
+      storage: this.storage,
+      profile: this.profile,
+      room,
+      transport: {
+        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        send: (peerId, data) => this.sendOnChannel(peerId, data),
+        peerIdForProfile: (profileId) => this.peerIdForProfile(profileId),
+        peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
+        peerInfo: (profileId) => {
+          const peerId = this.peerIdForProfile(profileId);
+          const peer = peerId ? this.messenger?.getPeer(peerId) : undefined;
+          return peer ? { nick: peer.nick, avatar: peer.avatar } : undefined;
+        },
+      },
+      events: {
+        onChange: () => this.emit(),
+        onMessage: () => this.emit(),
+        onTyping: () => this.emit(),
+        onStorageError: (op, error) => this.storageError(op, error),
+        onNotice: (text) => this.notice(text),
+      },
+    });
+    this.groupFiles = new GroupFileManager({
+      storage: this.storage,
+      profile: this.profile,
+      room,
+      transport: {
+        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        send: (peerId, data) => this.sendOnChannel(peerId, data),
+        bufferedAmount: (peerId) => this.pairs.get(peerId)?.dataChannel?.bufferedAmount ?? 0,
+        waitForDrain: (peerId, highWater) => this.waitForDrain(peerId, highWater),
+        maxMessageSize: (peerId) => this.pairs.get(peerId)?.maxMessageSize ?? 0,
+        peerIdForProfile: (profileId) => this.peerIdForProfile(profileId),
+        peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
+      },
+      getGroup: (groupId) => this.groupManager?.getGroup(groupId),
+      events: {
+        onChange: () => this.emit(),
+        onOffer: (file) => {
+          this.offers = [file, ...this.offers.filter((f) => f.id !== file.id)];
+          this.emit();
+        },
+        onComplete: () => this.emit(),
+        onStorageError: (op, error) => this.storageError(op, error),
+        onNotice: (text) => this.notice(text),
+      },
+    });
+    this.controls = new DataControls(
+      this.storage,
+      this.messenger,
+      this.files,
+      this.groupManager,
+      this.groupFiles,
+    );
+    this.roomReady = Promise.all([
+      this.messenger.init(),
+      this.groupManager.init(),
+    ]).then(() => undefined).catch((error) => {
       this.storageError("init", error);
     });
+  }
+
+  peerIdForProfile(profileId: string): string | undefined {
+    for (const peer of this.peers) {
+      if (this.messenger?.getPeer(peer.id)?.profileId === profileId) return peer.id;
+    }
+    return undefined;
   }
 
   private sendOnChannel(peerId: string, data: string | ArrayBuffer): boolean {
@@ -215,10 +303,11 @@ export class LanChatSession {
     }
   }
 
-  private waitForDrain(peerId: string): Promise<void> {
+  private waitForDrain(peerId: string, highWater = TRANSFER_HIGH_WATER): Promise<void> {
     const channel = this.pairs.get(peerId)?.dataChannel;
     if (!channel || channel.readyState !== "open") return Promise.resolve();
-    if (channel.bufferedAmount <= TRANSFER_HIGH_WATER / 2) return Promise.resolve();
+    if (channel.bufferedAmount <= highWater / 2) return Promise.resolve();
+    channel.bufferedAmountLowThreshold = Math.max(16 * 1024, Math.min(highWater / 2, 256 * 1024));
     return new Promise((resolve) => {
       let settled = false;
       const finish = () => {
@@ -265,11 +354,18 @@ export class LanChatSession {
         onData: (id, data) => {
           const messenger = this.messenger;
           const files = this.files;
+          const groups = this.groupManager;
+          const groupFiles = this.groupFiles;
           // Preserve frame order while the room's history loads.
           void this.roomReady.then(() => {
             if (this.messenger !== messenger || this.files !== files) return;
-            if (typeof data === "string") messenger?.receive(id, data);
-            files?.receive(id, data);
+            if (typeof data === "string") {
+              messenger?.receive(id, data);
+              groups?.receive(id, data);
+              groupFiles?.receive(id, data);
+            } else {
+              groupFiles?.receive(id, data);
+            }
           });
         },
         onLog: (line) => {
@@ -299,19 +395,32 @@ export class LanChatSession {
       this.files.room = roomCode;
       this.files.profile = this.profile;
     }
+    if (this.groupManager) {
+      this.groupManager.room = roomCode;
+      this.groupManager.profile = this.profile;
+    }
+    if (this.groupFiles) {
+      this.groupFiles.room = roomCode;
+      this.groupFiles.profile = this.profile;
+    }
     await this.roomReady;
     this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id);
     this.emit();
   }
 
-  leave(): void {
+  async leave(): Promise<void> {
+    await this.groupManager?.endHostedGroups("host left");
     this.signaling.stop();
     for (const pair of this.pairs.values()) pair.dispose();
     this.pairs.clear();
     this.messenger?.dispose();
     this.files?.dispose();
+    this.groupManager?.dispose();
+    this.groupFiles?.dispose();
     this.messenger = null;
     this.files = null;
+    this.groupManager = null;
+    this.groupFiles = null;
     this.controls = null;
     this.peers = [];
     this.channelStates = {};
@@ -328,13 +437,15 @@ export class LanChatSession {
   }
 
   async acceptOffer(transferId: string): Promise<void> {
-    await this.files?.accept(transferId);
+    if (this.groupFiles?.record(transferId)) await this.groupFiles.accept(transferId);
+    else await this.files?.accept(transferId);
     this.offers = this.offers.filter((f) => f.id !== transferId);
     this.emit();
   }
 
   async declineOffer(transferId: string): Promise<void> {
-    await this.files?.decline(transferId, "declined");
+    if (this.groupFiles?.record(transferId)) await this.groupFiles.decline(transferId, "declined");
+    else await this.files?.decline(transferId, "declined");
     this.offers = this.offers.filter((f) => f.id !== transferId);
     this.emit();
   }
@@ -344,6 +455,8 @@ export class LanChatSession {
     saveProfile(this.profile);
     if (this.messenger) this.messenger.profile = this.profile;
     if (this.files) this.files.profile = this.profile;
+    if (this.groupManager) this.groupManager.profile = this.profile;
+    if (this.groupFiles) this.groupFiles.profile = this.profile;
     // Refresh peers' view of our name/avatar.
     if (this.messenger) {
       for (const peer of this.peers) {
@@ -354,9 +467,32 @@ export class LanChatSession {
   }
 
   async sendFile(conversationId: string, source: FileSource, blob?: Blob): Promise<FileRecord | undefined> {
+    if (conversationId.startsWith("grp:")) {
+      if (!this.groupFiles) throw new Error("storage not ready");
+      return this.groupFiles.sendFile(conversationId, source, blob);
+    }
     const peerId = this.messenger?.peerIdForConversation(conversationId);
     if (!peerId || !this.files) throw new Error("peer is offline");
     return this.files.sendFile(conversationId, peerId, source, blob);
+  }
+
+  async cancelTransfer(transferId: string): Promise<void> {
+    if (this.groupFiles?.record(transferId)) await this.groupFiles.cancel(transferId);
+    else await this.files?.cancel(transferId);
+    this.emit();
+  }
+
+  async retryTransfer(transferId: string): Promise<FileRecord | undefined> {
+    const result = this.groupFiles?.record(transferId)
+      ? await this.groupFiles.retry(transferId)
+      : await this.files?.retry(transferId);
+    this.emit();
+    return result;
+  }
+
+  isProfileOnline(profileId: string): boolean {
+    const peerId = this.peerIdForProfile(profileId);
+    return peerId !== undefined && this.pairs.get(peerId)?.channelState === "open";
   }
 
   async listFiles(conversationId: string): Promise<FileRecord[]> {
@@ -386,8 +522,12 @@ export class LanChatSession {
 
   private emit(): void {
     // Offers are actionable only while waiting for consent.
-    if (this.files) {
-      this.offers = this.offers.filter((offer) => this.files?.record(offer.id)?.state === "waiting");
+    if (this.files || this.groupFiles) {
+      this.offers = this.offers.filter(
+        (offer) =>
+          this.files?.record(offer.id)?.state === "waiting" ||
+          this.groupFiles?.record(offer.id)?.state === "waiting",
+      );
     }
     this.events.onChange?.();
   }

@@ -52,6 +52,30 @@ outgoing and one incoming transfer run at a time. Sender/relay queues are
 bounded by a 1 MiB high-water mark and one-chunk-at-a-time reads; text and ack
 frames interleave with the transfer.
 
+## Groups (creator-hosted relay)
+
+Group frames carry `conversationId = grp:<uuid>`, `sender` (the original
+author), `via` (the peer that put the frame on this channel) and the normal
+room/version/id/timestamp fields. The host validates membership on every
+frame; members accept relayed frames only from the group host. Outsiders and
+forged membership are dropped.
+
+| Frame | Purpose |
+|---|---|
+| group-invite | Host → member: immutable membership snapshot (3–5), name, host id, created time. |
+| group-msg | Author → host → members: text, author `seq`, host `relaySeq`. Retries reuse both. |
+| group-ack | Recipient → host → author: `ackId`, `recipientId`, `relaySeq`. Host receipt is not delivery to everyone. |
+| group-typing | Ephemeral, host-relayed, never persisted. |
+| group-system | Host-generated `created` / `member-left` / `group-ended`, host `relaySeq`. |
+| group-file-offer | Author → host → members: file metadata + per-recipient consent. |
+| group-file-accept / decline / cancel | Recipient consent/cancellation via the host. |
+| group-file-end | Author → host → accepting recipients: totals + SHA-256. |
+| group-file-complete | Recipient → host → author: `ok` / error for that recipient. |
+
+Group file chunks reuse the binary chunk frame. The host forwards bytes only
+to accepting recipients and keeps a bounded 4 MiB queue per recipient; a
+slow recipient is failed independently.
+
 ## Signaling addition (optional)
 
 `join` may include `pid`, the persistent browser-profile id (1–64 chars).

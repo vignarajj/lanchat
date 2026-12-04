@@ -46,7 +46,7 @@ export interface FileTransport {
   isOpen(peerId: string): boolean;
   send(peerId: string, data: string | ArrayBuffer): boolean;
   bufferedAmount(peerId: string): number;
-  waitForDrain(peerId: string): Promise<void>;
+  waitForDrain(peerId: string, highWater?: number): Promise<void>;
   /** Negotiated channel limit (RTCSctpTransport.maxMessageSize), or 0. */
   maxMessageSize(peerId: string): number;
 }

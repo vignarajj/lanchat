@@ -3,6 +3,8 @@
 // Profile and theme live outside IndexedDB and are deliberately preserved.
 
 import type { FileTransferManager } from "./files.ts";
+import type { GroupFileManager } from "./group-files.ts";
+import type { GroupManager } from "./groups.ts";
 import type { Messenger } from "./messaging.ts";
 import type { ChatStorage, ExportData } from "./storage.ts";
 
@@ -11,6 +13,8 @@ export class DataControls {
     private readonly storage: ChatStorage,
     private readonly messenger: Messenger,
     private readonly files: FileTransferManager,
+    private readonly groupManager?: GroupManager,
+    private readonly groupFiles?: GroupFileManager,
   ) {}
 
   async exportData(
@@ -26,12 +30,19 @@ export class DataControls {
   }
 
   async clearConversation(conversationId: string): Promise<void> {
+    if (conversationId.startsWith("grp:")) {
+      await this.groupFiles?.cancelForGroup(conversationId);
+      await this.groupManager?.clearGroup(conversationId);
+      return;
+    }
     await this.files.cancelForConversation(conversationId);
     await this.messenger.clearConversation(conversationId);
   }
 
   async clearAll(): Promise<void> {
     await this.files.cancelAll();
+    await this.groupFiles?.cancelAll();
+    await this.groupManager?.clearAll();
     await this.messenger.clearAll();
   }
 }

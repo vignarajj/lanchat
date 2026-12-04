@@ -5,13 +5,13 @@ hosted by their creator, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-Currently at **Phase 3 complete** (durable direct messaging and bounded
-direct file transfer, per `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`).
-Phases 0–3 have real-device acceptance evidence on Mac + Pixel 3, including
-25 MiB transfers with 20 chat probes during transfer (p95 ≤ 112 ms).
-Evidence: `docs/PHASE_0_REPORT.md`, `docs/PHASE_1_REPORT.md`,
-`docs/PHASE_2_REPORT.md`, `docs/PHASE_3_REPORT.md`, and the JSON artifacts
-in `results/`.
+Currently at **Phase 4 complete** (creator-hosted groups with per-recipient
+delivery and bounded file fanout, per
+`lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`). Phases 0–3 have real-device
+acceptance evidence on Mac + Pixel 3; Phase 4 passed a 5-peer run (Mac +
+Pixel 3 + three headless profiles) with 500 relayed messages and 25 MiB
+fanout (p95 192 ms). Evidence: `docs/PHASE_0_REPORT.md` through
+`docs/PHASE_4_REPORT.md`, and the JSON artifacts in `results/`.
 
 ## Layout
 

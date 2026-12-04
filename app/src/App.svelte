@@ -7,6 +7,7 @@
     type ChannelState,
     type Conversation,
     type FileRecord,
+    type GroupRecord,
     type MessageRecord,
     type PeerInfo,
     type RemotePeer,
@@ -20,6 +21,7 @@
   import PeoplePanel from "./lib/PeoplePanel.svelte";
   import SettingsPanel from "./lib/SettingsPanel.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
+  import GroupCreate from "./lib/GroupCreate.svelte";
 
   const session = new LanChatSession({
     events: {
@@ -47,23 +49,50 @@
   let view = $state<View>(snapshot());
   let profile = $state(session.profile);
   let conversations = $state<Conversation[]>([]);
+  let groups = $state<GroupRecord[]>([]);
   let messages = $state<MessageRecord[]>([]);
   let files = $state<FileRecord[]>([]);
   let profiles = $state<Record<string, RemotePeer>>({});
   let online = $state(false);
   let typing = $state(false);
-  let tab = $state<"chats" | "people" | "settings">("chats");
+  let tab = $state<"chats" | "groups" | "people" | "settings">("chats");
   let activeId = $state<string | null>(null);
   let filter = $state("");
   let mobileChat = $state(false);
   let themePref = $state<ThemePref>(loadTheme());
   let notice = $state("");
+  let showGroupCreate = $state(false);
   let confirm = $state<null | { title: string; body: string; label: string; action: () => Promise<void> }>(null);
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let fileRefresh = 0;
 
-  const activeConversation = $derived(conversations.find((c) => c.id === activeId) ?? null);
+  const activeDirect = $derived(conversations.find((c) => c.id === activeId) ?? null);
+  const activeGroup = $derived(groups.find((g) => g.id === activeId) ?? null);
+  const activeConversation = $derived(
+    activeDirect ?? (activeGroup ? groupAsConversation(activeGroup) : null),
+  );
+  const chatList = $derived(
+    [...conversations, ...groups.map(groupAsConversation)].sort(
+      (a, b) => b.lastMessageAt - a.lastMessageAt || b.updatedAt - a.updatedAt,
+    ),
+  );
   const offer = $derived(view.offers[0] ?? null);
+
+  function groupAsConversation(group: GroupRecord): Conversation {
+    return {
+      id: group.id,
+      peerId: group.hostId,
+      nick: group.name,
+      avatar: "👥",
+      room: group.room,
+      createdAt: group.createdAt,
+      updatedAt: group.lastMessageAt,
+      lastMessageAt: group.lastMessageAt,
+      lastPreview: group.lastPreview,
+      unread: group.unread,
+      draft: group.draft,
+    };
+  }
 
   function snapshot(): View {
     return {
@@ -85,13 +114,30 @@
     view = snapshot();
     profile = session.profile;
     conversations = session.messenger?.listConversations() ?? [];
+    groups = session.groupManager?.listGroups() ?? [];
     const nextProfiles: Record<string, RemotePeer> = {};
     for (const peer of session.peers) {
       const remote = session.messenger?.getPeer(peer.id);
       if (remote) nextProfiles[peer.id] = remote;
     }
     profiles = nextProfiles;
-    if (activeId && session.messenger) {
+    if (activeId?.startsWith("grp:")) {
+      const group = groups.find((g) => g.id === activeId);
+      if (!group) {
+        activeId = null;
+        messages = [];
+        files = [];
+        online = false;
+        typing = false;
+      } else {
+        messages = session.groupManager?.getMessages(activeId) ?? [];
+        online =
+          group.state === "active" &&
+          (group.hostId === session.profile.id || session.isProfileOnline(group.hostId));
+        typing = (session.groupManager?.typingNames(activeId).length ?? 0) > 0;
+        void refreshFiles(activeId);
+      }
+    } else if (activeId && session.messenger) {
       messages = session.messenger.getMessages(activeId);
       online = session.messenger.isPeerOnline(activeId);
       typing = session.messenger.isTyping(activeId);
@@ -134,8 +180,8 @@
     sync();
   }
 
-  function leave(): void {
-    session.leave();
+  async function leave(): Promise<void> {
+    await session.leave();
     activeId = null;
     mobileChat = false;
     tab = "chats";
@@ -146,7 +192,8 @@
     activeId = id;
     mobileChat = true;
     tab = "chats";
-    void session.messenger?.setActive(id);
+    if (id.startsWith("grp:")) void session.groupManager?.setActive(id);
+    else void session.messenger?.setActive(id);
     sync();
   }
 
@@ -166,7 +213,8 @@
   async function send(text: string): Promise<void> {
     if (!activeId) return;
     try {
-      await session.messenger?.sendText(activeId, text);
+      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text);
+      else await session.messenger?.sendText(activeId, text);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
@@ -174,7 +222,8 @@
   }
 
   async function retry(messageId: string): Promise<void> {
-    await session.messenger?.retry(messageId);
+    if (activeId?.startsWith("grp:")) await session.groupManager?.retry(messageId);
+    else await session.messenger?.retry(messageId);
     sync();
   }
 
@@ -183,7 +232,8 @@
     if (!id) return;
     if (draftTimer) clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      void session.messenger?.setDraft(id, text);
+      if (id.startsWith("grp:")) void session.groupManager?.setDraft(id, text);
+      else void session.messenger?.setDraft(id, text);
     }, 300);
   }
 
@@ -208,18 +258,25 @@
   }
 
   async function cancelFile(id: string): Promise<void> {
-    await session.files?.cancel(id);
+    await session.cancelTransfer(id);
     sync();
   }
 
   async function retryFile(id: string): Promise<void> {
     try {
-      const result = await session.files?.retry(id);
+      const result = await session.retryTransfer(id);
       if (!result) notice = "Reselect the file to retry — the original is no longer in memory.";
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
     sync();
+  }
+
+  async function createGroup(name: string, memberProfileIds: string[]): Promise<void> {
+    if (!session.groupManager) throw new Error("storage not ready");
+    const group = await session.groupManager.createGroup(name, memberProfileIds);
+    showGroupCreate = false;
+    openConversation(group.id);
   }
 
   async function downloadFile(id: string): Promise<void> {
@@ -326,7 +383,7 @@
     </div>
   {:else}
     <nav class="flex gap-1 border-b border-line px-3 py-2" aria-label="Main">
-      {#each ["chats", "people", "settings"] as item}
+      {#each ["chats", "groups", "people", "settings"] as item}
         <button
           class="rounded-lg px-4 py-1.5 text-sm capitalize {tab === item ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-dim hover:bg-surface-2'}"
           onclick={() => { tab = item as typeof tab; if (item !== "chats") mobileChat = false; }}
@@ -351,7 +408,7 @@
         <div class="grid h-full min-h-0 md:grid-cols-[320px_1fr]">
           <div class="min-h-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
             <ChatList
-              {conversations}
+              conversations={chatList}
               {activeId}
               {filter}
               onfilter={(value) => (filter = value)}
@@ -365,14 +422,21 @@
                 conversation={activeConversation}
                 {messages}
                 {files}
+                group={activeGroup}
+                selfProfileId={session.profile.id}
                 selfId={view.self.id}
                 {online}
                 {typing}
-                attachDisabled={session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined}
+                attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
+                  (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
                 onback={() => (mobileChat = false)}
                 onsend={send}
                 onretry={retry}
-                ontyping={() => activeId && session.messenger?.notifyTyping(activeId)}
+                ontyping={() => {
+                  if (!activeId) return;
+                  if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);
+                  else session.messenger?.notifyTyping(activeId);
+                }}
                 ondraft={saveDraft}
                 onattach={attach}
                 onaccept={acceptFile}
@@ -395,6 +459,26 @@
             {/if}
           </div>
         </div>
+      {:else if tab === "groups"}
+        <div class="mx-auto max-w-2xl">
+          <div class="flex items-center justify-between px-4 pt-4">
+            <h2 class="text-sm font-semibold text-ink-dim">Your groups</h2>
+            <button
+              class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+              onclick={() => (showGroupCreate = true)}
+            >
+              New group
+            </button>
+          </div>
+          <ChatList
+            conversations={groups.map(groupAsConversation)}
+            {activeId}
+            {filter}
+            onfilter={(value) => (filter = value)}
+            onselect={openConversation}
+            onpeople={() => (tab = "people")}
+          />
+        </div>
       {:else if tab === "people"}
         <PeoplePanel
           peers={view.peers}
@@ -402,6 +486,7 @@
           channelStates={view.channelStates}
           {profiles}
           onmessage={openPeer}
+          onnewgroup={() => (showGroupCreate = true)}
         />
       {:else}
         <SettingsPanel
@@ -417,6 +502,16 @@
     </main>
   {/if}
 </div>
+
+{#if showGroupCreate}
+  <GroupCreate
+    peers={view.peers}
+    selfId={view.self?.id ?? ""}
+    {profiles}
+    oncreate={createGroup}
+    oncancel={() => (showGroupCreate = false)}
+  />
+{/if}
 
 <ConfirmDialog
   open={offer !== null}

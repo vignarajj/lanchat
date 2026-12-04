@@ -90,6 +90,112 @@ export interface FileCompleteFrame extends EnvelopeBase {
   error: string;
 }
 
+export interface GroupMemberWire {
+  profileId: string;
+  nick: string;
+  avatar: string;
+}
+
+interface GroupFrameBase extends EnvelopeBase {
+  /** Profile id of the peer that put this frame on the channel. */
+  via: string;
+}
+
+export interface GroupInviteFrame extends GroupFrameBase {
+  kind: "group-invite";
+  name: string;
+  hostId: string;
+  members: GroupMemberWire[];
+  createdAt: number;
+}
+
+export interface GroupMessageFrame extends GroupFrameBase {
+  kind: "group-msg";
+  seq: number;
+  relaySeq: number;
+  text: string;
+}
+
+export interface GroupAckFrame extends GroupFrameBase {
+  kind: "group-ack";
+  ackId: string;
+  recipientId: string;
+  relaySeq: number;
+}
+
+export interface GroupTypingFrame extends GroupFrameBase {
+  kind: "group-typing";
+  typing: boolean;
+}
+
+export interface GroupSystemFrame extends GroupFrameBase {
+  kind: "group-system";
+  relaySeq: number;
+  event: "created" | "member-left" | "group-ended";
+  subjectId: string;
+  text: string;
+}
+
+export interface GroupFileOfferFrame extends GroupFrameBase {
+  kind: "group-file-offer";
+  authorId: string;
+  name: string;
+  size: number;
+  fileType: string;
+  sha256: string;
+  chunkSize: number;
+  totalChunks: number;
+}
+
+export interface GroupFileAcceptFrame extends GroupFrameBase {
+  kind: "group-file-accept";
+  authorId: string;
+  recipientId: string;
+}
+
+export interface GroupFileDeclineFrame extends GroupFrameBase {
+  kind: "group-file-decline";
+  authorId: string;
+  recipientId: string;
+  reason: string;
+}
+
+export interface GroupFileCancelFrame extends GroupFrameBase {
+  kind: "group-file-cancel";
+  authorId: string;
+  recipientId: string;
+  reason: string;
+}
+
+export interface GroupFileEndFrame extends GroupFrameBase {
+  kind: "group-file-end";
+  authorId: string;
+  totalBytes: number;
+  totalChunks: number;
+  sha256: string;
+}
+
+export interface GroupFileCompleteFrame extends GroupFrameBase {
+  kind: "group-file-complete";
+  authorId: string;
+  recipientId: string;
+  ok: boolean;
+  error: string;
+}
+
+export type GroupFrame =
+  | GroupInviteFrame
+  | GroupMessageFrame
+  | GroupAckFrame
+  | GroupTypingFrame
+  | GroupSystemFrame
+  | GroupFileOfferFrame
+  | GroupFileAcceptFrame
+  | GroupFileDeclineFrame
+  | GroupFileCancelFrame
+  | GroupFileEndFrame
+  | GroupFileCompleteFrame;
+
 export type Envelope =
   | MessageFrame
   | AckFrame
@@ -99,7 +205,8 @@ export type Envelope =
   | FileDeclineFrame
   | FileCancelFrame
   | FileEndFrame
-  | FileCompleteFrame;
+  | FileCompleteFrame
+  | GroupFrame;
 
 export type Frame = HelloFrame | Envelope;
 
@@ -233,6 +340,71 @@ export function decodeFrame(data: string): Frame | null {
       return o as unknown as FileEndFrame;
     case "file-complete":
       return o as unknown as FileCompleteFrame;
+    case "group-invite": {
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.name !== "string" || o.name.length === 0 || o.name.length > 64) return null;
+      if (typeof o.hostId !== "string" || o.hostId.length === 0) return null;
+      if (!Array.isArray(o.members) || o.members.length < 3 || o.members.length > 5) return null;
+      const members: GroupMemberWire[] = [];
+      for (const raw of o.members) {
+        if (!isObj(raw)) return null;
+        if (typeof raw.profileId !== "string" || raw.profileId.length === 0) return null;
+        if (typeof raw.nick !== "string" || raw.nick.trim().length === 0 || raw.nick.length > 64) return null;
+        members.push({
+          profileId: raw.profileId,
+          nick: raw.nick.trim(),
+          avatar: typeof raw.avatar === "string" && raw.avatar.length <= 48_000 ? raw.avatar : "",
+        });
+      }
+      if (typeof o.createdAt !== "number" || !Number.isFinite(o.createdAt)) return null;
+      return { ...(o as unknown as GroupInviteFrame), members };
+    }
+    case "group-msg":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.seq !== "number" || !Number.isSafeInteger(o.seq) || o.seq < 0) return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0) return null;
+      if (!validText(o.text)) return null;
+      return o as unknown as GroupMessageFrame;
+    case "group-ack":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.ackId !== "string" || typeof o.recipientId !== "string") return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq)) return null;
+      return o as unknown as GroupAckFrame;
+    case "group-typing":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      return { ...(o as unknown as GroupTypingFrame), typing: o.typing === true };
+    case "group-system":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (o.event !== "created" && o.event !== "member-left" && o.event !== "group-ended") return null;
+      if (typeof o.subjectId !== "string" || typeof o.text !== "string") return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq)) return null;
+      return o as unknown as GroupSystemFrame;
+    case "group-file-offer": {
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || typeof o.name !== "string" || typeof o.fileType !== "string") {
+        return null;
+      }
+      if (!validSha256(o.sha256)) return null;
+      const offer = o as unknown as GroupFileOfferFrame;
+      if (!validOfferShape(offer)) return null;
+      return { ...offer, name: sanitizeFileName(offer.name), fileType: safeFileType(offer.fileType) };
+    }
+    case "group-file-accept":
+    case "group-file-decline":
+    case "group-file-cancel":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || typeof o.recipientId !== "string") return null;
+      return o as unknown as Envelope;
+    case "group-file-end":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || !validSha256(o.sha256)) return null;
+      if (!Number.isSafeInteger(o.totalBytes) || (o.totalBytes as number) < 0) return null;
+      if (!Number.isSafeInteger(o.totalChunks) || (o.totalChunks as number) < 0) return null;
+      return o as unknown as GroupFileEndFrame;
+    case "group-file-complete":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || typeof o.recipientId !== "string") return null;
+      return o as unknown as GroupFileCompleteFrame;
     default:
       return null;
   }

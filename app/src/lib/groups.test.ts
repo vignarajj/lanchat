@@ -1,0 +1,314 @@
+import { describe, expect, it } from "vitest";
+import { GroupManager } from "./groups.ts";
+import { GroupFileManager } from "./group-files.ts";
+import { MemoryChatStorage } from "./storage-memory.ts";
+import type { FileSource } from "./files.ts";
+import type { Profile } from "./profile.ts";
+import { sha256Hex } from "./wire.ts";
+
+async function waitFor(predicate: () => boolean, timeout = 5_000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeout) throw new Error("waitFor timed out");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
+class TestFile implements FileSource {
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: Uint8Array;
+  constructor(name: string, bytes: Uint8Array, type = "application/octet-stream") {
+    this.name = name;
+    this.bytes = bytes;
+    this.type = type;
+  }
+  get size(): number {
+    return this.bytes.length;
+  }
+  async arrayBuffer(): Promise<ArrayBuffer> {
+    return this.bytes.slice().buffer;
+  }
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> } {
+    const part = this.bytes.slice(start, end);
+    return { arrayBuffer: async () => part.buffer };
+  }
+}
+
+function blobOf(bytes: Uint8Array): Blob {
+  return new Blob([Uint8Array.from(bytes).buffer]);
+}
+
+function pattern(length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i++) bytes[i] = (i * 31 + 7) % 256;
+  return bytes;
+}
+
+interface Peer {
+  profile: Profile;
+  storage: MemoryChatStorage;
+  groups: GroupManager;
+  files: GroupFileManager;
+}
+
+function mesh(count: number, options: { slowPeer?: number; slowAfter?: number } = {}) {
+  const profiles: Profile[] = Array.from({ length: count }, (_, i) => ({
+    id: `profile-${i}`,
+    nick: `P${i}`,
+    avatar: "",
+    createdAt: 0,
+    updatedAt: 0,
+  }));
+  const peers: Peer[] = [];
+  const slowPeer = options.slowPeer ?? -1;
+  let blocked = false;
+
+  const peerIdFor = (index: number) => `p${index}`;
+  const indexForProfile = (profileId: string) => profiles.findIndex((p) => p.id === profileId);
+
+  for (let i = 0; i < count; i++) {
+    const storage = new MemoryChatStorage();
+    const transport = {
+      isOpen: () => true,
+      send: (peerId: string, data: string | ArrayBuffer) => {
+        const target = Number(peerId.slice(1));
+        const targetPeer = peers[target];
+        if (!targetPeer) return false;
+        if (typeof data === "string") {
+          targetPeer.groups.receive(peerIdFor(i), data);
+          targetPeer.files.receive(peerIdFor(i), data);
+        } else {
+          targetPeer.files.receive(peerIdFor(i), data);
+        }
+        return true;
+      },
+      peerIdForProfile: (profileId: string) => {
+        const index = indexForProfile(profileId);
+        return index >= 0 ? peerIdFor(index) : undefined;
+      },
+      peerProfileId: (peerId: string) => profiles[Number(peerId.slice(1))]?.id,
+      peerInfo: (profileId: string) => {
+        const profile = profiles[indexForProfile(profileId)];
+        return profile ? { nick: profile.nick, avatar: profile.avatar } : undefined;
+      },
+      bufferedAmount: (peerId: string) => {
+        if (blocked && Number(peerId.slice(1)) === slowPeer) return 8 * 1024 * 1024;
+        return 0;
+      },
+      waitForDrain: (peerId: string) => {
+        if (blocked && Number(peerId.slice(1)) === slowPeer) return new Promise<void>(() => {});
+        return Promise.resolve();
+      },
+      maxMessageSize: () => 0,
+    };
+    const groups = new GroupManager({
+      storage,
+      profile: profiles[i]!,
+      room: "ABC234",
+      transport,
+      now: () => Date.now(),
+      ackTimeoutMs: 200,
+      typingTtlMs: 50,
+    });
+    const files = new GroupFileManager({
+      storage,
+      profile: profiles[i]!,
+      room: "ABC234",
+      transport,
+      getGroup: (id) => groups.getGroup(id),
+      now: () => Date.now(),
+      stallMs: 500,
+      yield: () => Promise.resolve(),
+    });
+    peers.push({ profile: profiles[i]!, storage, groups, files });
+  }
+  return {
+    peers,
+    profiles,
+    blockSlow: () => { blocked = true; },
+    unblockSlow: () => { blocked = false; },
+  };
+}
+
+describe("GroupManager", () => {
+  it("creates a 3-peer group with immutable membership and host badge", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Weekend", ["profile-1", "profile-2"]);
+    expect(group.members.map((m) => m.profileId)).toEqual(["profile-0", "profile-1", "profile-2"]);
+    expect(group.hostId).toBe("profile-0");
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    expect(peers[1]!.groups.getGroup(group.id)?.hostId).toBe("profile-0");
+    expect(peers[2]!.groups.getMessages(group.id).length).toBe(1); // created system event
+  });
+
+  it("rejects groups smaller than 3 or larger than 5", async () => {
+    const { peers } = mesh(6);
+    await expect(peers[0]!.groups.createGroup("too small", ["profile-1"])).rejects.toThrow("2–4");
+    await expect(
+      peers[0]!.groups.createGroup("too big", ["profile-1", "profile-2", "profile-3", "profile-4", "profile-5"]),
+    ).rejects.toThrow("2–4");
+  });
+
+  it("relays 100 messages from every peer with host sequencing and no duplicates", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Load", ["profile-1", "profile-2"]);
+    for (let i = 0; i < peers.length; i++) {
+      const peer = peers[i]!;
+      for (let n = 0; n < 100; n++) {
+        await peer.groups.sendText(group.id, `p${i}-${n}`);
+      }
+    }
+    await waitFor(() => {
+      return peers.every((peer) => {
+        const messages = peer.groups.getMessages(group.id).filter((m) => !m.system);
+        return messages.length === 300 && messages.every((m) => m.state === "delivered");
+      });
+    }, 15_000);
+    for (const peer of peers) {
+      const messages = peer.groups.getMessages(group.id).filter((m) => !m.system);
+      expect(new Set(messages.map((m) => m.id)).size).toBe(300);
+      const relaySeqs = messages.map((m) => m.relaySeq).filter((n): n is number => n !== undefined);
+      expect(new Set(relaySeqs).size).toBe(300);
+      expect(Math.min(...relaySeqs)).toBe(1);
+      expect(Math.max(...relaySeqs)).toBe(300);
+    }
+  }, 20_000);
+
+  it("tracks per-recipient delivery, never host-only delivery", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Receipts", ["profile-1", "profile-2"]);
+    const message = await peers[1]!.groups.sendText(group.id, "hello group");
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).find((m) => m.id === message.id)?.state === "delivered");
+    const stored = peers[1]!.groups.getMessages(group.id).find((m) => m.id === message.id)!;
+    expect(stored.receipts).toEqual({ "profile-0": "delivered", "profile-2": "delivered" });
+    const hostCopy = peers[0]!.groups.getMessages(group.id).find((m) => m.id === message.id)!;
+    expect(hostCopy.receipts?.["profile-2"]).toBe("delivered");
+  });
+
+  it("marks the group unavailable on host loss and active again on host return", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Host loss", ["profile-1", "profile-2"]);
+    peers[1]!.groups.handlePeerClose("profile-0");
+    expect(peers[1]!.groups.getGroup(group.id)?.state).toBe("unavailable");
+    peers[1]!.groups.handlePeerOpen("profile-0");
+    expect(peers[1]!.groups.getGroup(group.id)?.state).toBe("active");
+  });
+
+  it("ends the group for members when the host leaves intentionally", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Ending", ["profile-1", "profile-2"]);
+    await peers[0]!.groups.endHostedGroups("test");
+    await waitFor(() => peers[1]!.groups.getGroup(group.id)?.state === "ended");
+    expect(peers[2]!.groups.getGroup(group.id)?.state).toBe("ended");
+    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.system && /ended/.test(m.text))).toBe(true);
+  });
+
+  it("relays typing without persisting it", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Typing", ["profile-1", "profile-2"]);
+    peers[1]!.groups.notifyTyping(group.id);
+    await waitFor(() => peers[2]!.groups.typingNames(group.id).includes("P1"));
+    await waitFor(() => !peers[2]!.groups.typingNames(group.id).includes("P1"));
+    expect(peers[2]!.storage.messages.size).toBe(1); // only the created event
+  });
+
+  it("exports group records/messages and clears them with the group", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Export", ["profile-1", "profile-2"]);
+    await peers[1]!.groups.sendText(group.id, "export me");
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).some((m) => m.text === "export me"));
+    const exported = await peers[1]!.storage.exportData();
+    expect(exported.groups.map((g) => g.id)).toContain(group.id);
+    expect(exported.messages.some((m) => m.text === "export me")).toBe(true);
+    await peers[1]!.groups.clearGroup(group.id);
+    expect(peers[1]!.groups.getGroup(group.id)).toBeUndefined();
+    expect(await peers[1]!.storage.listMessages(group.id)).toEqual([]);
+    expect(await peers[1]!.storage.getGroup(group.id)).toBeUndefined();
+  });
+
+  it("drops outsider and forged-membership payloads", async () => {
+    const { peers } = mesh(4);
+    const group = await peers[0]!.groups.createGroup("Closed", ["profile-1", "profile-2"]);
+    const outsider = peers[3]!;
+    // Outsider fabricates a group message with itself as author.
+    const frame = JSON.stringify({
+      v: 1,
+      kind: "group-msg",
+      room: "ABC234",
+      conversationId: group.id,
+      sender: "profile-3",
+      via: "profile-3",
+      id: "fake",
+      ts: Date.now(),
+      seq: 0,
+      relaySeq: 0,
+      text: "intrude",
+    });
+    peers[1]!.groups.receive("p3", frame);
+    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.id === "fake")).toBe(false);
+    void outsider;
+  });
+});
+
+describe("GroupFileManager", () => {
+  it("delivers a host-authored file only to accepting recipients", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Files", ["profile-1", "profile-2"]);
+    const bytes = pattern(200_000);
+    const record = await peers[0]!.files.sendFile(group.id, new TestFile("host.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[1]!.files.accept(record.id);
+    await peers[2]!.files.decline(record.id);
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "complete");
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "complete");
+    expect(peers[2]!.files.record(record.id)?.state).toBe("declined");
+    const stored = await peers[1]!.storage.getFile(record.id);
+    expect(stored?.blob).toBeDefined();
+    expect(await sha256Hex(await stored!.blob!.arrayBuffer())).toBe(await sha256Hex(bytes));
+    expect(await peers[2]!.storage.getFile(record.id)).toBeDefined();
+    expect((await peers[2]!.storage.getFile(record.id))?.blob).toBeUndefined();
+    expect(peers[0]!.files.record(record.id)?.groupRecipients).toMatchObject({
+      "profile-1": "complete",
+      "profile-2": "declined",
+    });
+  });
+
+  it("relays a member-authored file through the host to accepting recipients", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Relay", ["profile-1", "profile-2"]);
+    const bytes = pattern(150_000);
+    const record = await peers[1]!.files.sendFile(group.id, new TestFile("member.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[0]!.files.accept(record.id);
+    await peers[2]!.files.accept(record.id);
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "complete", 10_000);
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "complete");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "complete");
+    expect(peers[1]!.files.record(record.id)?.groupRecipients).toMatchObject({
+      "profile-0": "complete",
+      "profile-2": "complete",
+    });
+    const stored = await peers[2]!.storage.getFile(record.id);
+    expect(await sha256Hex(await stored!.blob!.arrayBuffer())).toBe(await sha256Hex(bytes));
+  });
+
+  it("fails a slow recipient independently without blocking the other", async () => {
+    const { peers, blockSlow, unblockSlow } = mesh(3, { slowPeer: 2 });
+    const group = await peers[0]!.groups.createGroup("Slow", ["profile-1", "profile-2"]);
+    const bytes = pattern(5 * 1024 * 1024);
+    blockSlow();
+    const record = await peers[1]!.files.sendFile(group.id, new TestFile("slow.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[0]!.files.accept(record.id);
+    await peers[2]!.files.accept(record.id);
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "complete", 15_000);
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "failed", 15_000);
+    expect(peers[2]!.files.record(record.id)?.error).toBe("slow recipient");
+    unblockSlow();
+  }, 20_000);
+});

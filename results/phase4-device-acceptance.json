@@ -1,0 +1,155 @@
+{
+  "kind": "phase4-device-acceptance",
+  "date": "2026-12-04T09:25:14.222Z",
+  "room": "GRP234",
+  "fleet": {
+    "mac": "Chrome/158",
+    "phone": "Pixel 3 · Android 15 · Jelly WebView 140",
+    "extraPeers": "3 headless Chrome profiles on Mac"
+  },
+  "messages": {
+    "result": "PASS",
+    "checks": [
+      {
+        "peer": "mac",
+        "count": 500,
+        "uniqueIds": 500,
+        "uniqueSeq": 500,
+        "minSeq": 1,
+        "maxSeq": 500,
+        "failed": 0,
+        "out": 100,
+        "outDelivered": 100
+      },
+      {
+        "peer": "phone",
+        "count": 500,
+        "uniqueIds": 500,
+        "uniqueSeq": 500,
+        "minSeq": 1,
+        "maxSeq": 500,
+        "failed": 0,
+        "out": 100,
+        "outDelivered": 100
+      },
+      {
+        "peer": "peer3",
+        "count": 500,
+        "uniqueIds": 500,
+        "uniqueSeq": 500,
+        "minSeq": 1,
+        "maxSeq": 500,
+        "failed": 0,
+        "out": 100,
+        "outDelivered": 100
+      },
+      {
+        "peer": "peer4",
+        "count": 500,
+        "uniqueIds": 500,
+        "uniqueSeq": 500,
+        "minSeq": 1,
+        "maxSeq": 500,
+        "failed": 0,
+        "out": 100,
+        "outDelivered": 100
+      },
+      {
+        "peer": "peer5",
+        "count": 500,
+        "uniqueIds": 500,
+        "uniqueSeq": 500,
+        "minSeq": 1,
+        "maxSeq": 500,
+        "failed": 0,
+        "out": 100,
+        "outDelivered": 100
+      }
+    ]
+  },
+  "file": {
+    "result": "PASS",
+    "id": "6cc3e76a-98ea-456a-9f52-4c6bfb82f45e",
+    "size": 26214400,
+    "recipients": [
+      {
+        "peer": "phone",
+        "state": "complete",
+        "sha": "39eae41def2103fe945ff03134a17276bc517c906e89a353e71e7a4f0a645e76",
+        "size": 26214400
+      },
+      {
+        "peer": "peer3",
+        "state": "complete",
+        "sha": "39eae41def2103fe945ff03134a17276bc517c906e89a353e71e7a4f0a645e76",
+        "size": 26214400
+      },
+      {
+        "peer": "peer4",
+        "state": "complete",
+        "sha": "39eae41def2103fe945ff03134a17276bc517c906e89a353e71e7a4f0a645e76",
+        "size": 26214400
+      },
+      {
+        "peer": "peer5",
+        "state": "complete",
+        "sha": "39eae41def2103fe945ff03134a17276bc517c906e89a353e71e7a4f0a645e76",
+        "size": 26214400
+      }
+    ],
+    "probes": {
+      "count": 20,
+      "p95Ms": 192,
+      "maxMs": 193,
+      "allDelivered": true,
+      "latenciesMs": [
+        193,
+        192,
+        192,
+        191,
+        191,
+        191,
+        190,
+        190,
+        190,
+        189,
+        189,
+        189,
+        188,
+        188,
+        188,
+        188,
+        188,
+        188,
+        187,
+        187
+      ]
+    }
+  },
+  "hostLoss": {
+    "result": "PASS",
+    "checks": [
+      {
+        "peer": "phone",
+        "state": "unavailable",
+        "ms": 218
+      },
+      {
+        "peer": "peer3",
+        "state": "unavailable",
+        "ms": 0
+      },
+      {
+        "peer": "peer4",
+        "state": "unavailable",
+        "ms": 1
+      },
+      {
+        "peer": "peer5",
+        "state": "unavailable",
+        "ms": 0
+      }
+    ]
+  },
+  "result": "PASS"
+}

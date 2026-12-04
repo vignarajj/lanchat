@@ -8,6 +8,7 @@ import type {
   ExportData,
   FileMetadata,
   FileRecord,
+  GroupRecord,
   MessageRecord,
 } from "./storage.ts";
 import { byMessageOrder, fileMetadata } from "./idb-storage.ts";
@@ -21,6 +22,7 @@ export class MemoryChatStorage implements ChatStorage {
   conversations = new Map<string, Conversation>();
   messages = new Map<string, MessageRecord>();
   files = new Map<string, FileRecord>();
+  groups = new Map<string, GroupRecord>();
   private failures = new Set<string>();
   private matchers = new Map<string, (arg: never) => boolean>();
 
@@ -79,6 +81,12 @@ export class MemoryChatStorage implements ChatStorage {
     this.conversations.set(conversation.id, clone(conversation));
   }
 
+  async saveGroupMessage(message: MessageRecord, group: GroupRecord): Promise<void> {
+    this.guard("saveGroupMessage");
+    this.messages.set(message.id, clone(message));
+    this.groups.set(group.id, clone(group));
+  }
+
   async getMessage(id: string): Promise<MessageRecord | undefined> {
     this.guard("getMessage");
     return clone(this.messages.get(id));
@@ -128,9 +136,36 @@ export class MemoryChatStorage implements ChatStorage {
     this.files.delete(id);
   }
 
+  async getGroup(id: string): Promise<GroupRecord | undefined> {
+    this.guard("getGroup");
+    return clone(this.groups.get(id));
+  }
+
+  async listGroups(): Promise<GroupRecord[]> {
+    this.guard("listGroups");
+    return [...this.groups.values()].map(clone).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+  }
+
+  async putGroup(group: GroupRecord): Promise<void> {
+    this.guard("putGroup");
+    this.groups.set(group.id, clone(group));
+  }
+
+  async patchGroup(id: string, patch: Partial<GroupRecord>): Promise<void> {
+    this.guard("patchGroup");
+    const current = this.groups.get(id);
+    if (current) this.groups.set(id, { ...clone(current), ...clone(patch), id });
+  }
+
+  async deleteGroup(id: string): Promise<void> {
+    this.guard("deleteGroup");
+    this.groups.delete(id);
+  }
+
   async clearConversation(id: string): Promise<void> {
     this.guard("clearConversation");
     this.conversations.delete(id);
+    this.groups.delete(id);
     for (const [mid, message] of this.messages) {
       if (message.conversationId === id) this.messages.delete(mid);
     }
@@ -144,6 +179,7 @@ export class MemoryChatStorage implements ChatStorage {
     this.conversations.clear();
     this.messages.clear();
     this.files.clear();
+    this.groups.clear();
   }
 
   async exportData(
@@ -152,6 +188,9 @@ export class MemoryChatStorage implements ChatStorage {
     this.guard("exportData");
     const conversations = [...this.conversations.values()].filter(
       (c) => scope.type === "all" || c.id === scope.conversationId,
+    );
+    const groups = [...this.groups.values()].filter(
+      (g) => scope.type === "all" || g.id === scope.conversationId,
     );
     const messages = [...this.messages.values()].filter(
       (m) => scope.type === "all" || m.conversationId === scope.conversationId,
@@ -165,6 +204,7 @@ export class MemoryChatStorage implements ChatStorage {
       exportedAt: Date.now(),
       scope,
       conversations: conversations.sort((a, b) => b.lastMessageAt - a.lastMessageAt),
+      groups,
       messages: messages.sort(byMessageOrder),
       files,
     });

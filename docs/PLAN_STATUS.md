@@ -19,7 +19,7 @@ not an edit here.
 | 1 | P1 device acceptance (2-device join + reconnect) | §9 | **Pass** | Yes (results/phase1-acceptance.json) | Yes (PHASE_1_REPORT.md §3) | 666351f | Mac + Pixel 3 in room P1ACPT: join online, kill→reconnecting→auto-rejoin inside 30s window, expiry→'room lost'→manual retry; dev split-origin fix c65e08e + JoinCard disabled-rule fix in same commit |
 | 2 | Durable direct messaging + schema + export | P2 | **Done — device acceptance PASS** | Yes (90 unit + Mac/Pixel) | Yes (PHASE_2_REPORT.md, payload-events.md) | 4a324e8 | 100 each way, 0 failed/dupes; export 200 messages; IndexedDB v2, profile identity, ack/retry/dedupe, unread/drafts/typing, themes, clear; optional `pid` takeover |
 | 3 | Direct file transfer + consent + integrity | P3 | **Done — device acceptance PASS** | Yes (90 unit + Mac/Pixel) | Yes (PHASE_3_REPORT.md, payload-events.md) | 4a324e8 | 25 MiB both ways; 20 probes during transfer p95 112 ms (Mac→Pixel) / 63 ms (Pixel→Mac); consent, bounds, backpressure, SHA-256, quota-safe completion |
-| 4 | Groups + host relay + per-recipient delivery | P4 | Not Started | — | — | — | |
+| 4 | Groups + host relay + per-recipient delivery | P4 | **Done — 5-peer acceptance PASS** | Yes (102 unit + 5-peer run) | Yes (PHASE_4_REPORT.md, payload-events.md) | working tree | 5 peers × 100 messages, 0 failed/dupes; 25 MiB fanout to 4 recipients; p95 192 ms; host loss → unavailable ≤218 ms |
 | 5 | Photo statuses (24h) | P5 | Not Started | — | — | — | |
 | 6 | Qualify, package, pilot, rollback rehearsal | P6 | Not Started | — | — | — | |
 
@@ -37,10 +37,9 @@ not an edit here.
 
 ## Next recommended phase
 
-Phases 0–3 complete with real-device acceptance (Phase 2/3 evidence:
-`results/phase2-device-acceptance.json`, `results/phase3-device-acceptance.json`,
-`results/phase3-device-perf.json`). Start Phase 4 (creator-hosted groups,
-per-recipient delivery, group file consent, host lifecycle).
+Phases 0–4 complete. Phase 4 evidence: `results/phase4-device-acceptance.json`
+(5 peers × 100 messages, 25 MiB fanout, p95 192 ms, host-loss unavailable
+≤218 ms). Start Phase 5 (room-scoped photo statuses with 24 h expiry).
 
 ## Stop conditions inherited from the plan
 

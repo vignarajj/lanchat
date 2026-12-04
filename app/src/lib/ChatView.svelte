@@ -1,12 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Conversation, FileRecord, MessageRecord } from "./storage.ts";
+  import type { Conversation, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
   import Avatar from "./Avatar.svelte";
 
   let {
     conversation,
     messages,
     files,
+    group = null,
+    selfProfileId,
     selfId,
     online,
     typing,
@@ -28,6 +30,8 @@
     conversation: Conversation;
     messages: MessageRecord[];
     files: FileRecord[];
+    group?: GroupRecord | null;
+    selfProfileId: string;
     selfId: string;
     online: boolean;
     typing: boolean;
@@ -124,12 +128,28 @@
   }
 
   function messageState(message: MessageRecord): string {
+    if (group && message.direction === "out" && message.receipts) {
+      const entries = Object.entries(message.receipts);
+      const delivered = entries.filter(([, state]) => state === "delivered").length;
+      return `${delivered}/${entries.length} delivered`;
+    }
     switch (message.state) {
       case "pending": return "pending";
       case "sent": return "sent";
       case "delivered": return "delivered";
       case "failed": return `failed${message.error ? ` · ${message.error}` : ""}`;
     }
+  }
+
+  function memberNick(profileId: string): string {
+    return group?.members.find((m) => m.profileId === profileId)?.nick ?? profileId.slice(0, 6);
+  }
+
+  function recipientSummary(file: FileRecord): string {
+    if (!file.groupRecipients) return "";
+    const entries = Object.entries(file.groupRecipients);
+    const complete = entries.filter(([, state]) => state === "complete").length;
+    return `${complete}/${entries.length} recipients complete`;
   }
 </script>
 
@@ -140,9 +160,22 @@
     </button>
     <Avatar avatar={conversation.avatar} nick={conversation.nick} px={38} />
     <div class="min-w-0 flex-1">
-      <div class="truncate font-semibold">{conversation.nick}</div>
+      <div class="truncate font-semibold">
+        {conversation.nick}
+        {#if group}<span class="ml-1 text-xs font-normal text-ink-dim">· {group.members.length} members</span>{/if}
+      </div>
       <div class="text-xs {online ? 'text-good' : 'text-ink-dim'}">
-        {online ? "online · direct channel open" : "offline · reconnect to send"}
+        {#if group}
+          {group.state === "active"
+            ? group.hostId === selfProfileId
+              ? "you are host · relay active"
+              : `host ${memberNick(group.hostId)} · relay active`
+            : group.state === "ended"
+              ? "group ended by host"
+              : "host unavailable"}
+        {:else}
+          {online ? "online · direct channel open" : "offline · reconnect to send"}
+        {/if}
         {#if typing}<span class="text-accent"> · typing…</span>{/if}
       </div>
     </div>
@@ -158,31 +191,40 @@
     {#each items as item (item.key)}
       {#if item.kind === "msg"}
         {@const message = item.message}
-        <div class="flex {message.direction === 'out' ? 'justify-end' : 'justify-start'}">
-          <div
-            class="max-w-[85%] rounded-2xl px-3.5 py-2 {message.direction === 'out'
-              ? 'bg-accent text-accent-ink'
-              : 'bg-surface-2 text-ink'}"
-          >
-            <p class="whitespace-pre-wrap break-words text-sm">{message.text}</p>
-            <div class="mt-1 flex items-center justify-end gap-2 text-[10px] {message.direction === 'out' ? 'text-accent-ink/75' : 'text-ink-dim'}">
-              <span>{new Date(message.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-              {#if message.direction === "out"}
-                <span title={messageState(message)}>
-                  {message.state === "delivered" ? "✓✓" : message.state === "sent" ? "✓" : message.state === "pending" ? "◷" : "⚠"}
-                </span>
+        {#if message.system}
+          <p class="py-1 text-center text-xs text-ink-dim">{message.text}</p>
+        {:else}
+          <div class="flex {message.direction === 'out' ? 'justify-end' : 'justify-start'}">
+            <div
+              class="max-w-[85%] rounded-2xl px-3.5 py-2 {message.direction === 'out'
+                ? 'bg-accent text-accent-ink'
+                : 'bg-surface-2 text-ink'}"
+            >
+              {#if group && message.direction === "in"}
+                <div class="mb-0.5 text-[11px] font-semibold text-ink-dim">
+                  {memberNick(message.authorId ?? message.senderId)}
+                </div>
+              {/if}
+              <p class="whitespace-pre-wrap break-words text-sm">{message.text}</p>
+              <div class="mt-1 flex items-center justify-end gap-2 text-[10px] {message.direction === 'out' ? 'text-accent-ink/75' : 'text-ink-dim'}">
+                <span>{new Date(message.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                {#if message.direction === "out"}
+                  <span title={messageState(message)}>
+                    {message.state === "delivered" ? "✓✓" : message.state === "sent" ? "✓" : message.state === "pending" ? "◷" : "⚠"}
+                  </span>
+                {/if}
+              </div>
+              {#if message.direction === "out" && message.state === "failed"}
+                <button
+                  class="mt-1 rounded bg-black/20 px-2 py-0.5 text-[11px] font-semibold"
+                  onclick={() => onretry(message.id)}
+                >
+                  Retry · {message.error ?? "failed"}
+                </button>
               {/if}
             </div>
-            {#if message.direction === "out" && message.state === "failed"}
-              <button
-                class="mt-1 rounded bg-black/20 px-2 py-0.5 text-[11px] font-semibold"
-                onclick={() => onretry(message.id)}
-              >
-                Retry · {message.error ?? "failed"}
-              </button>
-            {/if}
           </div>
-        </div>
+        {/if}
       {:else}
         {@const file = item.file}
         <div class="flex {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
@@ -194,6 +236,7 @@
                 <div class="text-xs text-ink-dim">{bytes(file.size)} · {file.type}</div>
                 <div class="mt-1 text-xs {file.state === 'failed' || file.state === 'interrupted' ? 'text-bad' : 'text-ink-dim'}">
                   {fileState(file)}
+                  {#if file.groupRecipients}<span> · {recipientSummary(file)}</span>{/if}
                 </div>
               </div>
             </div>
