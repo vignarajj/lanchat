@@ -96,21 +96,22 @@ stays local to devices).
 
 ## 7. Re-estimated phases (final)
 
-Indicative, one experienced developer, gating unchanged:
+Estimates are for **agentic execution** (LLM agent + operator gates), measured
+from Phase 0/1 completion of this repo — not a human-engineering-day count:
 
-| Phase | Plan estimate | Re-estimate | Why |
+| Phase | Agent session | Operator (you) gates | Actual |
 |---|---|---|---|
-| 0 | 2–4 d | done (~2 d) | Evidence above |
-| 1 | 3–5 d | 3–5 d | Transport primitives proven; runtime packaging is new work |
-| 2 | 4–6 d | 4–6 d | IndexedDB schema + export unchanged |
-| 3 | 3–5 d | 3–4 d | Chunking/backpressure/SHA already proven in spike |
-| 4 | 4–6 d | 4–6 d | Relay math proven; per-recipient delivery + UI remains |
-| 5 | 3–4 d | 3–4 d | Unchanged |
-| 6 | 3–5 d | 3–5 d | Unchanged |
+| 0 | scaffold + harness + drivers | cert trust, gate 1–3 runs (~45–60 min) | done |
+| 1 | versioned protocol, app shell, hardening | 2-device acceptance (~20 min) | done |
+| 2 | ~1 focused session (schema `idb`, identity, dedupe/ack + manual re-send, chat UI, export/clear, tests, commit) | 2-device chat drive + export check (~20–30 min) | pending |
+| 3 | ~1 focused session (consent + 60 s offer expiry, ≤25 MiB chunk engine from proven spike patterns, integrity, cancel) | 2-device file drive: 25 MiB both ways, refusal, expiry, cancel (~45–60 min) | pending |
+| 4 | ~1 focused session (creator-hosted relay, per-recipient delivery) | 5-peer group drive (~45–60 min) | — |
+| 5 | ~1 focused session (24 h statuses) | status lifecycle drive (~30 min) | — |
+| 6 | pilot packaging + runbook | pilot rehearsal (~60 min) | — |
 
-Total: unchanged at 22–35 engineering days; risk profile improved — the plan's
-largest unknown (host-candidate-only connectivity on real devices) is retired,
-renderer-death and signaling-loss behaviors are now measured, not assumed.
+Roughly one focused agent session per phase plus one operator gate per phase;
+phases stay sequential with a review gate between each. The long poles are the
+physical device gates, not the code.
 
 Stop conditions: none triggered. Host-only ICE held everywhere; cert trust
 achievable on both OS families; both browsers passed.
