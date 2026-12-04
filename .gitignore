@@ -7,3 +7,5 @@ certs/
 .gate2-runtime.json
 .DS_Store
 .spike-chrome/
+
+release/

@@ -59,22 +59,22 @@
   </div>
 
   <div class="grid grid-cols-2 gap-3">
-    <div class="grid gap-2">
+    <div class="grid min-w-0 gap-2">
       <label class="text-xs text-ink-dim" for="code">Room code (6 chars)</label>
       <input
         id="code"
-        class="rounded-lg bg-surface-2 px-3 py-2 font-mono uppercase tracking-widest outline-none focus:ring-2 focus:ring-accent"
+        class="w-full min-w-0 rounded-lg bg-surface-2 px-3 py-2 font-mono uppercase tracking-widest outline-none focus:ring-2 focus:ring-accent"
         bind:value={code}
         maxlength="6"
         placeholder="AB12CD"
         spellcheck="false"
       />
     </div>
-    <div class="grid gap-2">
+    <div class="grid min-w-0 gap-2">
       <label class="text-xs text-ink-dim" for="nick">Nickname</label>
       <input
         id="nick"
-        class="rounded-lg bg-surface-2 px-3 py-2 outline-none focus:ring-2 focus:ring-accent"
+        class="w-full min-w-0 rounded-lg bg-surface-2 px-3 py-2 outline-none focus:ring-2 focus:ring-accent"
         bind:value={nick}
         maxlength="32"
       />

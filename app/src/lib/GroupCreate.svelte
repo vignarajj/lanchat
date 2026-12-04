@@ -2,6 +2,7 @@
   import type { PeerInfo } from "@protocol";
   import type { RemotePeer } from "./messaging.ts";
   import Avatar from "./Avatar.svelte";
+  import { modalFocus } from "./focus.ts";
 
   let { peers, selfId, profiles, oncreate, oncancel }: {
     peers: PeerInfo[];
@@ -43,7 +44,7 @@
 </script>
 
 <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation">
-  <div class="w-full max-w-md rounded-card bg-surface-1 p-5 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="group-create-title">
+  <div class="w-full max-w-md rounded-card bg-surface-1 p-5 shadow-xl" use:modalFocus role="dialog" aria-modal="true" aria-labelledby="group-create-title">
     <h2 id="group-create-title" class="text-lg font-semibold">New group</h2>
     <p class="mt-1 text-xs text-ink-dim">
       Choose 2–4 online room peers. You are the host and relay; leaving ends the group.

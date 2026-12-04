@@ -92,6 +92,7 @@ interface JoinedMsg {
   id: string;
   nick: string;
   peers: { id: string; nick: string }[];
+  serverTime?: number;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -121,6 +122,8 @@ describe("signaling", () => {
     alpha.send(join("AAA222", "alpha"));
     const alphaSelf = await alpha.next<JoinedMsg>("joined");
     expect(alphaSelf.peers).toEqual([{ id: expect.any(String), nick: "alpha" }]);
+    expect(typeof alphaSelf.serverTime).toBe("number");
+    expect(Math.abs(alphaSelf.serverTime! - Date.now())).toBeLessThan(5_000);
 
     const beta = await connect();
     beta.send(join("AAA222", "beta"));

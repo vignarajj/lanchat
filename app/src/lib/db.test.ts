@@ -51,7 +51,7 @@ describe("IndexedDB schema", () => {
     const db = await openLanChatDB({ name: uniqueName() });
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses"]);
     const tx = db.transaction("messages", "readonly");
     expect([...tx.store.indexNames].sort()).toEqual(["byConversation", "byConversationSeq"]);
     await tx.done;
@@ -75,7 +75,7 @@ describe("IndexedDB schema", () => {
 
     const db = await openLanChatDB({ name });
     openDbs.push(db);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses"]);
     const storage = new IdbChatStorage(db);
     expect((await storage.getConversation("dm:a|b"))?.nick).toBe("Peer");
     expect((await storage.listMessages("dm:a|b")).map((m) => m.id)).toEqual(["m1"]);
@@ -146,6 +146,36 @@ describe("IndexedDB schema", () => {
     await storage.clearAll();
     expect(await storage.listConversations()).toEqual([]);
     expect(await storage.listMessages(conv.id)).toEqual([]);
+  });
+
+  it("stores one status per author and replaces it", async () => {
+    const db = await openLanChatDB({ name: uniqueName() });
+    openDbs.push(db);
+    const storage = new IdbChatStorage(db);
+    const status = {
+      id: "s1",
+      authorId: "peer",
+      authorNick: "Peer",
+      authorAvatar: "",
+      room: "ABC234",
+      caption: "one",
+      mime: "image/jpeg" as const,
+      width: 2,
+      height: 2,
+      size: 3,
+      sha256: "a".repeat(64),
+      blob: new Blob([new Uint8Array([1, 2, 3])]),
+      publishedAt: 1,
+      expiresAt: 2,
+      receivedAt: 1,
+    };
+    await storage.putStatus(status);
+    await storage.putStatus({ ...status, id: "s2", caption: "two" });
+    const all = await storage.listStatuses();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: "s2", caption: "two" });
+    await storage.deleteStatus("peer");
+    expect(await storage.listStatuses()).toEqual([]);
   });
 
   it("preserves a stored blob across metadata patches", async () => {

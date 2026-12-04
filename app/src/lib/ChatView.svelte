@@ -153,7 +153,7 @@
   }
 </script>
 
-<section class="flex h-full min-h-0 flex-col">
+<section class="flex h-full min-h-0 min-w-0 flex-col">
   <header class="flex items-center gap-3 border-b border-line px-3 py-2.5">
     <button class="rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm md:hidden" onclick={onback} aria-label="Back to conversations">
       ←
@@ -299,6 +299,7 @@
       <textarea
         class="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl bg-surface-2 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
         placeholder={online ? "Message" : "Reconnect to send"}
+        aria-label="Message"
         rows="1"
         disabled={!online}
         bind:value={text}

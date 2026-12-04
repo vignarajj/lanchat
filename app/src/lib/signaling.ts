@@ -99,6 +99,12 @@ export class SignalingClient {
   }
 
   private phase: SignalingState = "connecting";
+  private clockOffsetMs = 0;
+
+  /** Server-relative clock for room-scoped expiry (statuses). */
+  serverNow(): number {
+    return Date.now() + this.clockOffsetMs;
+  }
 
   private setState(next: SignalingState, detail = ""): void {
     this.phase = next;
@@ -176,6 +182,9 @@ export class SignalingClient {
         case "joined":
           this.attempt = 0;
           this.reconnecting = false;
+          if (typeof msg.serverTime === "number" && Number.isFinite(msg.serverTime)) {
+            this.clockOffsetMs = msg.serverTime - Date.now();
+          }
           this.setState("online");
           this.handlers.onJoined?.(msg);
           break;

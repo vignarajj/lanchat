@@ -86,6 +86,14 @@ describe("SignalingClient", () => {
     expect(join).toEqual({ type: "join", room: "ABC234", nick: "op1", pv: PROTOCOL_VERSION });
   });
 
+  it("tracks server-relative time from joined", () => {
+    const { client, sockets } = makeClient();
+    const serverTime = Date.now() + 5_000;
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [], serverTime });
+    expect(client.serverNow()).toBeGreaterThan(Date.now() + 4_000);
+  });
+
   it("includes the persistent profile id in join when provided", async () => {
     const { client, sockets } = makeClient();
     client.connect("wss://x", "ABC234", "op1", "profile-1");

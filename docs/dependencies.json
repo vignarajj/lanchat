@@ -1,0 +1,702 @@
+[
+  {
+    "name": "@esbuild/darwin-arm64",
+    "version": "0.28.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/evanw/esbuild#readme"
+  },
+  {
+    "name": "@jridgewell/gen-mapping",
+    "version": "0.3.13",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping"
+  },
+  {
+    "name": "@jridgewell/remapping",
+    "version": "2.3.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping"
+  },
+  {
+    "name": "@jridgewell/resolve-uri",
+    "version": "3.1.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jridgewell/resolve-uri#readme"
+  },
+  {
+    "name": "@jridgewell/sourcemap-codec",
+    "version": "1.6.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec"
+  },
+  {
+    "name": "@jridgewell/trace-mapping",
+    "version": "0.3.31",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping"
+  },
+  {
+    "name": "@rollup/rollup-darwin-arm64",
+    "version": "4.69.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://rollupjs.org/"
+  },
+  {
+    "name": "@sveltejs/acorn-typescript",
+    "version": "1.0.13",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/acorn-typescript#readme"
+  },
+  {
+    "name": "@sveltejs/load-config",
+    "version": "0.2.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/language-tools#readme"
+  },
+  {
+    "name": "@sveltejs/vite-plugin-svelte",
+    "version": "6.2.4",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/sveltejs/vite-plugin-svelte#readme"
+  },
+  {
+    "name": "@sveltejs/vite-plugin-svelte-inspector",
+    "version": "5.0.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/vite-plugin-svelte#readme"
+  },
+  {
+    "name": "@tailwindcss/node",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://tailwindcss.com"
+  },
+  {
+    "name": "@tailwindcss/oxide",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tailwindlabs/tailwindcss#readme"
+  },
+  {
+    "name": "@tailwindcss/oxide-darwin-arm64",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tailwindlabs/tailwindcss#readme"
+  },
+  {
+    "name": "@tailwindcss/oxide-wasm32-wasi",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tailwindlabs/tailwindcss#readme"
+  },
+  {
+    "name": "@tailwindcss/vite",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://tailwindcss.com"
+  },
+  {
+    "name": "@types/chai",
+    "version": "5.2.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/chai"
+  },
+  {
+    "name": "@types/deep-eql",
+    "version": "4.0.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/deep-eql"
+  },
+  {
+    "name": "@types/estree",
+    "version": "1.0.11",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree"
+  },
+  {
+    "name": "@types/node",
+    "version": "26.6.11",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node"
+  },
+  {
+    "name": "@types/ws",
+    "version": "8.18.2",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/ws"
+  },
+  {
+    "name": "@vitest/expect",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/expect#readme"
+  },
+  {
+    "name": "@vitest/mocker",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/mocker#readme"
+  },
+  {
+    "name": "@vitest/pretty-format",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/utils#readme"
+  },
+  {
+    "name": "@vitest/runner",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/runner#readme"
+  },
+  {
+    "name": "@vitest/snapshot",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/snapshot#readme"
+  },
+  {
+    "name": "@vitest/spy",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/spy#readme"
+  },
+  {
+    "name": "@vitest/utils",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/tree/main/packages/utils#readme"
+  },
+  {
+    "name": "acorn",
+    "version": "8.19.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/acornjs/acorn"
+  },
+  {
+    "name": "aria-query",
+    "version": "5.3.1",
+    "license": "Apache-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/A11yance/aria-query#readme"
+  },
+  {
+    "name": "assertion-error",
+    "version": "2.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/chaijs/assertion-error#readme"
+  },
+  {
+    "name": "axobject-query",
+    "version": "4.1.0",
+    "license": "Apache-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/A11yance/axobject-query#readme"
+  },
+  {
+    "name": "cac",
+    "version": "6.7.14",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/egoist/cac#readme"
+  },
+  {
+    "name": "chai",
+    "version": "5.3.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "http://chaijs.com"
+  },
+  {
+    "name": "check-error",
+    "version": "2.1.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/chaijs/check-error#readme"
+  },
+  {
+    "name": "chokidar",
+    "version": "4.0.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/paulmillr/chokidar"
+  },
+  {
+    "name": "clsx",
+    "version": "2.1.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/lukeed/clsx#readme"
+  },
+  {
+    "name": "debug",
+    "version": "4.4.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/debug-js/debug#readme"
+  },
+  {
+    "name": "deep-eql",
+    "version": "5.0.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/chaijs/deep-eql#readme"
+  },
+  {
+    "name": "deepmerge",
+    "version": "4.3.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/TehShrike/deepmerge"
+  },
+  {
+    "name": "detect-libc",
+    "version": "2.1.2",
+    "license": "Apache-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/lovell/detect-libc#readme"
+  },
+  {
+    "name": "devalue",
+    "version": "6.0.4",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/devalue#readme"
+  },
+  {
+    "name": "enhanced-resolve",
+    "version": "5.27.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/webpack/enhanced-resolve#readme"
+  },
+  {
+    "name": "es-module-lexer",
+    "version": "1.7.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/guybedford/es-module-lexer#readme"
+  },
+  {
+    "name": "esbuild",
+    "version": "0.28.2",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/evanw/esbuild#readme"
+  },
+  {
+    "name": "esm-env",
+    "version": "1.2.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/benmccann/esm-env"
+  },
+  {
+    "name": "esrap",
+    "version": "2.4.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/esrap#readme"
+  },
+  {
+    "name": "estree-walker",
+    "version": "3.0.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Rich-Harris/estree-walker#readme"
+  },
+  {
+    "name": "expect-type",
+    "version": "1.4.0",
+    "license": "Apache-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/mmkal/expect-type#readme"
+  },
+  {
+    "name": "fake-indexeddb",
+    "version": "6.2.8",
+    "license": "Apache-2.0",
+    "scope": "build/test",
+    "homepage": "https://github.com/dumbmatter/fakeIndexedDB"
+  },
+  {
+    "name": "fdir",
+    "version": "6.5.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/thecodrr/fdir#readme"
+  },
+  {
+    "name": "fsevents",
+    "version": "2.3.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/fsevents/fsevents"
+  },
+  {
+    "name": "graceful-fs",
+    "version": "4.2.12",
+    "license": "BlueOak-1.0.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/isaacs/node-graceful-fs#readme"
+  },
+  {
+    "name": "idb",
+    "version": "8.0.4",
+    "license": "ISC",
+    "scope": "runtime",
+    "homepage": "https://github.com/jakearchibald/idb#readme"
+  },
+  {
+    "name": "is-reference",
+    "version": "3.0.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Rich-Harris/is-reference#readme"
+  },
+  {
+    "name": "jiti",
+    "version": "2.7.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/unjs/jiti#readme"
+  },
+  {
+    "name": "js-tokens",
+    "version": "9.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/lydell/js-tokens#readme"
+  },
+  {
+    "name": "lightningcss",
+    "version": "1.33.0",
+    "license": "MPL-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/parcel-bundler/lightningcss#readme"
+  },
+  {
+    "name": "lightningcss-darwin-arm64",
+    "version": "1.33.0",
+    "license": "MPL-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/parcel-bundler/lightningcss#readme"
+  },
+  {
+    "name": "locate-character",
+    "version": "3.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://gitlab.com/Rich-Harris/locate-character#README"
+  },
+  {
+    "name": "loupe",
+    "version": "3.2.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/chaijs/loupe"
+  },
+  {
+    "name": "magic-string",
+    "version": "0.30.21",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Rich-Harris/magic-string#readme"
+  },
+  {
+    "name": "magic-string",
+    "version": "1.4.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Rich-Harris/magic-string#readme"
+  },
+  {
+    "name": "mri",
+    "version": "1.2.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/lukeed/mri#readme"
+  },
+  {
+    "name": "ms",
+    "version": "2.1.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vercel/ms#readme"
+  },
+  {
+    "name": "nanoid",
+    "version": "3.3.20",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/ai/nanoid#readme"
+  },
+  {
+    "name": "obug",
+    "version": "2.2.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sxzz/obug#readme"
+  },
+  {
+    "name": "pathe",
+    "version": "2.0.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/unjs/pathe#readme"
+  },
+  {
+    "name": "pathval",
+    "version": "2.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/chaijs/pathval"
+  },
+  {
+    "name": "picocolors",
+    "version": "1.1.1",
+    "license": "ISC",
+    "scope": "transitive",
+    "homepage": "https://github.com/alexeyraspopov/picocolors#readme"
+  },
+  {
+    "name": "picomatch",
+    "version": "4.0.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/micromatch/picomatch"
+  },
+  {
+    "name": "postcss",
+    "version": "8.5.34",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://postcss.org/"
+  },
+  {
+    "name": "readdirp",
+    "version": "4.1.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/paulmillr/readdirp"
+  },
+  {
+    "name": "rollup",
+    "version": "4.69.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://rollupjs.org/"
+  },
+  {
+    "name": "sade",
+    "version": "1.8.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/lukeed/sade#readme"
+  },
+  {
+    "name": "siginfo",
+    "version": "2.0.0",
+    "license": "ISC",
+    "scope": "transitive",
+    "homepage": "https://github.com/emilbayes/siginfo#readme"
+  },
+  {
+    "name": "source-map-js",
+    "version": "1.3.0",
+    "license": "BSD-3-Clause",
+    "scope": "transitive",
+    "homepage": "https://github.com/7rulnik/source-map-js"
+  },
+  {
+    "name": "stackback",
+    "version": "0.0.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/shtylman/node-stackback#readme"
+  },
+  {
+    "name": "std-env",
+    "version": "3.10.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/unjs/std-env#readme"
+  },
+  {
+    "name": "strip-literal",
+    "version": "3.1.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/antfu/strip-literal#readme"
+  },
+  {
+    "name": "svelte",
+    "version": "5.60.0",
+    "license": "MIT",
+    "scope": "runtime",
+    "homepage": "https://svelte.dev"
+  },
+  {
+    "name": "svelte-check",
+    "version": "4.7.9",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/sveltejs/language-tools#readme"
+  },
+  {
+    "name": "tailwindcss",
+    "version": "4.3.5",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://tailwindcss.com"
+  },
+  {
+    "name": "tapable",
+    "version": "2.3.4",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/webpack/tapable"
+  },
+  {
+    "name": "tinybench",
+    "version": "2.9.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tinylibs/tinybench#readme"
+  },
+  {
+    "name": "tinyexec",
+    "version": "0.3.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tinylibs/tinyexec#readme"
+  },
+  {
+    "name": "tinyglobby",
+    "version": "0.2.17",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://superchupu.dev/tinyglobby"
+  },
+  {
+    "name": "tinypool",
+    "version": "1.1.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tinylibs/tinypool#readme"
+  },
+  {
+    "name": "tinyrainbow",
+    "version": "2.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tinylibs/tinyrainbow#readme"
+  },
+  {
+    "name": "tinyspy",
+    "version": "4.0.6",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/tinylibs/tinyspy#readme"
+  },
+  {
+    "name": "tsx",
+    "version": "4.23.15",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://tsx.hirok.io"
+  },
+  {
+    "name": "typescript",
+    "version": "5.9.3",
+    "license": "Apache-2.0",
+    "scope": "build/test",
+    "homepage": "https://www.typescriptlang.org/"
+  },
+  {
+    "name": "undici-types",
+    "version": "8.9.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://undici.nodejs.org"
+  },
+  {
+    "name": "vite",
+    "version": "7.3.8",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://vite.dev"
+  },
+  {
+    "name": "vite-node",
+    "version": "3.2.4",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/vitest-dev/vitest/blob/main/packages/vite-node#readme"
+  },
+  {
+    "name": "vitefu",
+    "version": "1.1.4",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/svitejs/vitefu#readme"
+  },
+  {
+    "name": "vitest",
+    "version": "3.2.7",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/vitest-dev/vitest#readme"
+  },
+  {
+    "name": "why-is-node-running",
+    "version": "2.3.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/mafintosh/why-is-node-running"
+  },
+  {
+    "name": "ws",
+    "version": "8.23.1",
+    "license": "MIT",
+    "scope": "runtime",
+    "homepage": "https://github.com/websockets/ws"
+  },
+  {
+    "name": "zimmerframe",
+    "version": "1.1.5",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/sveltejs/zimmerframe#readme"
+  }
+]

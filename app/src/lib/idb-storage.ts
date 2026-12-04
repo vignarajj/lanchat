@@ -11,6 +11,7 @@ import type {
   FileRecord,
   GroupRecord,
   MessageRecord,
+  StatusRecord,
 } from "./storage.ts";
 
 function byRecency(a: Conversation, b: Conversation): number {
@@ -151,6 +152,22 @@ export class IdbChatStorage implements ChatStorage {
 
   async deleteGroup(id: string): Promise<void> {
     await this.db.delete("groups", id);
+  }
+
+  async getStatus(authorId: string): Promise<StatusRecord | undefined> {
+    return this.db.get("statuses", authorId);
+  }
+
+  async listStatuses(): Promise<StatusRecord[]> {
+    return this.db.getAll("statuses");
+  }
+
+  async putStatus(status: StatusRecord): Promise<void> {
+    await this.db.put("statuses", status);
+  }
+
+  async deleteStatus(authorId: string): Promise<void> {
+    await this.db.delete("statuses", authorId);
   }
 
   async clearAll(): Promise<void> {

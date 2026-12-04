@@ -28,7 +28,7 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| joined | `{type:'joined', id, nick, room, peers}` | full roster incl. self |
+| joined | `{type:'joined', id, nick, room, peers, serverTime?}` | full roster incl. self; `serverTime` is the server wall clock for room-relative status expiry |
 | peers | `{type:'peers', peers}` | roster delta broadcast on any membership change |
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |

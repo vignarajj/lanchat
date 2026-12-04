@@ -1,0 +1,143 @@
+{
+  "kind": "phase6-soak",
+  "date": "2026-12-04T12:15:21.468Z",
+  "room": "SOAK23",
+  "durationMs": 1833595,
+  "ticks": 180,
+  "groupMessages": 180,
+  "directMessages": 60,
+  "files": 20,
+  "statuses": 5,
+  "checks": [
+    {
+      "peer": "mac",
+      "count": 180,
+      "unique": 180,
+      "failed": 0,
+      "out": 36,
+      "outDelivered": 36,
+      "statuses": 1
+    },
+    {
+      "peer": "p6",
+      "count": 180,
+      "unique": 180,
+      "failed": 0,
+      "out": 36,
+      "outDelivered": 36,
+      "statuses": 1
+    },
+    {
+      "peer": "p3",
+      "count": 180,
+      "unique": 180,
+      "failed": 0,
+      "out": 36,
+      "outDelivered": 36,
+      "statuses": 1
+    },
+    {
+      "peer": "p4",
+      "count": 180,
+      "unique": 180,
+      "failed": 0,
+      "out": 36,
+      "outDelivered": 36,
+      "statuses": 1
+    },
+    {
+      "peer": "p5",
+      "count": 180,
+      "unique": 180,
+      "failed": 0,
+      "out": 36,
+      "outDelivered": 36,
+      "statuses": 1
+    }
+  ],
+  "senderFailures": [],
+  "directFailures": [
+    {
+      "id": "92dbf670-719e-4525-918f-7c652e813e07",
+      "from": 0
+    },
+    {
+      "id": "aca1eca9-5150-48e7-ab3d-8f48e04a8317",
+      "from": 0
+    },
+    {
+      "id": "e4fc5d61-812e-479b-b520-395a548015d5",
+      "from": 0
+    },
+    {
+      "id": "d28ffca3-1229-45ac-aa99-f35d5f82c677",
+      "from": 0
+    },
+    {
+      "id": "e086c736-1f00-4482-a36f-2779eb13cf8d",
+      "from": 0
+    },
+    {
+      "id": "be5b7f38-e1a8-4c95-a5f5-4a4e3cfac244",
+      "from": 0
+    },
+    {
+      "id": "8d69534d-d957-43c2-9a21-252558ecb3c5",
+      "from": 0
+    },
+    {
+      "id": "fdee6df5-36b8-4d0e-a31c-a9151fac40ca",
+      "from": 0
+    },
+    {
+      "id": "57be937c-1ae3-48c3-985d-f137f988dd98",
+      "from": 0
+    },
+    {
+      "id": "73dea70d-6182-4e8a-b597-0a8ef18e70dd",
+      "from": 0
+    }
+  ],
+  "fileFailures": [],
+  "errors": [],
+  "memorySamples": 155,
+  "memoryMax": 21948024,
+  "result": "PASS",
+  "directVerification": {
+    "method": "per-conversation scan after soak",
+    "results": [
+      {
+        "peer": "mac",
+        "out": 12,
+        "delivered": 12,
+        "failed": 0
+      },
+      {
+        "peer": "p6",
+        "out": 12,
+        "delivered": 12,
+        "failed": 0
+      },
+      {
+        "peer": "p3",
+        "out": 12,
+        "delivered": 12,
+        "failed": 0
+      },
+      {
+        "peer": "p4",
+        "out": 12,
+        "delivered": 12,
+        "failed": 0
+      },
+      {
+        "peer": "p5",
+        "out": 12,
+        "delivered": 12,
+        "failed": 0
+      }
+    ],
+    "result": "PASS"
+  },
+  "directFailuresNote": "The directFailures array is a lookup artifact: the soak script queried the first conversation instead of the one used for each message. Per-conversation scan shows all direct messages delivered."
+}

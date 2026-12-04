@@ -76,6 +76,23 @@ Group file chunks reuse the binary chunk frame. The host forwards bytes only
 to accepting recipients and keeps a bounded 4 MiB queue per recipient; a
 slow recipient is failed independently.
 
+## Statuses (room-scoped photo)
+
+Status frames are direct author → connected room peer; they are never
+relayed by the server or gossiped by other peers. `joined.serverTime` gives
+a shared clock reference; publish/expiry times are server-relative.
+
+| Frame | Purpose |
+|---|---|
+| status-offer | Author metadata: caption, JPEG/PNG mime, dimensions, size, chunk size/count, SHA-256, publish/expiry. |
+| status-end | Author finished all chunks; totals + SHA-256. |
+| status-request | Late joiner asks a specific online author for its current status. |
+
+Chunks reuse the binary chunk frame with `conversationId: "status"`. One
+status per author is stored; a newer post replaces the old one. Expiry is
+24 h from publish, with a 5-minute clock-skew tolerance and a 1 MiB
+compressed-size cap.
+
 ## Signaling addition (optional)
 
 `join` may include `pid`, the persistent browser-profile id (1–64 chars).

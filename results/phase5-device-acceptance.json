@@ -1,0 +1,46 @@
+{
+  "kind": "phase5-device-acceptance",
+  "date": "2026-12-04T10:23:36.309Z",
+  "room": "STAT23",
+  "fleet": {
+    "mac": "Chrome/158",
+    "phone": "Pixel 3 · Android 15 · Jelly WebView 140",
+    "late": "headless Chrome/158"
+  },
+  "publish": {
+    "result": "PASS",
+    "mac": {
+      "id": "24b4ea60-bac1-46d2-9c19-92a502d9ebce",
+      "size": 6956,
+      "caption": "mac one",
+      "width": 800,
+      "height": 600,
+      "sha": "0295224113de39473920d1a7fc0ec1b9c70aaf88f27065ba90d0d02992dc345b",
+      "expiresAt": 1796466214186,
+      "publishedAt": 1796379814186
+    },
+    "phone": {
+      "id": "77adb5ae-1df1-455d-b79d-974787696865",
+      "size": 7669,
+      "caption": "phone one",
+      "width": 800,
+      "height": 600,
+      "sha": "efaaaeb70241c1526a6dc7b74ebb13f5e3b17c1f096b03d0dfb556bb704bcab9",
+      "expiresAt": 1796466214411,
+      "publishedAt": 1796379814411
+    }
+  },
+  "replacement": {
+    "result": "PASS",
+    "count": 1
+  },
+  "lateJoin": {
+    "result": "PASS",
+    "count": 2
+  },
+  "expiryCleanup": {
+    "result": "PASS",
+    "count": 0
+  },
+  "result": "PASS"
+}

@@ -5,13 +5,13 @@ hosted by their creator, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-Currently at **Phase 4 complete** (creator-hosted groups with per-recipient
-delivery and bounded file fanout, per
-`lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`). Phases 0–3 have real-device
-acceptance evidence on Mac + Pixel 3; Phase 4 passed a 5-peer run (Mac +
-Pixel 3 + three headless profiles) with 500 relayed messages and 25 MiB
-fanout (p95 192 ms). Evidence: `docs/PHASE_0_REPORT.md` through
-`docs/PHASE_4_REPORT.md`, and the JSON artifacts in `results/`.
+Currently at **Phase 6 pilot candidate** (per
+`lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`). Phases 0–5 are complete with
+real-device evidence on Mac + Pixel 3; Phase 6 adds a versioned single-origin
+bundle, health endpoint, responsive/accessibility audit, dependency license
+inventory and operator/rollback runbook. Release requires explicit
+authorization — see `docs/RELEASE_READINESS.md`. Evidence:
+`docs/PHASE_0_REPORT.md` through `docs/PHASE_6_REPORT.md` and `results/`.
 
 ## Layout
 
@@ -21,8 +21,9 @@ server/   TypeScript + ws: HTTPS/WSS signaling (version-1 protocol, rooms,
           + static serving of spike/www
 app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           (IndexedDB, ack/retry, unread, drafts, typing, export/clear),
-          bounded file transfer (consent, chunking, integrity), themes,
-          and peer pair lifecycle (perfect negotiation, ≤30s reconnect)
+          bounded file transfer (consent, chunking, integrity),
+          creator-hosted groups, 24-hour photo statuses, themes, and
+          peer pair lifecycle (perfect negotiation, ≤30s reconnect)
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
 docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
           PHASE_0…3 reports, PHASE_0_RUNBOOK.md, PLAN_STATUS.md, decisions/
@@ -47,6 +48,19 @@ Pick the same 6-character room code on both ends; the roster and live channel
 states show up immediately. Start a DM from People, exchange messages, and
 use the paperclip to offer a file (the receiver must accept).
 
+## Production bundle (Phase 6)
+
+```sh
+pnpm package        # release/lanchat-<version>.tar.gz
+cd release/lanchat-<version>
+bash scripts/gen-certs.sh
+node server.mjs     # app + WSS on https://localhost:8443
+```
+
+`GET /health` reports version/protocol/uptime. See
+`docs/OPERATOR_RUNBOOK.md` for install, certificates, firewall, backup,
+upgrade/rollback and known limits.
+
 ## Direct chat and files (Phases 2–3)
 
 - Local history/profile/files live in IndexedDB (schema v2); small identity
@@ -59,6 +73,10 @@ use the paperclip to offer a file (the receiver must accept).
 - Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
   from zero. Completed files have an explicit Download action.
+- Groups: 3–5 peers including the creator host; host relays text/files with
+  per-recipient delivery and consent. Host loss ends the group; no migration.
+- Statuses: one photo + optional caption per peer, 24-hour expiry, direct
+  room-peer delivery, late-join requests while the author is online.
 
 ## Room lifecycle
 

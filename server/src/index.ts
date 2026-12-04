@@ -44,28 +44,55 @@ const staticRoot = path.join(here, "..", "..", "spike", "www");
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
+  ".map": "application/json",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8",
 };
 
-/** Serves spike/www; rejects traversal. Exported for tests. */
+/**
+ * Serves a static bundle with an SPA fallback. Rejects traversal. Exported
+ * for tests. Unknown extension-less paths resolve to index.html so the
+ * Svelte app owns its client-side routes.
+ */
 export function serveStatic(rootDir: string = staticRoot) {
+  const sendFile = (target: string, res: ServerResponse): void => {
+    readFile(path.join(rootDir, target))
+      .then((body) => {
+        const ext = path.extname(target).toLowerCase();
+        res.writeHead(200, {
+          "content-type": MIME[ext] ?? "application/octet-stream",
+          "x-content-type-options": "nosniff",
+          "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+        });
+        res.end(body);
+      })
+      .catch(() => {
+        if (path.extname(target) === "" && target !== "index.html") {
+          sendFile("index.html", res);
+        } else {
+          res.writeHead(404).end("not found");
+        }
+      });
+  };
   return (req: IncomingMessage, res: ServerResponse): void => {
     const filePath = (req.url ?? "/").split("?")[0]!;
     if (filePath.includes("..")) {
       res.writeHead(400).end("bad path");
       return;
     }
-    const target = filePath.endsWith("/") || filePath === "/" ? "index.html" : filePath;
-    readFile(path.join(rootDir, target))
-      .then((body) => {
-        const ext = path.extname(target).toLowerCase();
-        res.writeHead(200, { "content-type": MIME[ext] ?? "application/octet-stream" });
-        res.end(body);
-      })
-      .catch(() => res.writeHead(404).end("not found"));
+    const target = filePath.endsWith("/") || filePath === "/" ? "index.html" : filePath.replace(/^\/+/, "");
+    sendFile(target, res);
   };
 }
 
@@ -216,7 +243,13 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
               evicted.socket.close(4002, "session-taken");
             }
           }
-          send(client, { type: "joined", ...result.self, room: parsed.room, peers: result.peers });
+          send(client, {
+            type: "joined",
+            ...result.self,
+            room: parsed.room,
+            peers: result.peers,
+            serverTime: nowMs(),
+          });
           broadcast(store.roomOf(parsed.room)!, { type: "peers", peers: result.peers }, id);
           return;
         }

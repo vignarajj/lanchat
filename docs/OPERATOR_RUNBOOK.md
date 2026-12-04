@@ -1,0 +1,131 @@
+# LAN Chat operator runbook
+
+Applies to the versioned bundle `lanchat-<version>.tar.gz` (Phase 6). The
+bundle is a single HTTPS origin: static app + WSS signaling on one port.
+It has no cloud, CDN, telemetry, STUN or TURN dependency.
+
+## 1. Supported baseline
+
+| Component | Qualified version |
+|---|---|
+| Server runtime | Node.js 26.x |
+| macOS browser | Chrome 158 (headless and headed profiles used) |
+| Android browser | Jelly WebView / Chromium 140 on Pixel 3, Android 15 |
+| Additional peers | Headless Chrome 158 profiles on macOS |
+| Package manager (build only) | pnpm 12.21 |
+
+Edge, Firefox and Safari are **unverified** and must not be advertised as
+supported until they pass the same checks. The app requires a secure context
+(HTTPS/WSS) on every device; a loopback exemption does not apply to LAN
+addresses.
+
+## 2. Install
+
+```sh
+tar -xzf lanchat-<version>.tar.gz
+cd lanchat-<version>
+mkdir -p certs
+# Generate a certificate whose SAN covers localhost and every LAN IP/name:
+bash scripts/gen-certs.sh
+node server.mjs
+```
+
+The server prints the LAN URLs. Default port is **8443**; keep the scheme,
+hostname and port stable because browser storage is origin-scoped. Changing
+any of them can make existing local history unreachable.
+
+Environment overrides:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8443` | HTTPS/WSS listen port |
+| `CERT_DIR` | `./certs` | Directory containing `key.pem` and `cert.pem` |
+| `STATIC_DIR` | `./app/dist` | Built frontend |
+| `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
+| `LANCHAT_VERSION` | bundle version | Reported by `/health` |
+
+Health check (no message content, room codes or tokens):
+
+```sh
+curl -sk https://localhost:8443/health
+# {"ok":true,"version":"0.4.0","protocol":1,"rooms":0,"uptimeSeconds":…}
+```
+
+From a checkout, `LANCHAT_URL=https://localhost:8443 pnpm verify:bundle`
+checks health, the app shell, asset MIME/headers, SPA fallback and traversal
+rejection.
+
+## 3. Certificates and firewall
+
+- `scripts/gen-certs.sh` creates a 30-day self-signed CA/server certificate
+  with SANs for localhost and current LAN IPv4 addresses.
+- Install `certs/cert.pem` as a trusted CA on every pilot device. See
+  `docs/PHASE_0_RUNBOOK.md` for macOS, Android, iOS, Windows and Linux steps.
+- Open the HTTPS port (default 8443) in the host firewall. Do not expose the
+  service to the internet.
+- If a device cannot establish trust, stop: the pilot baseline is not met.
+
+## 4. Data and backup
+
+- IndexedDB holds conversations, messages, groups, file blobs and statuses.
+  localStorage holds only the profile id/nickname/avatar and theme.
+- Storage is **best-effort** on the qualified devices (`navigator.storage
+  .persisted()` returned false). The browser may evict it. Export anything
+  that must be kept.
+- Export from Settings → Export all chats, or per chat → Export. JSON contains
+  messages and file metadata, never file bytes or statuses.
+- Clearing history preserves profile/theme and never deletes copies other
+  peers already received. It cannot revoke screenshots or exported files.
+- Statuses expire locally after 24 hours; closed apps cannot guarantee exact
+  deletion time, and saved copies cannot be revoked.
+
+## 5. Upgrade and rollback
+
+1. Export all chats from the old version.
+2. Stop the server (`SIGTERM`/`SIGINT`).
+3. Copy the browser profile/IndexedDB if rehearsing on one machine.
+4. Extract the new bundle to a new directory; reuse the same certs and the
+   same origin (scheme/host/port).
+5. Start `node server.mjs`; confirm `/health` reports the expected version and
+   protocol.
+6. Open the app, confirm history is readable, then rejoin rooms (rooms are
+   in-memory and do not survive restart).
+
+Rollback:
+
+- Restore the previous bundle **and** its matching protocol/schema together.
+- Never downgrade to a build that cannot read the current IndexedDB schema
+  (v4 at this release). If no compatible rollback exists, use a forward fix.
+- Active rooms are lost on restart by design; clients show the bounded
+  reconnect window and then manual retry.
+- Rehearse with a copied disposable profile before touching a pilot profile.
+
+## 6. Operations and diagnostics
+
+- Server logs contain startup, version and connection errors only. They must
+  not contain message content, room codes or bearer tokens.
+- `GET /health` returns version, protocol, room count and uptime.
+- Rooms are in-memory; a restart loses them. Clients reconnect for up to 30 s
+  and then offer manual retry.
+- No WAN-disconnected operation is promised for first load unless the bundle
+  has already been loaded from the LAN origin. The app makes no external
+  runtime requests.
+
+## 7. Known limits (do not hide these)
+
+- Trusted LAN pilot only; nicknames are self-asserted, not authenticated
+  identities.
+- No offline delivery, cross-device sync, read receipts, host migration,
+  background delivery guarantee, or push notifications.
+- Groups require the creator/host browser to remain connected. The host can
+  read group content.
+- Files are capped at 25 MiB; statuses at 1 MiB after compression. Group
+  fanout is bounded but depends on the host's uplink.
+- Host-candidate-only ICE: no STUN/TURN. AP isolation, firewall rules or
+  certificate failure are stop conditions, not workarounds.
+
+## 8. Release authorization
+
+This bundle is a **pilot candidate**. Distribution requires an explicit
+release decision recorded in `docs/RELEASE_READINESS.md`. Do not claim
+production readiness, broad browser support or public hosting.

@@ -1,0 +1,110 @@
+{
+  "kind": "phase6-responsive-a11y",
+  "date": "2026-12-04T11:39:15.576Z",
+  "keyboardJoin": {
+    "codeTo": "nick",
+    "nextTo": "Connecting…",
+    "result": "PASS"
+  },
+  "responsive": [
+    {
+      "width": 360,
+      "chats": {
+        "sw": 360,
+        "iw": 360,
+        "ok": true,
+        "offenders": []
+      },
+      "people": {
+        "sw": 360,
+        "iw": 360,
+        "ok": true,
+        "offenders": []
+      },
+      "settings": {
+        "sw": 360,
+        "iw": 360,
+        "ok": true,
+        "offenders": []
+      },
+      "result": "PASS"
+    },
+    {
+      "width": 390,
+      "chats": {
+        "sw": 390,
+        "iw": 390,
+        "ok": true,
+        "offenders": []
+      },
+      "people": {
+        "sw": 390,
+        "iw": 390,
+        "ok": true,
+        "offenders": []
+      },
+      "settings": {
+        "sw": 390,
+        "iw": 390,
+        "ok": true,
+        "offenders": []
+      },
+      "result": "PASS"
+    },
+    {
+      "width": 768,
+      "chats": {
+        "sw": 768,
+        "iw": 768,
+        "ok": true,
+        "offenders": []
+      },
+      "people": {
+        "sw": 768,
+        "iw": 768,
+        "ok": true,
+        "offenders": []
+      },
+      "settings": {
+        "sw": 768,
+        "iw": 768,
+        "ok": true,
+        "offenders": []
+      },
+      "result": "PASS"
+    },
+    {
+      "width": 1280,
+      "chats": {
+        "sw": 1280,
+        "iw": 1280,
+        "ok": true,
+        "offenders": []
+      },
+      "people": {
+        "sw": 1280,
+        "iw": 1280,
+        "ok": true,
+        "offenders": []
+      },
+      "settings": {
+        "sw": 1280,
+        "iw": 1280,
+        "ok": true,
+        "offenders": []
+      },
+      "result": "PASS"
+    }
+  ],
+  "focusTrap": {
+    "returnedTo": "Y + Add status",
+    "result": "PASS"
+  },
+  "contrast": {
+    "dark": 15.889098079975431,
+    "light": 15.889098079975431,
+    "result": "PASS"
+  },
+  "reducedMotion": "PASS",
+  "result": "PASS"
+}

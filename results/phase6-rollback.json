@@ -1,0 +1,14 @@
+{
+  "step": "write",
+  "result": "PASS",
+  "written": true,
+  "version": 4,
+  "verify": {
+    "result": "PASS",
+    "version": 4,
+    "conversation": "dm:rehearsal",
+    "message": "rollback works",
+    "status": "rollback status",
+    "statusBytes": 4
+  }
+}

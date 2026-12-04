@@ -10,6 +10,7 @@ import type {
   FileRecord,
   GroupRecord,
   MessageRecord,
+  StatusRecord,
 } from "./storage.ts";
 import { byMessageOrder, fileMetadata } from "./idb-storage.ts";
 
@@ -23,6 +24,7 @@ export class MemoryChatStorage implements ChatStorage {
   messages = new Map<string, MessageRecord>();
   files = new Map<string, FileRecord>();
   groups = new Map<string, GroupRecord>();
+  statuses = new Map<string, StatusRecord>();
   private failures = new Set<string>();
   private matchers = new Map<string, (arg: never) => boolean>();
 
@@ -160,6 +162,26 @@ export class MemoryChatStorage implements ChatStorage {
   async deleteGroup(id: string): Promise<void> {
     this.guard("deleteGroup");
     this.groups.delete(id);
+  }
+
+  async getStatus(authorId: string): Promise<StatusRecord | undefined> {
+    this.guard("getStatus");
+    return clone(this.statuses.get(authorId));
+  }
+
+  async listStatuses(): Promise<StatusRecord[]> {
+    this.guard("listStatuses");
+    return [...this.statuses.values()].map(clone);
+  }
+
+  async putStatus(status: StatusRecord): Promise<void> {
+    this.guard("putStatus");
+    this.statuses.set(status.authorId, clone(status));
+  }
+
+  async deleteStatus(authorId: string): Promise<void> {
+    this.guard("deleteStatus");
+    this.statuses.delete(authorId);
   }
 
   async clearConversation(id: string): Promise<void> {

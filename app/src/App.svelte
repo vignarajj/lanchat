@@ -11,6 +11,7 @@
     type MessageRecord,
     type PeerInfo,
     type RemotePeer,
+    type StatusRecord,
     type SignalingState,
   } from "./lib/session.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
@@ -22,6 +23,9 @@
   import SettingsPanel from "./lib/SettingsPanel.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
   import GroupCreate from "./lib/GroupCreate.svelte";
+  import StatusStrip from "./lib/StatusStrip.svelte";
+  import StatusComposer from "./lib/StatusComposer.svelte";
+  import StatusViewer from "./lib/StatusViewer.svelte";
 
   const session = new LanChatSession({
     events: {
@@ -50,6 +54,7 @@
   let profile = $state(session.profile);
   let conversations = $state<Conversation[]>([]);
   let groups = $state<GroupRecord[]>([]);
+  let statuses = $state<StatusRecord[]>([]);
   let messages = $state<MessageRecord[]>([]);
   let files = $state<FileRecord[]>([]);
   let profiles = $state<Record<string, RemotePeer>>({});
@@ -62,6 +67,8 @@
   let themePref = $state<ThemePref>(loadTheme());
   let notice = $state("");
   let showGroupCreate = $state(false);
+  let showStatusComposer = $state(false);
+  let statusViewer = $state<string | null>(null);
   let confirm = $state<null | { title: string; body: string; label: string; action: () => Promise<void> }>(null);
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let fileRefresh = 0;
@@ -121,6 +128,8 @@
       if (remote) nextProfiles[peer.id] = remote;
     }
     profiles = nextProfiles;
+    statuses = session.statusManager?.list(session.room) ?? [];
+    if (statusViewer && !statuses.some((s) => s.authorId === statusViewer)) statusViewer = null;
     if (activeId?.startsWith("grp:")) {
       const group = groups.find((g) => g.id === activeId);
       if (!group) {
@@ -168,7 +177,16 @@
     const media = typeof matchMedia !== "undefined" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const onChange = () => applyTheme(themePref);
     media?.addEventListener?.("change", onChange);
-    return () => media?.removeEventListener?.("change", onChange);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void session.statusManager?.cleanupExpired().then(sync);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      media?.removeEventListener?.("change", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   });
 
   async function join(url: string, room: string, nick: string): Promise<void> {
@@ -277,6 +295,12 @@
     const group = await session.groupManager.createGroup(name, memberProfileIds);
     showGroupCreate = false;
     openConversation(group.id);
+  }
+
+  async function publishStatus(file: File, caption: string): Promise<void> {
+    if (!session.statusManager) throw new Error("storage not ready");
+    await session.statusManager.publish(file, caption);
+    sync();
   }
 
   async function downloadFile(id: string): Promise<void> {
@@ -405,8 +429,14 @@
 
     <main class="min-h-0 flex-1">
       {#if tab === "chats"}
-        <div class="grid h-full min-h-0 md:grid-cols-[320px_1fr]">
-          <div class="min-h-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
+        <div class="grid h-full min-h-0 min-w-0 md:grid-cols-[320px_1fr]">
+          <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
+            <StatusStrip
+              {statuses}
+              selfId={session.profile.id}
+              onview={(authorId) => (statusViewer = authorId)}
+              onadd={() => (showStatusComposer = true)}
+            />
             <ChatList
               conversations={chatList}
               {activeId}
@@ -416,7 +446,7 @@
               onpeople={() => (tab = "people")}
             />
           </div>
-          <div class="min-h-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
+          <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
             {#if activeConversation}
               <ChatView
                 conversation={activeConversation}
@@ -502,6 +532,22 @@
     </main>
   {/if}
 </div>
+
+{#if showStatusComposer}
+  <StatusComposer
+    hasExisting={statuses.some((s) => s.authorId === session.profile.id)}
+    onpublish={publishStatus}
+    onclose={() => (showStatusComposer = false)}
+  />
+{/if}
+
+{#if statusViewer}
+  <StatusViewer
+    statuses={statuses}
+    startAuthorId={statusViewer}
+    onclose={() => (statusViewer = null)}
+  />
+{/if}
 
 {#if showGroupCreate}
   <GroupCreate

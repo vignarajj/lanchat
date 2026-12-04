@@ -69,6 +69,28 @@ export interface GroupRecord {
   draft: string;
 }
 
+export interface StatusRecord {
+  /** Unique post id (also the chunk transfer id). */
+  id: string;
+  /** Author profile id: one active status per peer. */
+  authorId: string;
+  authorNick: string;
+  authorAvatar: string;
+  room: string;
+  caption: string;
+  mime: "image/jpeg" | "image/png";
+  width: number;
+  height: number;
+  size: number;
+  sha256: string;
+  blob: Blob;
+  /** Server-relative publish/expiry times. */
+  publishedAt: number;
+  expiresAt: number;
+  /** Local receipt time (diagnostics only). */
+  receivedAt: number;
+}
+
 export type FileTransferState =
   | "offering" // sender: offer sent, waiting for consent
   | "waiting" // receiver: offer shown, waiting for user decision
@@ -148,6 +170,10 @@ export interface ChatStorage {
   putGroup(group: GroupRecord): Promise<void>;
   patchGroup(id: string, patch: Partial<GroupRecord>): Promise<void>;
   deleteGroup(id: string): Promise<void>;
+  getStatus(authorId: string): Promise<StatusRecord | undefined>;
+  listStatuses(): Promise<StatusRecord[]>;
+  putStatus(status: StatusRecord): Promise<void>;
+  deleteStatus(authorId: string): Promise<void>;
   clearConversation(id: string): Promise<void>;
   clearAll(): Promise<void>;
   exportData(scope?: { type: "all" } | { type: "chat"; conversationId: string }): Promise<ExportData>;

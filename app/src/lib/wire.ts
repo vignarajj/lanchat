@@ -11,6 +11,12 @@ export const CHUNK_BYTES = 16 * 1024;
 export const OFFER_TTL_MS = 60_000;
 export const FILE_NAME_MAX = 120;
 export const FILE_TYPE_FALLBACK = "application/octet-stream";
+export const STATUS_MAX_BYTES = 1024 * 1024;
+export const STATUS_CAPTION_MAX = 120;
+export const STATUS_MAX_PIXELS = 20_000_000;
+export const STATUS_TTL_MS = 24 * 60 * 60 * 1000;
+/** Tolerance for clock skew between room peers (server-relative time). */
+export const STATUS_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 export interface EnvelopeBase {
   v: number;
@@ -196,6 +202,40 @@ export type GroupFrame =
   | GroupFileEndFrame
   | GroupFileCompleteFrame;
 
+export interface StatusOfferFrame extends EnvelopeBase {
+  kind: "status-offer";
+  via: string;
+  authorId: string;
+  authorNick: string;
+  authorAvatar: string;
+  caption: string;
+  mime: "image/jpeg" | "image/png";
+  width: number;
+  height: number;
+  size: number;
+  chunkSize: number;
+  totalChunks: number;
+  sha256: string;
+  publishedAt: number;
+  expiresAt: number;
+}
+
+export interface StatusEndFrame extends EnvelopeBase {
+  kind: "status-end";
+  via: string;
+  authorId: string;
+  sha256: string;
+  totalBytes: number;
+  totalChunks: number;
+}
+
+export interface StatusRequestFrame extends EnvelopeBase {
+  kind: "status-request";
+  via: string;
+}
+
+export type StatusFrame = StatusOfferFrame | StatusEndFrame | StatusRequestFrame;
+
 export type Envelope =
   | MessageFrame
   | AckFrame
@@ -206,7 +246,8 @@ export type Envelope =
   | FileCancelFrame
   | FileEndFrame
   | FileCompleteFrame
-  | GroupFrame;
+  | GroupFrame
+  | StatusFrame;
 
 export type Frame = HelloFrame | Envelope;
 
@@ -405,6 +446,39 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.authorId !== "string" || typeof o.recipientId !== "string") return null;
       return o as unknown as GroupFileCompleteFrame;
+    case "status-offer": {
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || o.authorId.length === 0) return null;
+      if (typeof o.authorNick !== "string" || o.authorNick.length > 64) return null;
+      if (typeof o.caption !== "string" || [...o.caption].length > STATUS_CAPTION_MAX) return null;
+      if (o.mime !== "image/jpeg" && o.mime !== "image/png") return null;
+      if (!Number.isSafeInteger(o.width) || (o.width as number) <= 0) return null;
+      if (!Number.isSafeInteger(o.height) || (o.height as number) <= 0) return null;
+      if ((o.width as number) * (o.height as number) > STATUS_MAX_PIXELS) return null;
+      if (!Number.isSafeInteger(o.size) || (o.size as number) <= 0 || (o.size as number) > STATUS_MAX_BYTES) {
+        return null;
+      }
+      if (
+        !Number.isSafeInteger(o.chunkSize) ||
+        (o.chunkSize as number) <= 0 ||
+        (o.chunkSize as number) > CHUNK_BYTES
+      ) {
+        return null;
+      }
+      if (!validSha256(o.sha256)) return null;
+      if (o.totalChunks !== expectedChunks(o.size as number, o.chunkSize as number)) return null;
+      if (typeof o.publishedAt !== "number" || typeof o.expiresAt !== "number") return null;
+      return o as unknown as StatusOfferFrame;
+    }
+    case "status-end":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || !validSha256(o.sha256)) return null;
+      if (!Number.isSafeInteger(o.totalBytes) || (o.totalBytes as number) < 0) return null;
+      if (!Number.isSafeInteger(o.totalChunks) || (o.totalChunks as number) < 0) return null;
+      return o as unknown as StatusEndFrame;
+    case "status-request":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      return o as unknown as StatusRequestFrame;
     default:
       return null;
   }

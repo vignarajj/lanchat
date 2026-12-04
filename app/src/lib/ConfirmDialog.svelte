@@ -9,6 +9,8 @@
     oncancel: () => void;
   } = $props();
 
+  import { modalFocus } from "./focus.ts";
+
   let confirmButton = $state<HTMLButtonElement | null>(null);
 
   $effect(() => {
@@ -30,6 +32,7 @@
   <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation">
     <div
       class="w-full max-w-md rounded-card bg-surface-1 p-5 shadow-xl"
+      use:modalFocus
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-title"

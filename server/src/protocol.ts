@@ -42,6 +42,8 @@ export interface JoinedMessage extends PeerInfo {
   type: "joined";
   room: string;
   peers: PeerInfo[];
+  /** Server wall-clock at join, for room-relative status expiry. */
+  serverTime?: number;
 }
 
 export interface PeersMessage {

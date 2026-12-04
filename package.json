@@ -1,15 +1,10 @@
 {
   "name": "lanchat",
   "private": true,
-  "version": "0.0.0",
-  "description": "Self-hosted browser chat for a trusted LAN pilot (Phase 0 feasibility spike)",
+  "version": "0.4.0",
+  "description": "Self-hosted browser chat for a trusted LAN pilot",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
-  },
   "engines": {
     "node": ">=26"
   },
@@ -20,11 +15,17 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "check": "vitest run && tsc --noEmit",
-    "gen:certs": "bash scripts/gen-certs.sh"
+    "gen:certs": "bash scripts/gen-certs.sh",
+    "start": "tsx server/serve.ts",
+    "package": "node scripts/package.mjs",
+    "licenses:report": "node scripts/licenses.mjs",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
+    "network:audit": "node scripts/network-audit.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
     "@types/ws": "^8.18.0",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.8",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",

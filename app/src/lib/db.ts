@@ -6,10 +6,16 @@
 // metadata readable if a blob is later removed.
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Conversation, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
+import type {
+  Conversation,
+  FileRecord,
+  GroupRecord,
+  MessageRecord,
+  StatusRecord,
+} from "./storage.ts";
 
 export const DB_NAME = "lanchat";
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export interface LanChatDB extends DBSchema {
   conversations: {
@@ -31,6 +37,11 @@ export interface LanChatDB extends DBSchema {
     key: string;
     value: GroupRecord;
     indexes: { byHost: string };
+  };
+  statuses: {
+    key: string;
+    value: StatusRecord;
+    indexes: { byExpiry: number };
   };
 }
 
@@ -59,6 +70,10 @@ export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase
       if (oldVersion < 3) {
         const groups = db.createObjectStore("groups", { keyPath: "id" });
         groups.createIndex("byHost", "hostId");
+      }
+      if (oldVersion < 4) {
+        const statuses = db.createObjectStore("statuses", { keyPath: "authorId" });
+        statuses.createIndex("byExpiry", "expiresAt");
       }
     },
     blocked(currentVersion, blockedVersion) {
