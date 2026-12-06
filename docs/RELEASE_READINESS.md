@@ -13,7 +13,7 @@ required.** This is not a production-readiness claim.
 | Phase 3 direct files | PASS on Mac + Pixel 3; p95 112/63 ms | `docs/PHASE_3_REPORT.md`, `results/phase3-device-perf.json` |
 | Phase 4 groups | PASS with 5 peers; p95 192 ms | `docs/PHASE_4_REPORT.md`, `results/phase4-device-acceptance.json` |
 | Phase 5 statuses | PASS on Mac + Pixel + late joiner | `docs/PHASE_5_REPORT.md`, `results/phase5-device-acceptance.json` |
-| Automated suite | 113 tests, typecheck, svelte-check 0/0, build | CI-equivalent local commands |
+| Automated suite | 114 tests, typecheck, svelte-check 0/0, build | CI-equivalent local commands |
 | Static bundle | health 200, SPA fallback, asset MIME, traversal 404 | `server/test/static.test.ts`, packaged smoke |
 | Responsive/a11y | PASS at 360/390/768/1280; keyboard, focus return, contrast 15.89:1 | `results/phase6-responsive-a11y.json` |
 | Dependency licenses | 100 entries; no GPL/AGPL/LGPL | `docs/DEPENDENCIES.md`, `docs/dependencies.json` |

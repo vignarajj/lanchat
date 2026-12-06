@@ -20,7 +20,7 @@ Status: **Pilot candidate — release authorization required.** Evidence:
   overflow.
 
 **6.2 qualification**
-- Automated suite: **113 tests** across 13 files, `tsc --noEmit`,
+- Automated suite: **114 tests** across 13 files, `tsc --noEmit`,
   `svelte-check` 0/0, production build.
 - Real-device evidence from Phases 1–5 on Mac + Pixel 3; five-peer group and
   status tests with additional headless profiles.

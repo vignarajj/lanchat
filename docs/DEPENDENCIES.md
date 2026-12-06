@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Generated 2026-12-04T12:18:35.420Z by `pnpm licenses:report`.
+Generated 2026-12-06T14:56:51.530Z by `pnpm licenses:report`.
 Full machine-readable inventory: `docs/dependencies.json` (100 package-version entries).
 
 ## Direct dependencies
