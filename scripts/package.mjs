@@ -41,6 +41,7 @@ for (const entry of [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
+  "LICENSE",
 ]) {
   cpSync(path.join(root, entry), path.join(bundle, entry), { recursive: true });
 }

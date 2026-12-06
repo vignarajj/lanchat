@@ -104,3 +104,7 @@ upgrade/rollback and known limits.
   ack after durable local write.
 - Group of ≤5 is hosted by its creator (Approach A): creator leaves → that
   group is unavailable. By design, not an accident.
+
+## License
+
+MIT — see `LICENSE`. Copyright (c) 2026 vignarajj.
