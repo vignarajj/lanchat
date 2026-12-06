@@ -18,7 +18,7 @@ authorization — see `docs/RELEASE_READINESS.md`. Evidence:
 ```
 server/   TypeScript + ws: HTTPS/WSS signaling (version-1 protocol, rooms,
           roster, heartbeat, origin/throttle checks, SDP/ICE routing only)
-          + static serving of spike/www
+          + production entrypoint serving app/dist and /health
 app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           (IndexedDB, ack/retry, unread, drafts, typing, export/clear),
           bounded file transfer (consent, chunking, integrity),
@@ -26,8 +26,10 @@ app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           peer pair lifecycle (perfect negotiation, ≤30s reconnect)
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
 docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
-          PHASE_0…3 reports, PHASE_0_RUNBOOK.md, PLAN_STATUS.md, decisions/
-scripts/  gen-certs.sh — self-signed cert, SAN = localhost + LAN IPs
+          PHASE_0…6 reports, operator/release runbooks, PLAN_STATUS.md,
+          decisions/, dependency and license inventory
+scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
+          licenses.mjs — local certs, versioned bundle and release audits
 ```
 
 ## Quickstart
@@ -57,14 +59,16 @@ bash scripts/gen-certs.sh
 node server.mjs     # app + WSS on https://localhost:8443
 ```
 
-`GET /health` reports version/protocol/uptime. See
+`GET /health` reports version/protocol/uptime. `pnpm verify:bundle` checks a
+running bundle, `pnpm network:audit` scans for external runtime references,
+and `pnpm licenses:report` refreshes the dependency inventory. See
 `docs/OPERATOR_RUNBOOK.md` for install, certificates, firewall, backup,
 upgrade/rollback and known limits.
 
 ## Direct chat and files (Phases 2–3)
 
-- Local history/profile/files live in IndexedDB (schema v2); small identity
-  and theme preferences live in localStorage. No server-side history.
+- Local history/profile/files/statuses live in IndexedDB (schema v4); small
+  identity and theme preferences live in localStorage. No server-side history.
 - Delivery: `pending → sent → delivered`, or `failed` with manual retry.
   `delivered` requires the receiver's ack after its durable write. No read
   receipts, no offline outbox.
@@ -82,8 +86,9 @@ upgrade/rollback and known limits.
 
 - joining a room stakes a 6-char code; first joiner creates it in memory
 - roster updates broadcast on join, leave, takeover, and sweep
-- a duplicate-tab join with the same nick **takes over** that seat (old socket
-  gets `session-taken`); the new tab continues cleanly
+- a duplicate-tab join with the same nick or persistent profile id **takes
+  over** that seat (old socket gets `session-taken`); the new tab continues
+  cleanly
 - server restart loses all rooms; the app shows the bounded reconnect window
   (≤30 s, 0.5s→5s backoff) and then an explicit manual-retry state
 - host-candidate-only ICE: DataChannels establish device-to-device; the server

@@ -1,5 +1,8 @@
 packages:
   - server
   - app
-onlyBuiltDependencies:
-  - esbuild
+
+# pnpm 11+ build-script policy. esbuild needs its install script; everything
+# else stays unbuilt.
+allowBuilds:
+  esbuild: true
