@@ -312,6 +312,15 @@ describe("abuse limits", () => {
     expect(await big.closed()).toBe(1009);
   });
 
+  it("still delivers 1009 while a much larger frame is mid-upload", async () => {
+    // Terminating with the upload unread makes the kernel send RST, which can
+    // beat the close frame to the client (seen as 1006). The server must let
+    // the close flush first.
+    const big = await connect();
+    big.ws.send("x".repeat(8 * 1024 * 1024));
+    expect(await big.closed()).toBe(1009);
+  });
+
   it("still accepts a large but legal relay frame (SDP-sized with headroom)", async () => {
     const client = await connect();
     await joinRoom(client, "JJJ222", "big-sdp");

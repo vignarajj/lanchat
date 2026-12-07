@@ -30,6 +30,14 @@ import {
 const HEARTBEAT_MS = 15_000;
 const HEARTBEAT_MISSES = 2;
 const SWEEP_MS = 10_000;
+/**
+ * After a protocol error (e.g. a frame over maxPayload) ws has already queued
+ * a close frame with the reason code. Over TLS that write may still be
+ * buffered, so terminating at once can drop it and the client sees 1006
+ * instead of 1009. Give it this long to flush; a well-behaved client answers
+ * the close well before then.
+ */
+const CLOSE_FLUSH_MS = 1_000;
 
 interface Client {
   id: string;
@@ -367,7 +375,13 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         leaveRoom(id);
         clients.delete(id);
       });
-      socket.on("error", () => socket.terminate());
+      socket.on("error", () => {
+        if (socket.readyState === socket.CLOSING) {
+          setTimeout(() => socket.terminate(), CLOSE_FLUSH_MS).unref();
+        } else {
+          socket.terminate();
+        }
+      });
     });
 
     const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
