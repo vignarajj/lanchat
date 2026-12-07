@@ -33,6 +33,17 @@ await check("index", async () => {
   assetPath = match[1];
 });
 
+await check("security-headers", async () => {
+  const res = await fetch(`${base}/`);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+  if (!scriptSrc.includes("'sha256-")) throw new Error(`no inline-script hash in CSP: ${csp || "(missing)"}`);
+  if (scriptSrc.includes("unsafe-inline")) throw new Error("script-src allows 'unsafe-inline'");
+  if (!csp.includes("frame-ancestors 'none'")) throw new Error("CSP missing frame-ancestors");
+  if (res.headers.get("referrer-policy") !== "no-referrer") throw new Error("missing Referrer-Policy");
+  if (res.headers.get("x-frame-options") !== "DENY") throw new Error("missing X-Frame-Options");
+});
+
 await check("asset", async () => {
   const res = await fetch(`${base}${assetPath}`);
   if (!res.ok) throw new Error(`status ${res.status}`);

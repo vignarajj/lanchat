@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
 import { serveStatic, startServer, type RunningServer } from "../src/index.ts";
-import { PROTOCOL_VERSION } from "../src/protocol.ts";
+import { MAX_CONNECTIONS_PER_IP, MAX_FRAME_BYTES, PROTOCOL_VERSION } from "../src/protocol.ts";
 
 let server: RunningServer;
 let store: RoomStore;
@@ -302,6 +302,67 @@ describe("origin policy", () => {
     const extra = await connect({ origin: "https://app.example" });
     await joinRoom(extra, "HHH999", "extra-origin");
     await extra.close();
+  });
+});
+
+describe("abuse limits", () => {
+  it("closes a socket that sends a frame over MAX_FRAME_BYTES with 1009", async () => {
+    const big = await connect();
+    big.ws.send("x".repeat(MAX_FRAME_BYTES + 1));
+    expect(await big.closed()).toBe(1009);
+  });
+
+  it("still accepts a large but legal relay frame (SDP-sized with headroom)", async () => {
+    const client = await connect();
+    await joinRoom(client, "JJJ222", "big-sdp");
+    const payload = { type: "offer", sdp: "a".repeat(MAX_FRAME_BYTES - 1024) };
+    client.send({ type: "relay", to: "nobody", kind: "sdp", payload });
+    const err = await client.next<{ code: string }>("error");
+    expect(err.code).toBe("unknown-peer");
+    expect(client.ws.readyState).toBe(WebSocket.OPEN);
+    await client.close();
+  });
+
+  it("refuses upgrades past MAX_CONNECTIONS_PER_IP and frees slots on close", async () => {
+    const capped = await startServer(new RoomStore(), {
+      key: readFileSync(path.join(scratch, "key.pem")),
+      cert: readFileSync(path.join(scratch, "cert.pem")),
+    });
+    const url = `wss://${SIGNAL_WS_HOST}:${capped.port}`;
+    /** Resolves with the open socket, or the HTTP status that refused it. */
+    const open = () =>
+      new Promise<WebSocket | number>((resolve, reject) => {
+        const ws = new WebSocket(url, { rejectUnauthorized: false });
+        ws.once("open", () => resolve(ws));
+        ws.once("unexpected-response", (_req, res) => resolve(res.statusCode ?? -1));
+        ws.once("error", (error) => reject(error));
+      });
+    const closeSocket = (ws: WebSocket) =>
+      new Promise<void>((res) => { ws.once("close", () => res()); ws.close(); });
+    try {
+      const sockets: WebSocket[] = [];
+      for (let i = 0; i < MAX_CONNECTIONS_PER_IP; i++) {
+        const ws = await open();
+        expect(ws).toBeInstanceOf(WebSocket);
+        sockets.push(ws as WebSocket);
+      }
+      expect(await open()).toBe(429);
+
+      await closeSocket(sockets.pop()!);
+      // The slot frees when the server-side TLS socket closes; give it a tick.
+      let reopened: WebSocket | number = 429;
+      for (let attempt = 0; attempt < 20 && reopened === 429; attempt++) {
+        await sleep(25);
+        reopened = await open();
+      }
+      expect(reopened).toBeInstanceOf(WebSocket);
+      sockets.push(reopened as WebSocket);
+      expect(await open()).toBe(429);
+
+      await Promise.all(sockets.map(closeSocket));
+    } finally {
+      await capped.stop();
+    }
   });
 });
 
