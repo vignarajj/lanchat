@@ -52,7 +52,10 @@ interface Peer {
   files: GroupFileManager;
 }
 
-function mesh(count: number, options: { slowPeer?: number; slowAfter?: number } = {}) {
+function mesh(
+  count: number,
+  options: { slowPeer?: number; slowAfter?: number; offerTtlMs?: number[]; throttlePeer?: number; slowMs?: number } = {},
+) {
   const profiles: Profile[] = Array.from({ length: count }, (_, i) => ({
     id: `profile-${i}`,
     nick: `P${i}`,
@@ -63,6 +66,8 @@ function mesh(count: number, options: { slowPeer?: number; slowAfter?: number } 
   const peers: Peer[] = [];
   const slowPeer = options.slowPeer ?? -1;
   let blocked = false;
+  // throttlePeer: a link that drains, but slower than the author sends.
+  let throttleTick = 0;
 
   const peerIdFor = (index: number) => `p${index}`;
   const indexForProfile = (profileId: string) => profiles.findIndex((p) => p.id === profileId);
@@ -94,10 +99,12 @@ function mesh(count: number, options: { slowPeer?: number; slowAfter?: number } 
       },
       bufferedAmount: (peerId: string) => {
         if (blocked && Number(peerId.slice(1)) === slowPeer) return 8 * 1024 * 1024;
+        if (Number(peerId.slice(1)) === options.throttlePeer && throttleTick++ % 2 === 0) return 1024 * 1024;
         return 0;
       },
       waitForDrain: (peerId: string) => {
         if (blocked && Number(peerId.slice(1)) === slowPeer) return new Promise<void>(() => {});
+        if (Number(peerId.slice(1)) === options.throttlePeer) return new Promise<void>((r) => setTimeout(r, 3));
         return Promise.resolve();
       },
       maxMessageSize: () => 0,
@@ -119,6 +126,8 @@ function mesh(count: number, options: { slowPeer?: number; slowAfter?: number } 
       getGroup: (id) => groups.getGroup(id),
       now: () => Date.now(),
       stallMs: 500,
+      offerTtlMs: options.offerTtlMs?.[i],
+      slowMs: options.slowMs ?? 200,
       yield: () => Promise.resolve(),
     });
     peers.push({ profile: profiles[i]!, storage, groups, files });
@@ -310,5 +319,73 @@ describe("GroupFileManager", () => {
     await waitFor(() => peers[2]!.files.record(record.id)?.state === "failed", 15_000);
     expect(peers[2]!.files.record(record.id)?.error).toBe("slow recipient");
     unblockSlow();
+  }, 20_000);
+
+  it("delivers a member-authored file to a recipient who accepts late", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Late", ["profile-1", "profile-2"]);
+    // Larger than the host's 4 MiB per-recipient queue: a stream that starts
+    // before profile-2 answers would overflow its pending queue.
+    const bytes = pattern(6 * 1024 * 1024);
+    const record = await peers[1]!.files.sendFile(group.id, new TestFile("late.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[0]!.files.accept(record.id);
+    // Long enough for the whole file to stream at the paced rate (~0.25 s).
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(peers[2]!.files.record(record.id)?.state).toBe("waiting");
+    await peers[2]!.files.accept(record.id);
+    await waitFor(() => peers[2]!.files.record(record.id)?.state !== "receiving", 15_000);
+    expect(peers[2]!.files.record(record.id)?.error).toBeUndefined();
+    expect(peers[2]!.files.record(record.id)?.state).toBe("complete");
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "complete", 15_000);
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "complete", 15_000);
+    expect(peers[1]!.files.record(record.id)?.groupRecipients).toMatchObject({
+      "profile-0": "complete",
+      "profile-2": "complete",
+    });
+    const stored = await peers[2]!.storage.getFile(record.id);
+    expect(await sha256Hex(await stored!.blob!.arrayBuffer())).toBe(await sha256Hex(bytes));
+  }, 20_000);
+
+  it("streams to the members who accepted once the offer window closes", async () => {
+    // The author's window closes first; profile-2's own prompt is still open,
+    // so the host expires it when its pending queue passes the 4 MiB cap.
+    const { peers } = mesh(3, { offerTtlMs: [60_000, 300, 60_000] });
+    const group = await peers[0]!.groups.createGroup("Expiry", ["profile-1", "profile-2"]);
+    const bytes = pattern(6 * 1024 * 1024);
+    const record = await peers[1]!.files.sendFile(group.id, new TestFile("expiry.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[0]!.files.accept(record.id);
+    expect(peers[1]!.files.record(record.id)?.state).toBe("offering");
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "complete", 15_000);
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "complete", 15_000);
+    expect(peers[1]!.files.record(record.id)?.groupRecipients).toMatchObject({
+      "profile-0": "complete",
+      "profile-2": "declined",
+    });
+    expect(peers[2]!.files.record(record.id)?.state).toBe("cancelled");
+    expect(peers[2]!.files.record(record.id)?.error).toBe("offer expired");
+  }, 20_000);
+
+  it("paces the author to a recipient that drains slower than it sends", async () => {
+    // profile-2's link drains at a few MiB/s, well under the author's paced
+    // rate: without backpressure its relay queue passes the 4 MiB cap.
+    const { peers } = mesh(3, { throttlePeer: 2, slowMs: 3_000 });
+    const group = await peers[0]!.groups.createGroup("Paced", ["profile-1", "profile-2"]);
+    const bytes = pattern(6 * 1024 * 1024);
+    const record = await peers[1]!.files.sendFile(group.id, new TestFile("paced.bin", bytes), blobOf(bytes));
+    await waitFor(() => peers[0]!.files.record(record.id)?.state === "waiting");
+    await waitFor(() => peers[2]!.files.record(record.id)?.state === "waiting");
+    await peers[0]!.files.accept(record.id);
+    await peers[2]!.files.accept(record.id);
+    await waitFor(() => peers[1]!.files.record(record.id)?.state === "complete", 15_000);
+    expect(peers[1]!.files.record(record.id)?.groupRecipients).toMatchObject({
+      "profile-0": "complete",
+      "profile-2": "complete",
+    });
+    const stored = await peers[2]!.storage.getFile(record.id);
+    expect(await sha256Hex(await stored!.blob!.arrayBuffer())).toBe(await sha256Hex(bytes));
   }, 20_000);
 });

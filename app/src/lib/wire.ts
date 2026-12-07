@@ -189,6 +189,16 @@ export interface GroupFileCompleteFrame extends GroupFrameBase {
   error: string;
 }
 
+/**
+ * Host → member author: pause (true) or resume (false) the chunk stream
+ * while an accepted recipient's relay queue drains.
+ */
+export interface GroupFileFlowFrame extends GroupFrameBase {
+  kind: "group-file-flow";
+  authorId: string;
+  paused: boolean;
+}
+
 export type GroupFrame =
   | GroupInviteFrame
   | GroupMessageFrame
@@ -200,7 +210,8 @@ export type GroupFrame =
   | GroupFileDeclineFrame
   | GroupFileCancelFrame
   | GroupFileEndFrame
-  | GroupFileCompleteFrame;
+  | GroupFileCompleteFrame
+  | GroupFileFlowFrame;
 
 export interface StatusOfferFrame extends EnvelopeBase {
   kind: "status-offer";
@@ -446,6 +457,10 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.authorId !== "string" || typeof o.recipientId !== "string") return null;
       return o as unknown as GroupFileCompleteFrame;
+    case "group-file-flow":
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.authorId !== "string" || typeof o.paused !== "boolean") return null;
+      return o as unknown as GroupFileFlowFrame;
     case "status-offer": {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.authorId !== "string" || o.authorId.length === 0) return null;
