@@ -111,6 +111,37 @@ Rollback:
   has already been loaded from the LAN origin. The app makes no external
   runtime requests.
 
+### Server limits and security headers
+
+The signaling server enforces these limits itself; there is nothing to
+configure for a pilot.
+
+| Limit | Value | What a client sees |
+| --- | --- | --- |
+| Signaling frame size (`MAX_FRAME_BYTES`) | 64 KiB | Socket closed with code 1009. Real SDP offers are a few KiB. |
+| Open sockets per IP (`MAX_CONNECTIONS_PER_IP`) | 16 | Upgrade refused with HTTP 429. A slot frees when the socket closes. |
+| Frame rate (`FRAME_LIMIT`) | 120 per 10 s | Extra frames dropped with a `throttled` error; repeated abuse terminates the socket. |
+
+The constants live in `server/src/protocol.ts`. If a device behind one
+address (for example a shared host running many tabs) hits the 429, close
+unused tabs first; raise the constant only with a release decision.
+
+Every static response carries `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. HTML responses
+also carry a Content-Security-Policy:
+
+- `script-src 'self'` plus the SHA-256 hash of each inline script in the
+  served HTML. The server computes the hash from the file it serves, so a
+  rebuilt bundle never drifts from its policy. `'unsafe-inline'` is never
+  allowed for scripts.
+- `connect-src 'self' wss:`, `img-src 'self' data: blob:` (avatars, status
+  photos), `style-src 'self' 'unsafe-inline'` (Svelte style attributes),
+  `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+
+`scripts/verify-bundle.mjs` checks these headers. A CSP violation in the
+browser console after an upgrade is a stop condition: roll back and report
+it.
+
 ## 7. Known limits (do not hide these)
 
 - Trusted LAN pilot only; nicknames are self-asserted, not authenticated

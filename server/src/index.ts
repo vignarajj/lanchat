@@ -6,9 +6,11 @@
 // heartbeat, and SDP/ICE relay routing. Payload traffic must never appear
 // on this process; the spike pages enforce that contract over DataChannels.
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer as createHttps, type Server as HttpsServer } from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -17,6 +19,8 @@ import {
   FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
   FRAME_WINDOW_MS,
+  MAX_CONNECTIONS_PER_IP,
+  MAX_FRAME_BYTES,
   PROTOCOL_VERSION,
   parseClientMessage,
   type ClientMessage,
@@ -60,6 +64,57 @@ const MIME: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+/** Sent on every static response, HTML or not, including errors. */
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+} as const;
+
+/** Inline `<script>` blocks (no `src`), in document order. */
+const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi;
+
+/**
+ * CSP `'sha256-…'` sources for every inline script in `html`. Browsers hash
+ * the script text after the HTML parser normalizes newlines, so CRLF is
+ * folded to LF first. Empty inline scripts are skipped.
+ */
+export function inlineScriptHashes(html: string): string[] {
+  const hashes: string[] = [];
+  for (const match of html.matchAll(INLINE_SCRIPT)) {
+    const text = match[1]!.replace(/\r\n?/g, "\n");
+    if (text.length === 0) continue;
+    hashes.push(`'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`);
+  }
+  return hashes;
+}
+
+/**
+ * Content-Security-Policy for an HTML document. Scripts are same-origin
+ * only, plus the exact inline scripts the document carries (the pre-paint
+ * theme script in app/index.html), allowed by hash — never 'unsafe-inline'.
+ * The hash is computed from the bytes being served, so a rebuilt bundle can
+ * never drift from its policy. Inline styles stay allowed: Svelte writes
+ * style attributes for sizes and progress bars, and styles cannot run code.
+ * Images allow data: (avatars, favicon) and blob: (status photos).
+ */
+export function contentSecurityPolicy(html: string): string {
+  const scriptSrc = ["'self'", ...inlineScriptHashes(html)].join(" ");
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "connect-src 'self' wss:",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
 /**
  * Serves a static bundle with an SPA fallback. Rejects traversal. Exported
  * for tests. Unknown extension-less paths resolve to index.html so the
@@ -70,10 +125,12 @@ export function serveStatic(rootDir: string = staticRoot) {
     readFile(path.join(rootDir, target))
       .then((body) => {
         const ext = path.extname(target).toLowerCase();
+        const isHtml = ext === ".html";
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           "content-type": MIME[ext] ?? "application/octet-stream",
-          "x-content-type-options": "nosniff",
-          "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+          "cache-control": isHtml ? "no-cache" : "public, max-age=3600",
+          ...(isHtml ? { "content-security-policy": contentSecurityPolicy(body.toString("utf8")) } : {}),
         });
         res.end(body);
       })
@@ -81,14 +138,14 @@ export function serveStatic(rootDir: string = staticRoot) {
         if (path.extname(target) === "" && target !== "index.html") {
           sendFile("index.html", res);
         } else {
-          res.writeHead(404).end("not found");
+          res.writeHead(404, SECURITY_HEADERS).end("not found");
         }
       });
   };
   return (req: IncomingMessage, res: ServerResponse): void => {
     const filePath = (req.url ?? "/").split("?")[0]!;
     if (filePath.includes("..")) {
-      res.writeHead(400).end("bad path");
+      res.writeHead(400, SECURITY_HEADERS).end("bad path");
       return;
     }
     const target = filePath.endsWith("/") || filePath === "/" ? "index.html" : filePath.replace(/^\/+/, "");
@@ -112,6 +169,8 @@ export interface ServerOptions {
    * origin is added here during development.
    */
   allowedOrigins?: string[];
+  /** Open sockets per remote address; defaults to MAX_CONNECTIONS_PER_IP. */
+  maxConnectionsPerIp?: number;
 }
 
 export interface RunningServer {
@@ -129,8 +188,34 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       cert: options.cert,
     }, options.staticHandler ?? serveStatic());
 
-    const wss = new WebSocketServer({ server: httpsServer });
+    // noServer: we own the upgrade so the per-IP cap can refuse a handshake
+    // before ws accepts it. maxPayload closes oversized frames with 1009.
+    const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
     const clients = new Map<string, Client>();
+
+    // Per-IP cap. A slot is held from upgrade until the underlying TLS socket
+    // closes, which covers failed handshakes and normal/abnormal ws closes.
+    const maxPerIp = options.maxConnectionsPerIp ?? MAX_CONNECTIONS_PER_IP;
+    const openPerIp = new Map<string, number>();
+    httpsServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+      const ip = req.socket.remoteAddress ?? "unknown";
+      const open = openPerIp.get(ip) ?? 0;
+      if (open >= maxPerIp) {
+        socket.on("error", () => socket.destroy());
+        socket.end(
+          "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+          () => socket.destroy(),
+        );
+        return;
+      }
+      openPerIp.set(ip, open + 1);
+      socket.once("close", () => {
+        const left = (openPerIp.get(ip) ?? 1) - 1;
+        if (left <= 0) openPerIp.delete(ip);
+        else openPerIp.set(ip, left);
+      });
+      wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+    });
 
     const send = (client: Client, message: ServerMessage): void => {
       if (client.socket.readyState === client.socket.OPEN) {

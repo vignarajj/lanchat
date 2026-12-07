@@ -99,6 +99,21 @@ export const FRAME_LIMIT = 120;
 /** Terminates the connection after this many violating windows. */
 export const FRAME_VIOLATION_LIMIT = 5;
 
+/**
+ * Largest single signaling frame the server accepts (ws `maxPayload`). The
+ * biggest legitimate frame is a relayed SDP offer/answer: a few KiB of SDP,
+ * JSON-escaped. ICE candidates are well under 1 KiB. 64 KiB leaves >10x
+ * headroom; anything larger closes the socket with 1009 (message too big).
+ */
+export const MAX_FRAME_BYTES = 64 * 1024;
+
+/**
+ * Open signaling sockets allowed per remote address. A pilot device runs one
+ * socket per tab, so 16 covers several tabs plus reconnect overlap while
+ * keeping one misbehaving host from exhausting the server.
+ */
+export const MAX_CONNECTIONS_PER_IP = 16;
+
 export function codeAlphabet(): string {
   return CODE_ALPHABET;
 }

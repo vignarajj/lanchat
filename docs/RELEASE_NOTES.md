@@ -21,6 +21,11 @@ checklist and `docs/OPERATOR_RUNBOOK.md` for installation.
   the author is online, keyboard/touch viewer.
 - Single-origin production bundle with `/health`, versioned `BUILD.json`,
   dependency license inventory and operator/rollback runbook.
+- Server hardening: 64 KiB signaling frame cap (close code 1009), at most
+  16 open signaling sockets per IP (HTTP 429 beyond that), and
+  Content-Security-Policy, `Referrer-Policy: no-referrer` and
+  `X-Frame-Options: DENY` on static responses. The pre-paint theme script
+  is allowed by its SHA-256 hash, not `'unsafe-inline'`.
 
 ## Upgrade notes
 
@@ -39,6 +44,7 @@ checklist and `docs/OPERATOR_RUNBOOK.md` for installation.
   guarantee, or authenticated identity.
 - Group host must stay connected and can read group content.
 - Status expiry is a local retention rule; saved copies cannot be revoked.
+- More than 16 open tabs from one IP address are refused until one closes.
 - Edge, Firefox and Safari are unverified. Five-peer tests used the Mac,
   Pixel 3 and headless Chrome profiles rather than five physical devices.
 - The Pixel WebView became unresponsive under repeated CDP automation; the
