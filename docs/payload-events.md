@@ -71,10 +71,31 @@ forged membership are dropped.
 | group-file-accept / decline / cancel | Recipient consent/cancellation via the host. |
 | group-file-end | Author → host → accepting recipients: totals + SHA-256. |
 | group-file-complete | Recipient → host → author: `ok` / error for that recipient. |
+| group-file-flow | Host → member author: `paused` true/false, relay backpressure. |
 
 Group file chunks reuse the binary chunk frame. The host forwards bytes only
 to accepting recipients and keeps a bounded 4 MiB queue per recipient; a
 slow recipient is failed independently.
+
+Relay flow control (member-authored files). We chose two simple rules over
+serving late acceptors from a host copy, because the host keeps no copy
+unless it accepted too:
+
+- **Consent first.** The author streams only once every recipient has
+  answered (accept, decline, or host-reported offline) or its 60 s offer
+  window has closed. A member who accepts late, but inside the window, gets
+  the whole file. After the window, the host queues up to 4 MiB for a
+  member who never answered, so an accept already on its way can still
+  arrive. If the queue passes 4 MiB, the host treats the offer as expired:
+  it sends the member `group-file-cancel` with reason "offer expired" and
+  the author a `group-file-decline`.
+- **Backpressure.** When any accepted recipient's queue passes 2 MiB, the
+  host sends the author `group-file-flow {paused:true}`. It sends
+  `{paused:false}` once every queue is under 1 MiB, so the author goes at
+  the slowest accepted recipient's pace. If one recipient keeps the author
+  paused for 10 s, the host fails it as "slow recipient" and resumes the
+  others. This is less than the 30 s receive stall. The 4 MiB cap still
+  applies as a hard limit.
 
 ## Statuses (room-scoped photo)
 

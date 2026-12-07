@@ -4,11 +4,23 @@
 // recipient; a slow/declining recipient is failed independently and never
 // blocks the other recipients or group text. No bytes are sent to a member
 // before that member accepts.
+//
+// A member author does not start streaming until every recipient has
+// answered (accept, decline, offline) or the offer window has expired, so
+// the host never has to buffer for a recipient who is still deciding. A
+// queue that overflows therefore means a slow accepted recipient (failed),
+// or a recipient whose offer window ran out (expired, as a decline).
+//
+// While streaming, the host paces a member author to the slowest accepted
+// recipient: past RELAY_PAUSE_HIGH queued bytes it sends group-file-flow
+// {paused:true}, and {paused:false} once every queue is back under
+// RELAY_RESUME_LOW. A recipient that holds the author paused for slowMs is
+// failed as slow, so one stalled member cannot hold up the others for long.
 
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, FileRecord, GroupRecord } from "./storage.ts";
-import { paceAfter, ProgressThrottle, SendPacer, yieldTask } from "./progress.ts";
+import { paceAfter, ProgressThrottle, SendPacer, sleep, yieldTask } from "./progress.ts";
 import {
   CHUNK_BYTES,
   MAX_FILE_BYTES,
@@ -29,12 +41,21 @@ import {
   type GroupFileCompleteFrame,
   type GroupFileDeclineFrame,
   type GroupFileEndFrame,
+  type GroupFileFlowFrame,
   type GroupFileOfferFrame,
   type GroupFrame,
 } from "./wire.ts";
 import type { FileSource, FileTransport } from "./files.ts";
 
 export const RELAY_QUEUE_MAX = 4 * 1024 * 1024;
+/** Host pauses a member author once any accepted queue passes this. */
+export const RELAY_PAUSE_HIGH = 2 * 1024 * 1024;
+/** ...and resumes it once every accepted queue is back under this. */
+export const RELAY_RESUME_LOW = 1024 * 1024;
+/** How long one recipient may keep the author paused before it is failed. */
+export const SLOW_RECIPIENT_MS = 10_000;
+/** A paused author re-checks for a resume this often. */
+const FLOW_POLL_MS = 10;
 /** Keep text/control frames from queueing behind a large file burst. */
 export const GROUP_FILE_HIGH_WATER = 128 * 1024;
 const PROGRESS_EVERY = 32;
@@ -63,6 +84,8 @@ interface Outgoing {
   nextIndex: number;
   pumping: boolean;
   cancelled: boolean;
+  /** Member author: the host asked to hold the stream (group-file-flow). */
+  flowPaused: boolean;
 }
 
 interface Relay {
@@ -73,6 +96,8 @@ interface Relay {
   recipients: Map<string, RecipientSend>;
   nextIndex: number;
   receivedBytes: number;
+  /** The author was told to pause (group-file-flow). */
+  authorPaused: boolean;
 }
 
 interface Incoming {
@@ -108,6 +133,10 @@ export interface GroupFileOptions {
   events?: GroupFileEvents;
   now?: () => number;
   stallMs?: number;
+  /** Consent window for an offer; defaults to OFFER_TTL_MS. */
+  offerTtlMs?: number;
+  /** Host: fail a recipient that keeps the author paused this long. */
+  slowMs?: number;
   yield?: () => Promise<void>;
 }
 
@@ -126,6 +155,8 @@ export class GroupFileManager {
   private readonly events: GroupFileEvents;
   private readonly now: () => number;
   private readonly stallMs: number;
+  private readonly offerTtlMs: number;
+  private readonly slowMs: number;
   private readonly yield: () => Promise<void>;
   /** Coalesces per-chunk progress refreshes (see progress.ts). */
   private readonly progressTick = new ProgressThrottle(() => this.now());
@@ -136,6 +167,7 @@ export class GroupFileManager {
   private activeOutgoing: string | null = null;
   private offerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private stallTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private slowTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: GroupFileOptions) {
     this.storage = options.storage;
@@ -146,6 +178,8 @@ export class GroupFileManager {
     this.events = options.events ?? {};
     this.now = options.now ?? (() => Date.now());
     this.stallMs = options.stallMs ?? 30_000;
+    this.offerTtlMs = options.offerTtlMs ?? OFFER_TTL_MS;
+    this.slowMs = options.slowMs ?? SLOW_RECIPIENT_MS;
     this.yield = options.yield ?? defaultYield;
   }
 
@@ -253,6 +287,7 @@ export class GroupFileManager {
       nextIndex: 0,
       pumping: false,
       cancelled: false,
+      flowPaused: false,
     };
     this.outgoing.set(record.id, outgoing);
     this.activeOutgoing = record.id;
@@ -296,10 +331,9 @@ export class GroupFileManager {
         this.activeOutgoing = null;
         throw new Error("host is offline");
       }
+      // Stream only once every recipient has answered (maybeStartMemberAuthor)
+      // or the offer window expires; see the header comment.
       this.sendToProfile(group.hostId, offer);
-      record.state = "sending";
-      await this.persist(record);
-      void this.pumpMemberAuthor(outgoing);
     }
     this.armOfferTimer(record.id);
     this.emitChange();
@@ -314,15 +348,41 @@ export class GroupFileManager {
         this.offerTimers.delete(id);
         const outgoing = this.outgoing.get(id);
         if (outgoing && outgoing.record.state === "offering") {
-          void this.cancelOutgoing(outgoing, "offer expired");
+          // A member author streams to whoever accepted in time; the host
+          // expires the recipients that never answered.
+          if (!this.startMemberAuthor(outgoing)) void this.cancelOutgoing(outgoing, "offer expired");
           return;
         }
         const incoming = this.incoming.get(id);
         if (incoming && incoming.record.state === "waiting") {
           void this.decline(id, "expired");
         }
-      }, OFFER_TTL_MS),
+      }, this.offerTtlMs),
     );
+  }
+
+  private isMemberAuthor(outgoing: Outgoing): boolean {
+    const group = this.getGroup(outgoing.groupId);
+    return !!group && !this.isHost(group);
+  }
+
+  /** Start a member author's stream once no recipient is still deciding. */
+  private maybeStartMemberAuthor(outgoing: Outgoing): void {
+    if ([...outgoing.recipients.values()].some((r) => r.state === "pending")) return;
+    this.startMemberAuthor(outgoing);
+  }
+
+  /** Begin streaming to the host if anyone accepted. False when nobody did. */
+  private startMemberAuthor(outgoing: Outgoing): boolean {
+    if (outgoing.cancelled || outgoing.record.state !== "offering" || !this.isMemberAuthor(outgoing)) return false;
+    if (![...outgoing.recipients.values()].some((r) => r.state === "accepted")) return false;
+    this.clearTimer(this.offerTimers, outgoing.record.id);
+    outgoing.record.state = "sending";
+    outgoing.record.updatedAt = this.now();
+    void this.persist(outgoing.record);
+    void this.pumpMemberAuthor(outgoing);
+    this.emitChange();
+    return true;
   }
 
   private async pumpMemberAuthor(outgoing: Outgoing): Promise<void> {
@@ -335,6 +395,10 @@ export class GroupFileManager {
       if (!group || !hostPeer) throw new Error("host offline");
       while (!outgoing.cancelled && outgoing.offset < outgoing.record.size) {
         if (!this.transport.isOpen(hostPeer)) throw new Error("disconnected");
+        if (outgoing.flowPaused) {
+          await sleep(FLOW_POLL_MS);
+          continue;
+        }
         if (this.transport.bufferedAmount(hostPeer) > GROUP_FILE_HIGH_WATER) {
           await this.transport.waitForDrain(hostPeer, GROUP_FILE_HIGH_WATER);
           continue;
@@ -507,6 +571,11 @@ export class GroupFileManager {
     if (!incoming || incoming.record.state !== "waiting") return;
     incoming.record.state = "receiving";
     incoming.record.updatedAt = this.now();
+    // Host relaying this file: its own row in the recipient summary. The
+    // relay state itself flips below, right before the queued chunks drain.
+    if (incoming.record.groupRecipients?.[this.profile.id]) {
+      incoming.record.groupRecipients[this.profile.id] = "accepted";
+    }
     await this.persist(incoming.record);
     this.sendToHostOrAuthor(this.getGroup(incoming.groupId)!, {
       v: 1,
@@ -521,7 +590,10 @@ export class GroupFileManager {
       recipientId: this.profile.id,
     });
     this.clearTimer(this.offerTimers, transferId);
-    this.armStallTimer(transferId);
+    // The author may hold the stream until the other recipients answer or
+    // the offer window closes, so the first chunk can take that long.
+    const windowLeft = Math.max(0, incoming.record.createdAt + this.offerTtlMs - this.now());
+    this.armStallTimer(transferId, windowLeft + this.stallMs);
     // If the host is relaying, queued chunks for this recipient can flow now.
     const relay = this.relays.get(transferId);
     const relayRecipient = relay?.recipients.get(this.profile.id);
@@ -554,6 +626,14 @@ export class GroupFileManager {
     });
     this.clearTimer(this.offerTimers, transferId);
     this.releaseIncoming(transferId);
+    // The host is a recipient of the relay too: stop queueing for itself.
+    const relayRecipient = this.relays.get(transferId)?.recipients.get(this.profile.id);
+    if (relayRecipient && relayRecipient.state === "pending") {
+      relayRecipient.state = "declined";
+      relayRecipient.queue = [];
+      relayRecipient.queuedBytes = 0;
+      this.relays.get(transferId)!.record.groupRecipients![this.profile.id] = "declined";
+    }
     this.emitChange();
   }
 
@@ -581,6 +661,7 @@ export class GroupFileManager {
       this.clearTimer(this.stallTimers, transferId);
       incoming.record.state = "cancelled";
       incoming.record.error = reason;
+      this.markHostRecipient(transferId, "failed");
       await this.persist(incoming.record);
       this.releaseIncoming(transferId);
       this.emitChange();
@@ -657,11 +738,13 @@ export class GroupFileManager {
       record.blob = blob;
       record.error = undefined;
       record.updatedAt = this.now();
+      this.markHostRecipient(record.id, "complete");
       await this.storage.putFile(record);
     } catch (error) {
       record.state = "failed";
       record.error = "storage";
       delete record.blob;
+      this.markHostRecipient(record.id, "failed");
       await this.persist(record);
       this.events.onStorageError?.("putFile", error);
       this.sendComplete(incoming, false, "storage");
@@ -694,18 +777,31 @@ export class GroupFileManager {
     });
   }
 
+  /**
+   * The host is also a recipient of a file it relays. Its outcome only
+   * reaches the author by frame, so record it in the host's own summary.
+   */
+  private markHostRecipient(id: string, next: RecipientState): void {
+    const relay = this.relays.get(id);
+    const state = relay?.recipients.get(this.profile.id);
+    if (!relay || !state) return;
+    state.state = next;
+    relay.record.groupRecipients![this.profile.id] = next;
+  }
+
   private async failIncoming(incoming: Incoming, reason: string): Promise<void> {
     this.clearTimer(this.stallTimers, incoming.record.id);
     this.clearTimer(this.offerTimers, incoming.record.id);
     incoming.record.state = reason === "disconnected" ? "interrupted" : "failed";
     incoming.record.error = reason;
+    this.markHostRecipient(incoming.record.id, "failed");
     incoming.record.updatedAt = this.now();
     await this.persist(incoming.record);
     this.releaseIncoming(incoming.record.id);
     this.emitChange();
   }
 
-  private armStallTimer(id: string): void {
+  private armStallTimer(id: string, ms = this.stallMs): void {
     this.clearTimer(this.stallTimers, id);
     this.stallTimers.set(
       id,
@@ -715,7 +811,7 @@ export class GroupFileManager {
         if (incoming && incoming.record.state === "receiving") {
           void this.failIncoming(incoming, "stalled").then(() => this.sendComplete(incoming, false, "stalled"));
         }
-      }, this.stallMs),
+      }, ms),
     );
   }
 
@@ -774,6 +870,10 @@ export class GroupFileManager {
       case "group-file-complete":
         if (frame.authorId !== this.profile.id) return;
         this.handleAuthorComplete(frame);
+        break;
+      case "group-file-flow":
+        if (frame.authorId !== this.profile.id) return;
+        this.handleFlow(frame);
         break;
       case "group-file-cancel":
         this.handleCancel(frame);
@@ -897,6 +997,7 @@ export class GroupFileManager {
       recipients,
       nextIndex: 0,
       receivedBytes: 0,
+      authorPaused: false,
     };
     this.relays.set(record.id, relay);
     await this.persist(record);
@@ -953,6 +1054,7 @@ export class GroupFileManager {
     if (frame.kind === "group-file-accept") {
       state.state = "accepted";
       outgoing.record.groupRecipients![frame.recipientId] = "accepted";
+      this.maybeStartMemberAuthor(outgoing);
     } else {
       state.state = "declined";
       outgoing.record.groupRecipients![frame.recipientId] = "declined";
@@ -987,8 +1089,9 @@ export class GroupFileManager {
     const relay = this.relays.get(frame.id);
     if (!relay || relay.groupId !== group.id) return;
     const state = relay.recipients.get(frame.recipientId);
-    if (!state) return;
-    if (state.state === "failed") return;
+    // Only a recipient still deciding can answer; one the host already
+    // expired, failed or heard from keeps that outcome.
+    if (!state || state.state !== "pending") return;
     if (frame.kind === "group-file-accept") {
       state.state = "accepted";
       relay.record.groupRecipients![frame.recipientId] = "accepted";
@@ -1004,6 +1107,12 @@ export class GroupFileManager {
     // Tell the author about this recipient's decision.
     this.sendToProfile(relay.authorId, { ...frame, via: this.profile.id });
     this.emitChange();
+  }
+
+  private handleFlow(frame: GroupFileFlowFrame): void {
+    const outgoing = this.outgoing.get(frame.id);
+    if (!outgoing || outgoing.groupId !== frame.conversationId) return;
+    outgoing.flowPaused = frame.paused;
   }
 
   private handleAuthorComplete(frame: GroupFileCompleteFrame): void {
@@ -1036,12 +1145,20 @@ export class GroupFileManager {
     const state = relay.recipients.get(frame.recipientId);
     if (state) state.state = frame.ok ? "complete" : "failed";
     relay.record.groupRecipients![frame.recipientId] = frame.ok ? "complete" : "failed";
+    if (state && !frame.ok) {
+      state.queue = [];
+      state.queuedBytes = 0;
+      this.updateFlow(relay);
+    }
     void this.persist(relay.record);
     this.sendToProfile(relay.authorId, { ...frame, via: this.profile.id });
     this.emitChange();
   }
 
   private finalizeOutgoing(outgoing: Outgoing): void {
+    // A recipient settled (declined, failed, done): the rest may now be
+    // waiting only on the member author to start.
+    this.maybeStartMemberAuthor(outgoing);
     const states = [...outgoing.recipients.values()].map((r) => r.state);
     if (!states.every((s) => s === "complete" || s === "declined" || s === "failed")) return;
     const anyComplete = states.some((s) => s === "complete");
@@ -1077,6 +1194,7 @@ export class GroupFileManager {
         state.queuedBytes = 0;
       }
       relay.record.groupRecipients![frame.recipientId] = "failed";
+      this.updateFlow(relay);
       void this.persist(relay.record);
       this.sendToProfile(relay.authorId, { ...frame, via: this.profile.id });
       this.emitChange();
@@ -1131,54 +1249,24 @@ export class GroupFileManager {
             const incoming = this.incoming.get(relay.record.id);
             if (incoming) void this.acceptChunk(incoming, payload);
           } else {
-            this.queueFor(relay, state, payload);
+            this.queueFor(relay, profileId, state, payload);
           }
         } else if (state.state === "accepted") {
           state.queue.push(new Uint8Array(payload));
           state.queuedBytes += payload.length;
+          // Hard cap: flow control keeps queues near RELAY_PAUSE_HIGH, so
+          // this only trips if the author ignores a pause.
           if (state.queuedBytes > RELAY_QUEUE_MAX) {
             recipientFailed = true;
-            state.state = "failed";
-            state.queue = [];
-            state.queuedBytes = 0;
-            relay.record.groupRecipients![profileId] = "failed";
-            const peer = this.transport.peerIdForProfile(profileId);
-            if (peer) {
-              this.sendToPeer(peer, {
-                v: 1,
-                kind: "group-file-cancel",
-                room: this.room,
-                conversationId: relay.groupId,
-                sender: this.profile.id,
-                via: this.profile.id,
-                id: relay.record.id,
-                ts: this.now(),
-                authorId: relay.authorId,
-                recipientId: profileId,
-                reason: "slow recipient",
-              });
-            }
-            this.sendToProfile(relay.authorId, {
-              v: 1,
-              kind: "group-file-complete",
-              room: this.room,
-              conversationId: relay.groupId,
-              sender: this.profile.id,
-              via: this.profile.id,
-              id: relay.record.id,
-              ts: this.now(),
-              authorId: relay.authorId,
-              recipientId: profileId,
-              ok: false,
-              error: "slow recipient",
-            });
+            this.failSlowRecipient(relay, profileId, state);
           } else {
             void this.pumpRelayRecipient(relay, profileId);
           }
         } else {
-          this.queueFor(relay, state, payload);
+          this.queueFor(relay, profileId, state, payload);
         }
       }
+      this.updateFlow(relay);
       if (recipientFailed || this.progressTick.ready(relay.nextIndex >= relay.record.totalChunks)) {
         this.emitChange();
       }
@@ -1197,15 +1285,110 @@ export class GroupFileManager {
     void this.acceptChunk(incoming, payload);
   }
 
-  private queueFor(relay: Relay, state: RecipientSend, payload: Uint8Array): void {
+  private failSlowRecipient(relay: Relay, profileId: string, state: RecipientSend): void {
+    state.state = "failed";
+    state.queue = [];
+    state.queuedBytes = 0;
+    relay.record.groupRecipients![profileId] = "failed";
+    const base = {
+      v: 1 as const,
+      room: this.room,
+      conversationId: relay.groupId,
+      sender: this.profile.id,
+      via: this.profile.id,
+      id: relay.record.id,
+      ts: this.now(),
+      authorId: relay.authorId,
+      recipientId: profileId,
+    };
+    this.sendToProfile(profileId, { ...base, kind: "group-file-cancel", reason: "slow recipient" });
+    this.sendToProfile(relay.authorId, { ...base, kind: "group-file-complete", ok: false, error: "slow recipient" });
+    void this.persist(relay.record);
+  }
+
+  /**
+   * Pause the member author while any accepted recipient's queue is above
+   * RELAY_PAUSE_HIGH; resume once all are under RELAY_RESUME_LOW. A pause
+   * that lasts slowMs fails whoever is still behind.
+   */
+  private updateFlow(relay: Relay): void {
+    if (relay.record.state === "failed") return;
+    let deepest = 0;
+    for (const [profileId, state] of relay.recipients) {
+      if (profileId === this.profile.id || state.state !== "accepted") continue;
+      deepest = Math.max(deepest, state.queuedBytes);
+    }
+    const id = relay.record.id;
+    if (!relay.authorPaused && deepest > RELAY_PAUSE_HIGH) {
+      relay.authorPaused = true;
+      this.sendFlow(relay, true);
+      this.slowTimers.set(
+        id,
+        setTimeout(() => {
+          this.slowTimers.delete(id);
+          for (const [profileId, state] of relay.recipients) {
+            if (profileId === this.profile.id || state.state !== "accepted") continue;
+            if (state.queuedBytes > RELAY_RESUME_LOW) this.failSlowRecipient(relay, profileId, state);
+          }
+          this.updateFlow(relay);
+          this.emitChange();
+        }, this.slowMs),
+      );
+    } else if (relay.authorPaused && deepest <= RELAY_RESUME_LOW) {
+      relay.authorPaused = false;
+      this.clearTimer(this.slowTimers, id);
+      this.sendFlow(relay, false);
+    }
+  }
+
+  private sendFlow(relay: Relay, paused: boolean): void {
+    this.sendToProfile(relay.authorId, {
+      v: 1,
+      kind: "group-file-flow",
+      room: this.room,
+      conversationId: relay.groupId,
+      sender: this.profile.id,
+      via: this.profile.id,
+      id: relay.record.id,
+      ts: this.now(),
+      authorId: relay.authorId,
+      paused,
+    });
+  }
+
+  /**
+   * Buffer a chunk for a recipient who has not answered. The author only
+   * streams once everyone answered or the offer window closed, so this is a
+   * recipient whose window ran out; the bounded queue gives an accept that
+   * was already in flight a chance to land. On overflow the offer expires.
+   */
+  private queueFor(relay: Relay, profileId: string, state: RecipientSend, payload: Uint8Array): void {
     state.queue.push(new Uint8Array(payload));
     state.queuedBytes += payload.length;
-    if (state.queuedBytes > RELAY_QUEUE_MAX) {
-      state.state = "failed";
-      state.queue = [];
-      state.queuedBytes = 0;
-      relay.record.groupRecipients![this.profile.id] = "failed";
+    if (state.queuedBytes <= RELAY_QUEUE_MAX) return;
+    state.state = "declined";
+    state.queue = [];
+    state.queuedBytes = 0;
+    relay.record.groupRecipients![profileId] = "declined";
+    if (profileId === this.profile.id) {
+      // The host's own prompt: decline it as expired, which tells the author.
+      void this.decline(relay.record.id, "expired");
+      return;
     }
+    const base = {
+      v: 1 as const,
+      room: this.room,
+      conversationId: relay.groupId,
+      sender: this.profile.id,
+      via: this.profile.id,
+      id: relay.record.id,
+      ts: this.now(),
+      authorId: relay.authorId,
+      recipientId: profileId,
+    };
+    this.sendToProfile(profileId, { ...base, kind: "group-file-cancel", reason: "offer expired" });
+    this.sendToProfile(relay.authorId, { ...base, kind: "group-file-decline", reason: "expired" });
+    void this.persist(relay.record);
   }
 
   private async pumpRelayRecipient(relay: Relay, profileId: string): Promise<void> {
@@ -1247,6 +1430,7 @@ export class GroupFileManager {
           throw new Error("disconnected");
         }
         state.nextIndex += 1;
+        if (relay.authorPaused) this.updateFlow(relay);
         await paceAfter(pacer, chunk.length, this.yield);
       }
     } catch {
@@ -1256,6 +1440,8 @@ export class GroupFileManager {
       this.emitChange();
     } finally {
       state.pumping = false;
+      // A recipient that failed or finished no longer holds the author.
+      if (relay.authorPaused) this.updateFlow(relay);
     }
   }
 
@@ -1300,6 +1486,7 @@ export class GroupFileManager {
   }
 
   private async failRelay(relay: Relay, reason: string): Promise<void> {
+    this.clearTimer(this.slowTimers, relay.record.id);
     relay.record.state = "failed";
     relay.record.error = reason;
     for (const [profileId, state] of relay.recipients) {
@@ -1366,6 +1553,7 @@ export class GroupFileManager {
         state.queue = [];
         state.queuedBytes = 0;
         relay.record.groupRecipients![profileId] = "failed";
+        this.updateFlow(relay);
         void this.persist(relay.record);
         this.sendToProfile(relay.authorId, {
           v: 1,
@@ -1424,6 +1612,7 @@ export class GroupFileManager {
   dispose(): void {
     for (const id of this.offerTimers.keys()) this.clearTimer(this.offerTimers, id);
     for (const id of this.stallTimers.keys()) this.clearTimer(this.stallTimers, id);
+    for (const id of this.slowTimers.keys()) this.clearTimer(this.slowTimers, id);
   }
 
   private emitChange(): void {
