@@ -1,0 +1,80 @@
+<script lang="ts" module>
+  // Hand-drawn 24×24 stroke icons. Inline SVG keeps the bundle offline (no
+  // icon font or CDN) and lets every icon inherit `currentColor`.
+  const ICONS = {
+    chats: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.8A8.5 8.5 0 1 1 21 11.5z"/>',
+    groups:
+      '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 13.6c2.8.3 5 2.9 5 6.4"/>',
+    people: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+    settings:
+      '<path d="M4 6h8M17 6h3M4 12h2M11 12h9M4 18h11M19 18h1"/><circle cx="14.5" cy="6" r="2.25"/><circle cx="8.5" cy="12" r="2.25"/><circle cx="17" cy="18" r="2.25"/>',
+    logout: '<path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    paperclip:
+      '<path d="M20.5 11.5l-8.4 8.4a5.2 5.2 0 0 1-7.4-7.4l8.6-8.6a3.5 3.5 0 0 1 4.9 4.9l-8.6 8.6a1.7 1.7 0 0 1-2.5-2.5l8-8"/>',
+    send: '<path d="M12 19.5V5M5.5 11.5 12 5l6.5 6.5"/>',
+    back: '<path d="M19 12H5M11.5 18.5 5 12l6.5-6.5"/>',
+    download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
+    export: '<path d="M12 15V4M7 8.5l5-5 5 5M5 20h14"/>',
+    trash:
+      '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    check: '<path d="M5 12.5 9.5 17 19 7.5"/>',
+    checks: '<path d="M1.5 12.5 6 17l9.5-9.5M11.5 15.5 13 17l9.5-9.5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    monitor: '<rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/>',
+    image:
+      '<rect x="3" y="3" width="18" height="18" rx="3.5"/><circle cx="9" cy="9" r="2"/><path d="M21 15.5 16 10.5 5 21"/>',
+    file: '<path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5"/>',
+    retry: '<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5"/><path d="M20 3.5v5h-5"/>',
+    sparkles:
+      '<path d="M11 3.5 12.8 8.2 17.5 10 12.8 11.8 11 16.5 9.2 11.8 4.5 10 9.2 8.2z"/><path d="M18.5 15v4M16.5 17h4"/>',
+    copy: '<rect x="9" y="9" width="11.5" height="11.5" rx="2.5"/><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5v-8A2 2 0 0 1 5.5 3.5h8A1.5 1.5 0 0 1 15 5v.5"/>',
+    chevron: '<path d="M9 6l6 6-6 6"/>',
+    shield: '<path d="M12 3 19 6v5.5c0 4.6-3 7.9-7 9.5-4-1.6-7-4.9-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    wifi: '<path d="M2.5 9a14.5 14.5 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.8 15.9a5 5 0 0 1 6.4 0"/><path d="M12 19.5h.01"/>',
+    pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+    play: '<path d="M7.5 4.5 19 12 7.5 19.5z"/>',
+    camera: '<path d="M4 8.5h3L9 5.5h6l2 3h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
+    database:
+      '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/>',
+    zap: '<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+  } as const;
+
+  export type IconName = keyof typeof ICONS;
+  export const ICON_MARKUP: Record<IconName, string> = ICONS;
+</script>
+
+<script lang="ts">
+  let { name, size = 20, stroke = 1.8, class: className = "" }: {
+    name: IconName;
+    size?: number;
+    stroke?: number;
+    class?: string;
+  } = $props();
+</script>
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  width={size}
+  height={size}
+  fill="none"
+  stroke="currentColor"
+  stroke-width={stroke}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="shrink-0 {className}"
+  aria-hidden="true"
+  focusable="false"
+>
+  {@html ICON_MARKUP[name]}
+</svg>

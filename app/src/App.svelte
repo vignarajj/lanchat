@@ -15,6 +15,7 @@
     type SignalingState,
   } from "./lib/session.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
+  import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
   import JoinCard from "./lib/JoinCard.svelte";
   import ChatList from "./lib/ChatList.svelte";
@@ -26,6 +27,10 @@
   import StatusStrip from "./lib/StatusStrip.svelte";
   import StatusComposer from "./lib/StatusComposer.svelte";
   import StatusViewer from "./lib/StatusViewer.svelte";
+  import Icon, { type IconName } from "./lib/Icon.svelte";
+  import Logo from "./lib/Logo.svelte";
+  import Avatar from "./lib/Avatar.svelte";
+  import FileOfferCard from "./lib/FileOfferCard.svelte";
 
   const session = new LanChatSession({
     events: {
@@ -52,6 +57,8 @@
 
   let view = $state<View>(snapshot());
   let profile = $state(session.profile);
+  // A never-saved profile has a generated placeholder nick: ask for a name.
+  const hasChosenName = profileSaved();
   let conversations = $state<Conversation[]>([]);
   let groups = $state<GroupRecord[]>([]);
   let statuses = $state<StatusRecord[]>([]);
@@ -61,6 +68,7 @@
   let online = $state(false);
   let typing = $state(false);
   let tab = $state<"chats" | "groups" | "people" | "settings">("chats");
+  let copied = $state(false);
   let activeId = $state<string | null>(null);
   let filter = $state("");
   let mobileChat = $state(false);
@@ -84,13 +92,33 @@
     ),
   );
   const offer = $derived(view.offers[0] ?? null);
+  const offerFrom = $derived(
+    offer ? (chatList.find((c) => c.id === offer.conversationId)?.nick ?? "") : "",
+  );
+  const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
+  const peerCount = $derived(Math.max(0, view.peers.length - 1));
+
+  type Tab = "chats" | "groups" | "people" | "settings";
+  const NAV: { id: Tab; label: string; icon: IconName; hue: string }[] = [
+    { id: "chats", label: "Chats", icon: "chats", hue: "text-hue-blue" },
+    { id: "groups", label: "Groups", icon: "groups", hue: "text-hue-violet" },
+    { id: "people", label: "People", icon: "people", hue: "text-hue-green" },
+    { id: "settings", label: "Settings", icon: "settings", hue: "text-hue-amber" },
+  ];
+
+  $effect(() => {
+    // Notices are informational: let them fade on their own.
+    if (!notice) return;
+    const timer = setTimeout(() => (notice = ""), 6_000);
+    return () => clearTimeout(timer);
+  });
 
   function groupAsConversation(group: GroupRecord): Conversation {
     return {
       id: group.id,
       peerId: group.hostId,
       nick: group.name,
-      avatar: "👥",
+      avatar: "",
       room: group.room,
       createdAt: group.createdAt,
       updatedAt: group.lastMessageAt,
@@ -196,6 +224,39 @@
       notice = error instanceof Error ? error.message : String(error);
     }
     sync();
+  }
+
+  function askLeave(): void {
+    const hosting = groups.some((g) => g.hostId === session.profile.id && g.state === "active");
+    confirm = {
+      title: `Leave room ${view.room}?`,
+      body: hosting
+        ? "Groups you host will end for everyone. Your chat history stays in this browser."
+        : "You can rejoin with the same code. Your chat history stays in this browser.",
+      label: "Leave room",
+      action: leave,
+    };
+  }
+
+  async function copyRoom(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(view.room);
+      copied = true;
+      setTimeout(() => (copied = false), 1_600);
+    } catch {
+      notice = `Room code: ${view.room}`;
+    }
+  }
+
+  function retryConnection(): void {
+    session.taken = "";
+    session.signaling.retry();
+    sync();
+  }
+
+  function selectTab(item: Tab): void {
+    tab = item;
+    if (item !== "chats") mobileChat = false;
   }
 
   async function leave(): Promise<void> {
@@ -362,177 +423,347 @@
   }
 
   const stateLabel: Record<SignalingState, string> = {
-    idle: "not connected",
-    connecting: "connecting",
-    online: "online",
-    reconnecting: "reconnecting…",
-    dead: "room lost",
+    idle: "Not connected",
+    connecting: "Connecting",
+    online: "Connected",
+    reconnecting: "Reconnecting",
+    dead: "Disconnected",
+  };
+  const stateDot: Record<SignalingState, string> = {
+    idle: "bg-ink-faint",
+    connecting: "bg-hue-amber animate-pulse",
+    online: "bg-hue-green",
+    reconnecting: "bg-hue-amber animate-pulse",
+    dead: "bg-hue-rose",
   };
 </script>
 
-<div class="mx-auto flex h-dvh max-w-6xl flex-col">
-  <header class="flex items-center gap-3 border-b border-line px-4 py-3">
-    <div class="grid size-9 place-items-center rounded-xl bg-accent font-bold text-accent-ink">L</div>
-    <div class="min-w-0 flex-1">
-      <div class="font-semibold">LAN Chat</div>
-      <div class="truncate text-xs text-ink-dim">
-        protocol v{PROTOCOL_VERSION} · reconnect window {RECONNECT_WINDOW_MS / 1000}s
-      </div>
-    </div>
-    {#if view.self}
-      <span class="hidden rounded-full bg-surface-2 px-3 py-1 text-xs sm:inline">
-        <span class={view.phase === "online" ? "text-good" : view.phase === "dead" ? "text-bad" : "text-warn"}>
-          {stateLabel[view.phase]}
-        </span>
-        · {view.self.nick}@{view.room}
-      </span>
-      <button class="rounded-lg bg-surface-2 px-3 py-1.5 text-sm hover:bg-line" onclick={leave}>Leave</button>
-    {/if}
-  </header>
+{#snippet roomPill(compact: boolean)}
+  <button
+    class="group flex min-w-0 items-center gap-2 rounded-full border border-line bg-surface-1 py-1 pr-1.5 pl-3 text-xs transition hover:border-line-strong"
+    onclick={copyRoom}
+    title="Copy room code"
+    aria-label={`Room ${view.room}, ${stateLabel[view.phase]}. Copy room code`}
+  >
+    <span class="size-2 shrink-0 rounded-full {stateDot[view.phase]}"></span>
+    {#if !compact}<span class="text-ink-dim">{stateLabel[view.phase]}</span>{/if}
+    <span class="font-mono font-semibold tracking-[0.18em]">{view.room}</span>
+    <span class="chip size-6 rounded-full! {copied ? 'text-hue-green' : 'text-hue-blue'}">
+      <Icon name={copied ? "check" : "copy"} size={13} stroke={2} />
+    </span>
+  </button>
+{/snippet}
 
+{#snippet pageHeader(title: string, subtitle: string)}
+  <div class="min-w-0">
+    <h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
+    <p class="mt-1 text-sm text-ink-dim">{subtitle}</p>
+  </div>
+{/snippet}
+
+<div class="flex h-dvh bg-surface-0 text-ink">
   {#if !view.self}
-    <div class="flex flex-1 items-start justify-center overflow-y-auto">
-      <div class="w-full max-w-lg">
-        <JoinCard
-          phase={view.phase}
-          stateDetail={view.stateDetail ?? ""}
-          error={view.error}
-          taken={view.taken}
-          initialNick={profile.nick}
-          onjoin={join}
-        />
-        {#if view.storageWarning}
-          <p class="mx-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-warn">{view.storageWarning}</p>
-        {/if}
-      </div>
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <JoinCard
+        phase={view.phase}
+        stateDetail={view.stateDetail ?? ""}
+        error={view.error}
+        taken={view.taken}
+        initialNick={hasChosenName || view.phase !== "idle" ? profile.nick : ""}
+        storageWarning={view.storageWarning}
+        {themePref}
+        ontheme={setTheme}
+        onjoin={join}
+      />
     </div>
   {:else}
-    <nav class="flex gap-1 border-b border-line px-3 py-2" aria-label="Main">
-      {#each ["chats", "groups", "people", "settings"] as item}
-        <button
-          class="rounded-lg px-4 py-1.5 text-sm capitalize {tab === item ? 'bg-accent font-semibold text-accent-ink' : 'text-ink-dim hover:bg-surface-2'}"
-          onclick={() => { tab = item as typeof tab; if (item !== "chats") mobileChat = false; }}
-        >
-          {item}
-        </button>
-      {/each}
-    </nav>
-
-    {#if view.storageWarning}
-      <p class="mx-3 mt-2 rounded-xl bg-surface-2 px-4 py-2 text-sm text-warn" role="alert">{view.storageWarning}</p>
-    {/if}
-    {#if notice}
-      <div class="mx-3 mt-2 flex items-center gap-2 rounded-xl bg-surface-2 px-4 py-2 text-sm">
-        <span class="flex-1">{notice}</span>
-        <button class="text-ink-dim" aria-label="Dismiss" onclick={() => (notice = "")}>✕</button>
+    <!-- Desktop sidebar -->
+    <aside class="hidden w-64 shrink-0 flex-col border-r border-line bg-surface-1 md:flex">
+      <div class="flex items-center gap-3 px-5 pt-5 pb-6">
+        <Logo px={36} />
+        <div class="min-w-0">
+          <div class="font-semibold tracking-tight">LAN Chat</div>
+          <div class="text-xs text-ink-dim">Private · on your network</div>
+        </div>
       </div>
-    {/if}
-
-    <main class="min-h-0 flex-1">
-      {#if tab === "chats"}
-        <div class="grid h-full min-h-0 min-w-0 md:grid-cols-[320px_1fr]">
-          <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
-            <StatusStrip
-              {statuses}
-              selfId={session.profile.id}
-              onview={(authorId) => (statusViewer = authorId)}
-              onadd={() => (showStatusComposer = true)}
-            />
-            <ChatList
-              conversations={chatList}
-              {activeId}
-              {filter}
-              onfilter={(value) => (filter = value)}
-              onselect={openConversation}
-              onpeople={() => (tab = "people")}
-            />
-          </div>
-          <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
-            {#if activeConversation}
-              <ChatView
-                conversation={activeConversation}
-                {messages}
-                {files}
-                group={activeGroup}
-                selfProfileId={session.profile.id}
-                selfId={view.self.id}
-                {online}
-                {typing}
-                attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
-                  (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
-                onback={() => (mobileChat = false)}
-                onsend={send}
-                onretry={retry}
-                ontyping={() => {
-                  if (!activeId) return;
-                  if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);
-                  else session.messenger?.notifyTyping(activeId);
-                }}
-                ondraft={saveDraft}
-                onattach={attach}
-                onaccept={acceptFile}
-                ondecline={declineFile}
-                oncancel={cancelFile}
-                onretryfile={retryFile}
-                ondownload={downloadFile}
-                onclear={askClearConversation}
-                onexport={exportConversation}
-              />
-            {:else}
-              <div class="grid flex-1 place-items-center p-8 text-center text-sm text-ink-dim">
-                <div>
-                  <p>Select a conversation, or start one from People.</p>
-                  <button class="mt-3 rounded-lg bg-accent px-4 py-2 font-semibold text-accent-ink" onclick={() => (tab = "people")}>
-                    People in room {view.room}
-                  </button>
-                </div>
-              </div>
+      <nav class="flex flex-col gap-1 px-3" aria-label="Main">
+        {#each NAV as item (item.id)}
+          <button
+            class="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm transition {tab === item.id
+              ? 'bg-surface-3 font-semibold text-ink'
+              : 'text-ink-dim hover:bg-surface-2 hover:text-ink'}"
+            aria-current={tab === item.id ? "page" : undefined}
+            onclick={() => selectTab(item.id)}
+          >
+            <span class="chip size-8 {item.hue}"><Icon name={item.icon} size={18} /></span>
+            <span class="flex-1 text-left">{item.label}</span>
+            {#if item.id === "chats" && totalUnread > 0}
+              <span class="grid min-w-5 place-items-center rounded-full bg-solid-blue px-1.5 text-[11px] font-semibold text-white">
+                {totalUnread}
+              </span>
             {/if}
+          </button>
+        {/each}
+      </nav>
+      <div class="mt-auto space-y-3 p-3">
+        <div class="rounded-2xl border border-line bg-surface-0 p-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium tracking-wider text-ink-faint uppercase">Room</span>
+            <span class="flex items-center gap-1.5 text-[11px] text-ink-dim">
+              <span class="size-1.5 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
+            </span>
           </div>
+          <button
+            class="mt-1.5 flex w-full items-center justify-between rounded-lg text-left"
+            onclick={copyRoom}
+            title="Copy room code"
+            aria-label={`Copy room code ${view.room}`}
+          >
+            <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
+            <span class="chip size-7 {copied ? 'text-hue-green' : 'text-hue-blue'}">
+              <Icon name={copied ? "check" : "copy"} size={15} />
+            </span>
+          </button>
+          <p class="mt-1 text-xs text-ink-dim">
+            {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
+          </p>
         </div>
-      {:else if tab === "groups"}
-        <div class="mx-auto max-w-2xl">
-          <div class="flex items-center justify-between px-4 pt-4">
-            <h2 class="text-sm font-semibold text-ink-dim">Your groups</h2>
-            <button
-              class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
-              onclick={() => (showGroupCreate = true)}
-            >
-              New group
-            </button>
+        <div class="flex items-center gap-3 rounded-2xl px-1.5 py-1">
+          <Avatar avatar={profile.avatar} nick={profile.nick} seed={profile.id} px={36} />
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-sm font-semibold">{profile.nick}</div>
+            <div class="text-xs text-ink-dim">You</div>
           </div>
-          <ChatList
-            conversations={groups.map(groupAsConversation)}
-            {activeId}
-            {filter}
-            onfilter={(value) => (filter = value)}
-            onselect={openConversation}
-            onpeople={() => (tab = "people")}
-          />
+          <button
+            class="chip size-9 text-hue-rose transition hover:brightness-125"
+            onclick={askLeave}
+            title="Leave room"
+            aria-label="Leave room"
+          >
+            <Icon name="logout" size={18} />
+          </button>
         </div>
-      {:else if tab === "people"}
-        <PeoplePanel
-          peers={view.peers}
-          selfId={view.self.id}
-          channelStates={view.channelStates}
-          {profiles}
-          onmessage={openPeer}
-          onnewgroup={() => (showGroupCreate = true)}
-        />
-      {:else}
-        <SettingsPanel
-          {profile}
-          {themePref}
-          storageWarning={view.storageWarning}
-          onsave={(patch) => session.updateProfile(patch)}
-          ontheme={setTheme}
-          onexport={exportAll}
-          onclear={askClearAll}
-        />
+      </div>
+    </aside>
+
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <!-- Mobile header (the open chat brings its own) -->
+      {#if !(tab === "chats" && mobileChat)}
+        <header class="flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
+          <Logo px={30} />
+          <span class="flex-1 font-semibold tracking-tight">LAN Chat</span>
+          {@render roomPill(true)}
+          <button class="chip size-9 text-hue-rose" onclick={askLeave} aria-label="Leave room" title="Leave room">
+            <Icon name="logout" size={18} />
+          </button>
+        </header>
       {/if}
-    </main>
+
+      {#if view.phase === "reconnecting" || view.phase === "dead"}
+        <div
+          class="mx-3 mt-3 flex animate-rise items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm md:mx-6 {view.phase === 'dead'
+            ? 'border-hue-rose/30 bg-hue-rose/10'
+            : 'border-hue-amber/30 bg-hue-amber/10'}"
+          role="status"
+        >
+          <span class={view.phase === "dead" ? "text-hue-rose" : "text-hue-amber"}>
+            <Icon name={view.phase === "dead" ? "alert" : "retry"} size={18} class={view.phase === "reconnecting" ? "animate-spin [animation-duration:1.6s]" : ""} />
+          </span>
+          <span class="min-w-0 flex-1">
+            {#if view.taken}
+              This room was opened in another tab.
+            {:else if view.phase === "dead"}
+              Lost connection to the room server.
+            {:else}
+              Reconnecting to the room…
+            {/if}
+          </span>
+          {#if view.phase === "dead"}
+            <button
+              class="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+              onclick={retryConnection}
+            >
+              <Icon name="retry" size={14} /> {view.taken ? "Use here" : "Retry"}
+            </button>
+          {/if}
+        </div>
+      {/if}
+
+      {#if view.storageWarning}
+        <p class="mx-3 mt-3 flex items-center gap-2 rounded-2xl border border-hue-amber/30 bg-hue-amber/10 px-4 py-2.5 text-sm md:mx-6" role="alert">
+          <span class="text-hue-amber"><Icon name="database" size={18} /></span>
+          {view.storageWarning}
+        </p>
+      {/if}
+
+      <main class="min-h-0 flex-1 {tab === 'chats' ? '' : 'overflow-y-auto'}">
+        {#if tab === "chats"}
+          <div class="grid h-full min-h-0 min-w-0 md:grid-cols-[340px_1fr]">
+            <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
+              <StatusStrip
+                {statuses}
+                selfId={session.profile.id}
+                selfAvatar={profile.avatar}
+                selfNick={profile.nick}
+                onview={(authorId) => (statusViewer = authorId)}
+                onadd={() => (showStatusComposer = true)}
+              />
+              <ChatList
+                conversations={chatList}
+                {activeId}
+                {filter}
+                onfilter={(value) => (filter = value)}
+                onselect={openConversation}
+                onempty={() => selectTab("people")}
+              />
+            </div>
+            <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
+              {#if activeConversation}
+                <ChatView
+                  conversation={activeConversation}
+                  {messages}
+                  {files}
+                  group={activeGroup}
+                  selfProfileId={session.profile.id}
+                  selfId={view.self.id}
+                  {online}
+                  {typing}
+                  attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
+                    (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
+                  onback={() => (mobileChat = false)}
+                  onsend={send}
+                  onretry={retry}
+                  ontyping={() => {
+                    if (!activeId) return;
+                    if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);
+                    else session.messenger?.notifyTyping(activeId);
+                  }}
+                  ondraft={saveDraft}
+                  onattach={attach}
+                  onaccept={acceptFile}
+                  ondecline={declineFile}
+                  oncancel={cancelFile}
+                  onretryfile={retryFile}
+                  ondownload={downloadFile}
+                  onclear={askClearConversation}
+                  onexport={exportConversation}
+                />
+              {:else}
+                <div class="grid flex-1 place-items-center p-8 text-center">
+                  <div class="max-w-xs animate-fade">
+                    <span class="chip mx-auto size-16 rounded-3xl! text-hue-blue"><Icon name="chats" size={30} /></span>
+                    <h2 class="mt-4 text-lg font-semibold tracking-tight">Pick a conversation</h2>
+                    <p class="mt-1 text-sm text-ink-dim">
+                      Messages go straight from device to device. Nothing is stored on the server.
+                    </p>
+                    <button
+                      class="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+                      onclick={() => selectTab("people")}
+                    >
+                      <Icon name="people" size={16} /> People in {view.room}
+                    </button>
+                  </div>
+                </div>
+              {/if}
+            </div>
+          </div>
+        {:else if tab === "groups"}
+          <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
+            <div class="flex items-start justify-between gap-4">
+              {@render pageHeader("Groups", "Small groups of 3–5, hosted by whoever creates them.")}
+              <button
+                class="flex shrink-0 items-center gap-1.5 rounded-xl bg-solid-violet px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110"
+                onclick={() => (showGroupCreate = true)}
+              >
+                <Icon name="plus" size={16} stroke={2.2} /> New group
+              </button>
+            </div>
+            <div class="mt-5 -mx-2">
+              <ChatList
+                conversations={groups.map(groupAsConversation)}
+                {activeId}
+                {filter}
+                kind="groups"
+                onfilter={(value) => (filter = value)}
+                onselect={openConversation}
+                onempty={() => (showGroupCreate = true)}
+              />
+            </div>
+          </div>
+        {:else if tab === "people"}
+          <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
+            <PeoplePanel
+              peers={view.peers}
+              selfId={view.self.id}
+              room={view.room}
+              channelStates={view.channelStates}
+              {profiles}
+              {copied}
+              oncopy={copyRoom}
+              onmessage={openPeer}
+              onnewgroup={() => (showGroupCreate = true)}
+            />
+          </div>
+        {:else}
+          <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
+            <SettingsPanel
+              {profile}
+              {themePref}
+              storageWarning={view.storageWarning}
+              onsave={(patch) => session.updateProfile(patch)}
+              ontheme={setTheme}
+              onexport={exportAll}
+              onclear={askClearAll}
+            />
+          </div>
+        {/if}
+      </main>
+
+      <!-- Mobile tab bar -->
+      {#if !(tab === "chats" && mobileChat)}
+        <nav
+          class="grid grid-cols-4 border-t border-line bg-surface-1/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          aria-label="Main"
+        >
+          {#each NAV as item (item.id)}
+            <button
+              class="relative flex flex-col items-center gap-1 py-2 text-[11px] {tab === item.id ? 'font-semibold text-ink' : 'text-ink-dim'}"
+              aria-current={tab === item.id ? "page" : undefined}
+              onclick={() => selectTab(item.id)}
+            >
+              <span class="grid h-7 w-12 place-items-center rounded-full transition {tab === item.id ? `chip ${item.hue}` : item.hue}">
+                <Icon name={item.icon} size={19} />
+              </span>
+              {item.label}
+              {#if item.id === "chats" && totalUnread > 0}
+                <span class="absolute top-1 left-[calc(50%+6px)] grid min-w-4 place-items-center rounded-full bg-solid-blue px-1 text-[10px] font-semibold text-white">
+                  {totalUnread}
+                </span>
+              {/if}
+            </button>
+          {/each}
+        </nav>
+      {/if}
+    </div>
   {/if}
 </div>
+
+{#if notice}
+  <div
+    class="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-2xl border border-line-strong bg-surface-1 px-4 py-3 text-sm shadow-2xl shadow-black/30"
+    role="status"
+  >
+    <span class="text-hue-blue"><Icon name="info" size={18} /></span>
+    <span class="min-w-0 flex-1">{notice}</span>
+    <button class="rounded-lg p-1 text-ink-dim hover:bg-surface-2 hover:text-ink" aria-label="Dismiss" onclick={() => (notice = "")}>
+      <Icon name="x" size={16} />
+    </button>
+  </div>
+{/if}
+
+{#if offer}
+  <FileOfferCard {offer} from={offerFrom} onaccept={acceptFile} ondecline={declineFile} />
+{/if}
 
 {#if showStatusComposer}
   <StatusComposer
@@ -559,17 +790,6 @@
     oncancel={() => (showGroupCreate = false)}
   />
 {/if}
-
-<ConfirmDialog
-  open={offer !== null}
-  title="Incoming file"
-  body={offer
-    ? `${offer.name} · ${(offer.size / 1024).toFixed(1)} KiB · ${offer.type}. Accept to receive; closing declines.`
-    : ""}
-  confirmLabel="Accept"
-  onconfirm={() => offer && acceptFile(offer.id)}
-  oncancel={() => offer && declineFile(offer.id)}
-/>
 
 <ConfirmDialog
   open={confirm !== null}

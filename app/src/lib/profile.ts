@@ -92,6 +92,20 @@ export function loadProfile(
   }
 }
 
+/**
+ * True once a profile has been saved (the user joined or edited it). A fresh
+ * profile carries a generated placeholder nick, which the join form should
+ * not present as the user's chosen name.
+ */
+export function profileSaved(storage: StorageLike | null = browserStorage()): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(PROFILE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function saveProfile(profile: Profile, storage: StorageLike | null = browserStorage()): boolean {
   if (!storage) return false;
   try {

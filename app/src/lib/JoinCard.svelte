@@ -1,108 +1,209 @@
 <script lang="ts">
-  // Join flow with the plan §9 1.3 contract visible: every signaling state,
-  // every server error code, and the room-lost/manual-retry UX are surfaced.
+  // Join flow. Every signaling state and server error is still surfaced, but
+  // in plain language; the signaling URL lives under "Advanced" because the
+  // bundled app already knows it (same origin).
   import { untrack } from "svelte";
-  import { defaultSignalingUrl, type SignalingState } from "./signaling.ts";
+  import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
+  import type { ThemePref } from "./theme.ts";
+  import Icon from "./Icon.svelte";
+  import Logo from "./Logo.svelte";
 
-  let url = $state(
-    defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV),
-  );
-  let code = $state("");
-
-  let { phase, stateDetail, error, taken, initialNick, onjoin }: {
+  let {
+    phase,
+    stateDetail,
+    error,
+    taken,
+    initialNick,
+    storageWarning = "",
+    themePref,
+    ontheme,
+    onjoin,
+  }: {
     phase: SignalingState;
     stateDetail: string;
     error: { code: string; message: string } | null;
     taken: string;
     initialNick: string;
+    storageWarning?: string;
+    themePref: ThemePref;
+    ontheme: (pref: ThemePref) => void;
     onjoin: (url: string, room: string, nick: string) => void;
   } = $props();
 
-  let nick = $state(untrack(() => initialNick) || `op${Math.floor(Math.random() * 90) + 10}`);
+  const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
+  let url = $state(defaultUrl);
+  let code = $state("");
+  let nick = $state(untrack(() => initialNick));
+  let created = $state(false);
 
   const ERROR_TEXT: Record<string, string> = {
-    "version-mismatch": "App and server speak different protocol versions — reload this page.",
-    "room-full": "That room already has 5 people. Open a new room or wait.",
-    "room-capacity": "Server has no free rooms — try again later.",
-    "bad-code": "Room codes are exactly 6 letters/digits.",
-    throttled: "Slow down — the server limited this connection.",
-    "session-taken": "Another tab took this seat.",
+    "version-mismatch": "This page is out of date. Reload to get the latest version.",
+    "room-full": "That room already has 5 people. Try another code.",
+    "room-capacity": "The server is full right now. Try again in a moment.",
+    "bad-code": "Room codes are exactly 6 letters or digits.",
+    throttled: "Too many requests. Wait a moment and try again.",
+    "session-taken": "You opened this room in another tab.",
   };
 
-  const stateHint: Record<SignalingState, string> = {
-    idle: "",
-    connecting: "Connecting to signaling…",
-    online: "Signaling online",
-    reconnecting: "Signaling dropped — retrying within the 30s window…",
-    dead: "Room lost — the server was unreachable for 30s. Manual retry re-arms it.",
-  };
+  const busy = $derived(phase === "connecting" || phase === "reconnecting");
+  const cleanCode = $derived(code.trim().toUpperCase());
+  const ready = $derived(cleanCode.length === 6 && nick.trim().length > 0 && !busy);
+
+  function generate(): void {
+    code = newRoomCode();
+    created = true;
+  }
 
   function submit(e: SubmitEvent): void {
     e.preventDefault();
-    const c = code.trim().toUpperCase();
-    if (c.length !== 6 || nick.trim().length === 0) return;
-    taken = "";
-    onjoin(url.trim(), c, nick.trim());
+    if (!ready) return;
+    onjoin(url.trim(), cleanCode, nick.trim());
   }
+
+  const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
+    { id: "light", icon: "sun", label: "Light theme" },
+    { id: "dark", icon: "moon", label: "Dark theme" },
+    { id: "system", icon: "monitor", label: "Match system theme" },
+  ];
 </script>
 
-<form class="mt-6 space-y-4 rounded-card bg-surface-1 p-6" onsubmit={submit}>
-  <h1 class="text-lg font-semibold">Join a room</h1>
-
-  <div class="grid gap-2">
-    <label class="text-xs text-ink-dim" for="url">Signaling server</label>
-    <input
-      id="url"
-      class="rounded-lg bg-surface-2 px-3 py-2 outline-none focus:ring-2 focus:ring-accent"
-      bind:value={url}
-      spellcheck="false"
-    />
-  </div>
-
-  <div class="grid grid-cols-2 gap-3">
-    <div class="grid min-w-0 gap-2">
-      <label class="text-xs text-ink-dim" for="code">Room code (6 chars)</label>
-      <input
-        id="code"
-        class="w-full min-w-0 rounded-lg bg-surface-2 px-3 py-2 font-mono uppercase tracking-widest outline-none focus:ring-2 focus:ring-accent"
-        bind:value={code}
-        maxlength="6"
-        placeholder="AB12CD"
-        spellcheck="false"
-      />
+<div class="flex min-h-full flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <Logo px={32} />
+      <span class="font-semibold tracking-tight">LAN Chat</span>
     </div>
-    <div class="grid min-w-0 gap-2">
-      <label class="text-xs text-ink-dim" for="nick">Nickname</label>
-      <input
-        id="nick"
-        class="w-full min-w-0 rounded-lg bg-surface-2 px-3 py-2 outline-none focus:ring-2 focus:ring-accent"
-        bind:value={nick}
-        maxlength="32"
-      />
+    <div class="flex rounded-full border border-line bg-surface-1 p-0.5" role="radiogroup" aria-label="Theme">
+      {#each themes as option (option.id)}
+        <button
+          type="button"
+          class="grid size-8 place-items-center rounded-full transition {themePref === option.id
+            ? 'bg-surface-3 text-ink'
+            : 'text-ink-faint hover:text-ink'}"
+          role="radio"
+          aria-checked={themePref === option.id}
+          aria-label={option.label}
+          title={option.label}
+          onclick={() => ontheme(option.id)}
+        >
+          <Icon name={option.icon} size={16} />
+        </button>
+      {/each}
     </div>
   </div>
 
-  <button
-    type="submit"
-    disabled={phase === "reconnecting"}
-    class="w-full rounded-xl bg-accent px-4 py-2.5 font-semibold text-accent-ink disabled:opacity-50"
-  >
-    {phase === "reconnecting" ? "Reconnecting…" : phase === "connecting" ? "Connecting…" : "Create / Join"}
-  </button>
+  <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
+    <div class="animate-rise">
+      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Chat on your network.</h1>
+      <p class="mt-2 text-ink-dim">
+        Messages, files and photos go device to device. No accounts, no cloud.
+      </p>
+      <ul class="mt-5 flex flex-wrap gap-2 text-xs font-medium">
+        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
+          <span class="text-hue-green"><Icon name="shield" size={14} /></span> Private
+        </li>
+        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
+          <span class="text-hue-amber"><Icon name="zap" size={14} /></span> Direct
+        </li>
+        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
+          <span class="text-hue-blue"><Icon name="wifi" size={14} /></span> LAN only
+        </li>
+      </ul>
+    </div>
 
-  {#if stateHint[phase]}
-    <p class="text-xs {phase === 'online' ? 'text-good' : phase === 'dead' ? 'text-bad' : 'text-warn'}">
-      {stateHint[phase]}{stateDetail ? ` · ${stateDetail}` : ""}
-    </p>
-  {/if}
+    <form
+      class="mt-8 animate-rise space-y-5 rounded-card border border-line bg-surface-1 p-5 shadow-2xl shadow-black/10 sm:p-6"
+      onsubmit={submit}
+    >
+      <div class="space-y-1.5">
+        <label class="text-sm font-medium" for="nick">Your name</label>
+        <input
+          id="nick"
+          class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
+          bind:value={nick}
+          maxlength="32"
+          placeholder="How others will see you"
+          autocomplete="nickname"
+        />
+      </div>
 
-  {#if taken}
-    <p class="rounded-lg bg-surface-2 px-3 py-2 text-xs text-warn">{taken}</p>
-  {/if}
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label class="text-sm font-medium" for="code">Room code</label>
+          <button
+            type="button"
+            class="flex items-center gap-1 text-xs font-semibold text-hue-violet hover:underline"
+            onclick={generate}
+          >
+            <Icon name="sparkles" size={14} /> New code
+          </button>
+        </div>
+        <input
+          id="code"
+          class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] uppercase transition outline-none placeholder:tracking-[0.35em] placeholder:text-ink-faint focus:border-ink"
+          bind:value={code}
+          oninput={() => (created = false)}
+          maxlength="6"
+          placeholder="ABC234"
+          spellcheck="false"
+          autocomplete="off"
+          aria-describedby="code-help"
+        />
+        <p id="code-help" class="text-xs text-ink-dim">
+          {created ? "New room. Share this code with people on your network." : "Enter a code someone shared, or make a new one."}
+        </p>
+      </div>
 
-  {#if error}
-    <p class="rounded-lg bg-surface-2 px-3 py-2 text-xs text-bad">
-      {ERROR_TEXT[error.code] ?? error.message} <span class="text-ink-dim">({error.code})</span>
-    </p>
-  {/if}
-</form>
+      <button
+        type="submit"
+        disabled={!ready}
+        class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+      >
+        {#if busy}
+          <Icon name="retry" size={18} class="animate-spin [animation-duration:1.2s]" />
+          {phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+        {:else}
+          {created ? "Create room" : "Join room"}
+          <Icon name="chevron" size={18} />
+        {/if}
+      </button>
+
+      {#if phase === "dead" && !error && !taken}
+        <p class="flex items-start gap-2 text-sm text-hue-rose" role="alert">
+          <Icon name="alert" size={18} /> Couldn't reach the room server. Check the address under Advanced, then try again.
+        </p>
+      {/if}
+      {#if taken}
+        <p class="flex items-start gap-2 text-sm text-hue-amber" role="alert"><Icon name="info" size={18} /> {taken}</p>
+      {/if}
+      {#if error}
+        <p class="flex items-start gap-2 text-sm text-hue-rose" role="alert">
+          <Icon name="alert" size={18} /> {ERROR_TEXT[error.code] ?? error.message}
+        </p>
+      {/if}
+      {#if storageWarning}
+        <p class="flex items-start gap-2 text-sm text-hue-amber" role="alert">
+          <Icon name="database" size={18} /> {storageWarning}
+        </p>
+      {/if}
+
+      <details class="group border-t border-line pt-4" open={url !== defaultUrl}>
+        <summary class="flex list-none items-center gap-1.5 text-xs font-medium text-ink-dim hover:text-ink [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron" size={14} class="transition group-open:rotate-90" /> Advanced
+        </summary>
+        <div class="mt-3 space-y-1.5">
+          <label class="text-xs text-ink-dim" for="url">Room server address</label>
+          <input
+            id="url"
+            class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 font-mono text-sm transition outline-none focus:border-ink"
+            bind:value={url}
+            spellcheck="false"
+          />
+          {#if stateDetail && phase !== "online"}
+            <p class="text-[11px] text-ink-faint">Last status: {stateDetail}</p>
+          {/if}
+        </div>
+      </details>
+    </form>
+  </div>
+</div>

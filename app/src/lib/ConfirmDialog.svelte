@@ -10,6 +10,7 @@
   } = $props();
 
   import { modalFocus } from "./focus.ts";
+  import Icon from "./Icon.svelte";
 
   let confirmButton = $state<HTMLButtonElement | null>(null);
 
@@ -29,24 +30,27 @@
 <svelte:window onkeydown={keydown} />
 
 {#if open}
-  <div class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation">
+  <div class="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/60 p-4 backdrop-blur-sm" role="presentation">
     <div
-      class="w-full max-w-md rounded-card bg-surface-1 p-5 shadow-xl"
+      class="w-full max-w-sm animate-pop rounded-card border border-line-strong bg-surface-1 p-6 shadow-2xl"
       use:modalFocus
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-title"
       aria-describedby="confirm-body"
     >
-      <h2 id="confirm-title" class="text-lg font-semibold">{title}</h2>
-      <p id="confirm-body" class="mt-2 text-sm text-ink-dim">{body}</p>
-      <div class="mt-5 flex justify-end gap-2">
-        <button class="rounded-lg bg-surface-2 px-4 py-2 text-sm hover:bg-line" onclick={oncancel}>
+      <span class="chip size-11 {danger ? 'text-hue-rose' : 'text-hue-blue'}">
+        <Icon name={danger ? "alert" : "info"} size={22} />
+      </span>
+      <h2 id="confirm-title" class="mt-4 text-lg font-semibold tracking-tight">{title}</h2>
+      <p id="confirm-body" class="mt-1.5 text-sm text-ink-dim">{body}</p>
+      <div class="mt-6 grid grid-cols-2 gap-2">
+        <button class="rounded-xl bg-surface-2 px-4 py-2.5 text-sm font-medium transition hover:bg-surface-3" onclick={oncancel}>
           Cancel
         </button>
         <button
           bind:this={confirmButton}
-          class="rounded-lg px-4 py-2 text-sm font-semibold text-white {danger ? 'bg-bad' : 'bg-accent'}"
+          class="rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:brightness-110 {danger ? 'bg-solid-rose text-white' : 'bg-accent text-accent-ink'}"
           onclick={onconfirm}
         >
           {confirmLabel}

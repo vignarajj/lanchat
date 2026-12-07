@@ -3,56 +3,95 @@
   import type { ChannelState } from "./peer.ts";
   import type { RemotePeer } from "./messaging.ts";
   import Avatar from "./Avatar.svelte";
+  import Icon from "./Icon.svelte";
 
-  let { peers, selfId, channelStates, profiles, onmessage, onnewgroup }: {
+  let { peers, selfId, room, channelStates, profiles, copied, oncopy, onmessage, onnewgroup }: {
     peers: PeerInfo[];
     selfId: string;
+    room: string;
     channelStates: Record<string, ChannelState>;
     profiles: Record<string, RemotePeer>;
+    copied: boolean;
+    oncopy: () => void;
     onmessage: (peerId: string) => void;
     onnewgroup: () => void;
   } = $props();
 
   const others = $derived(peers.filter((p) => p.id !== selfId));
+  const onlineCount = $derived(others.filter((p) => channelStates[p.id] === "open").length);
 </script>
 
-<section class="p-4">
-  <div class="flex items-center justify-between">
-    <h2 class="text-sm font-semibold text-ink-dim">People in this room</h2>
+<section>
+  <div class="flex items-start justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-semibold tracking-tight">People</h1>
+      <p class="mt-1 text-sm text-ink-dim">
+        {others.length === 0 ? "Nobody else here yet" : `${onlineCount} of ${others.length} connected`}
+      </p>
+    </div>
     <button
-      class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+      class="flex shrink-0 items-center gap-1.5 rounded-xl bg-solid-violet px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+      disabled={onlineCount < 2}
+      title={onlineCount < 2 ? "Groups need at least 2 other people online" : "Create a group"}
       onclick={onnewgroup}
     >
-      New group
+      <Icon name="groups" size={16} /> New group
     </button>
   </div>
-  <p class="mt-1 text-xs text-ink-dim">
-    Room peers only — no LAN scanning. A peer is online when its direct channel is open.
-  </p>
-  <ul class="mt-4 space-y-2">
+
+  <button
+    class="mt-5 flex w-full items-center gap-4 rounded-card border border-line bg-surface-1 p-4 text-left transition hover:border-line-strong"
+    onclick={oncopy}
+    aria-label={`Copy room code ${room}`}
+  >
+    <span class="chip size-12 text-hue-cyan"><Icon name="wifi" size={24} /></span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-xs text-ink-dim">Invite people on this network with the room code</span>
+      <span class="mt-0.5 block font-mono text-2xl font-semibold tracking-[0.3em]">{room}</span>
+    </span>
+    <span class="flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold {copied ? 'text-hue-green' : ''}">
+      <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
+    </span>
+  </button>
+
+  <ul class="mt-5 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-1">
     {#each others as peer (peer.id)}
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}
-      <li class="flex items-center gap-3 rounded-xl bg-surface-1 px-3 py-2.5">
-        <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} px={40} />
+      <li class="flex items-center gap-3 px-4 py-3">
+        <span class="relative">
+          <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} seed={profile?.profileId ?? peer.nick} px={44} />
+          <span
+            class="absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-surface-1 {state === 'open'
+              ? 'bg-hue-green'
+              : state === 'failed'
+                ? 'bg-hue-rose'
+                : 'animate-pulse bg-hue-amber'}"
+          ></span>
+        </span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{profile?.nick ?? peer.nick}</span>
-          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-warn'}">
-            {state === "open" ? "online" : state === "failed" ? "connection failed" : "connecting…"}
+          <span class="block text-xs {state === 'open' ? 'text-hue-green' : state === 'failed' ? 'text-hue-rose' : 'text-ink-dim'}">
+            {state === "open" ? "Connected" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
         </span>
         <button
-          class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-40"
+          class="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-30"
           disabled={!profile || state !== "open"}
           onclick={() => onmessage(peer.id)}
         >
-          Message
+          <Icon name="chats" size={15} /> Message
         </button>
       </li>
     {:else}
-      <li class="rounded-xl bg-surface-1 px-4 py-8 text-center text-sm text-ink-dim">
-        Nobody else is in this room yet. Share the room code.
+      <li class="px-6 py-12 text-center">
+        <span class="chip mx-auto size-14 rounded-2xl! text-hue-green"><Icon name="people" size={26} /></span>
+        <p class="mt-3 font-semibold">It's quiet in here</p>
+        <p class="mt-1 text-sm text-ink-dim">Share the room code above. People appear here as they join.</p>
       </li>
     {/each}
   </ul>
+  <p class="mt-3 flex items-center gap-1.5 text-xs text-ink-faint">
+    <Icon name="lock" size={13} /> Only people in this room are listed. Nothing scans your network.
+  </p>
 </section>

@@ -2,6 +2,8 @@
   import { untrack } from "svelte";
   import type { StatusRecord } from "./storage.ts";
   import { modalFocus } from "./focus.ts";
+  import Icon from "./Icon.svelte";
+  import Avatar from "./Avatar.svelte";
 
   let { statuses, startAuthorId, onclose }: {
     statuses: StatusRecord[];
@@ -75,7 +77,7 @@
 <svelte:window onkeydown={keydown} />
 
 {#if current}
-  <div class="fixed inset-0 z-50 flex flex-col bg-black/95 text-white" use:modalFocus role="dialog" aria-modal="true" aria-label="Status viewer">
+  <div class="fixed inset-0 z-50 flex animate-fade flex-col bg-black text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" use:modalFocus role="dialog" aria-modal="true" aria-label="Status viewer">
     <div class="flex gap-1 px-3 pt-3">
       {#each statuses as status, i (status.id)}
         <div class="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
@@ -84,14 +86,25 @@
       {/each}
     </div>
     <header class="flex items-center gap-3 px-4 py-3">
+      <Avatar avatar={current.authorAvatar} nick={current.authorNick} seed={current.authorId} px={38} />
       <div class="min-w-0 flex-1">
         <div class="truncate font-semibold">{current.authorNick}</div>
-        <div class="text-xs text-white/70">{remaining(current)} · playback {paused ? "paused" : "playing"}</div>
+        <div class="text-xs text-white/70">{remaining(current)}{paused ? " · paused" : ""}</div>
       </div>
-      <button class="rounded-lg bg-white/10 px-3 py-1.5 text-sm" onclick={() => (paused = !paused)}>
-        {paused ? "Resume" : "Pause"}
+      <button
+        class="grid size-10 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"
+        onclick={() => (paused = !paused)}
+        aria-label={paused ? "Resume" : "Pause"}
+      >
+        <Icon name={paused ? "play" : "pause"} size={18} stroke={2.2} />
       </button>
-      <button class="rounded-lg bg-white/10 px-3 py-1.5 text-sm" onclick={onclose} aria-label="Close status">✕</button>
+      <button
+        class="grid size-10 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"
+        onclick={onclose}
+        aria-label="Close status"
+      >
+        <Icon name="x" size={18} stroke={2.2} />
+      </button>
     </header>
     <div class="relative flex min-h-0 flex-1 items-center justify-center">
       <button

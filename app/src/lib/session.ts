@@ -442,15 +442,15 @@ export class LanChatSession {
           // Preserve frame order while the room's history loads.
           void this.roomReady.then(() => {
             if (this.messenger !== messenger || this.files !== files) return;
+            // Every manager filters by frame kind / transfer id, so each one
+            // sees every frame and keeps only its own.
             if (typeof data === "string") {
               messenger?.receive(id, data);
               groups?.receive(id, data);
-              groupFiles?.receive(id, data);
-              statuses?.receive(id, data);
-            } else {
-              groupFiles?.receive(id, data);
-              statuses?.receive(id, data);
             }
+            files?.receive(id, data);
+            groupFiles?.receive(id, data);
+            statuses?.receive(id, data);
           });
         },
         onLog: (line) => {

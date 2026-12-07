@@ -11,6 +11,8 @@
 
 import {
   PROTOCOL_VERSION,
+  ROOM_CODE_LENGTH,
+  codeAlphabet,
   type ClientMessage,
   type ServerMessage,
 } from "@protocol";
@@ -19,6 +21,26 @@ export { PROTOCOL_VERSION };
 
 /** `idle`: no join attempted yet, or stopped deliberately (leave, fatal join error). */
 export type SignalingState = "idle" | "connecting" | "online" | "reconnecting" | "dead";
+
+/**
+ * A fresh room code from the unambiguous protocol alphabet. The code is the
+ * only thing standing between a room and the rest of the LAN, so it uses the
+ * CSPRNG with rejection sampling (no modulo bias), not Math.random.
+ */
+export function newRoomCode(
+  random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
+): string {
+  const alphabet = codeAlphabet();
+  const limit = 256 - (256 % alphabet.length);
+  let code = "";
+  while (code.length < ROOM_CODE_LENGTH) {
+    for (const byte of random(new Uint8Array(16))) {
+      if (byte < limit) code += alphabet[byte % alphabet.length];
+      if (code.length === ROOM_CODE_LENGTH) break;
+    }
+  }
+  return code;
+}
 
 /** Port the signaling server listens on while the app runs from the Vite dev server. */
 export const DEV_SIGNALING_PORT = 8443;

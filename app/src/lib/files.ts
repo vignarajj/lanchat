@@ -688,17 +688,13 @@ export class FileTransferManager {
       const active = this.activeIncoming ? this.incoming.get(this.activeIncoming) : undefined;
       if (active && active.peerId === peerId && active.record.state === "receiving") {
         void this.rejectIncoming(active, "malformed chunk");
-      } else {
-        this.events.onNotice?.("dropped malformed file chunk");
       }
       return;
     }
     const { header, payload } = decoded;
     const incoming = this.incoming.get(header.transferId);
-    if (!incoming || incoming.peerId !== peerId || incoming.record.state !== "receiving") {
-      this.events.onNotice?.("dropped unsolicited file chunk");
-      return;
-    }
+    // Group-file and status chunks share the channel: ignore ones not ours.
+    if (!incoming || incoming.peerId !== peerId || incoming.record.state !== "receiving") return;
     if (header.conversationId !== incoming.record.conversationId) {
       void this.rejectIncoming(incoming, "conversation mismatch");
       return;

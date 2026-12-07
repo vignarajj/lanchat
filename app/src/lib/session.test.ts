@@ -8,6 +8,7 @@ import { LanChatSession } from "./session.ts";
 import { SignalingClient, type SignalingSocket } from "./signaling.ts";
 import { MemoryChatStorage } from "./storage-memory.ts";
 import type { Profile } from "./profile.ts";
+import { conversationIdFor } from "./wire.ts";
 
 class StubSessionDescription {
   constructor(init: RTCSessionDescriptionInit) {
@@ -34,9 +35,20 @@ class FakeSocket implements SignalingSocket {
   }
 }
 
+interface FakeChannel {
+  readyState: RTCDataChannelState;
+  bufferedAmount: number;
+  sent: unknown[];
+  onopen: (() => void) | null;
+  onmessage: ((ev: { data: unknown }) => void) | null;
+  send(data: unknown): void;
+  close(): void;
+}
+
 interface FakePc {
   closed: boolean;
   channels: number;
+  channel: FakeChannel | null;
   connectionState: RTCPeerConnectionState;
   signalingState: RTCSignalingState;
   remoteDescription: RTCSessionDescriptionInit | null;
@@ -50,6 +62,7 @@ function fakePc(): FakePc & RTCPeerConnection {
   const pc: FakePc & Record<string, unknown> = {
     closed: false,
     channels: 0,
+    channel: null,
     connectionState: "new",
     signalingState: "stable",
     remoteDescription: null,
@@ -61,7 +74,21 @@ function fakePc(): FakePc & RTCPeerConnection {
     ondatachannel: null,
     createDataChannel() {
       pc.channels += 1;
-      return { readyState: "connecting", close() {} };
+      const channel: FakeChannel = {
+        readyState: "connecting",
+        bufferedAmount: 0,
+        sent: [],
+        onopen: null,
+        onmessage: null,
+        send(data) {
+          channel.sent.push(data);
+        },
+        close() {
+          channel.readyState = "closed";
+        },
+      };
+      pc.channel = channel;
+      return channel;
     },
     async setRemoteDescription(desc: RTCSessionDescriptionInit) {
       pc.remoteDescription = desc;
@@ -191,6 +218,35 @@ describe("LanChatSession pair recovery", () => {
     });
     await flush();
     expect(pcs.length).toBe(1);
+    await session.leave();
+  });
+});
+
+describe("LanChatSession frame routing", () => {
+  it("routes a direct file offer to the file manager", async () => {
+    const { session, pcs } = await joinedSession();
+    const channel = pcs[0]!.channel!;
+    channel.readyState = "open";
+    channel.onopen?.();
+    const base = { v: 1, room: "ABC234", sender: "bob", ts: Date.now() };
+    const deliver = (frame: object) => channel.onmessage?.({ data: JSON.stringify(frame) });
+    deliver({ ...base, kind: "hello", id: "h1", conversationId: "", nick: "Bob", avatar: "" });
+    await flush();
+    deliver({
+      ...base,
+      kind: "file-offer",
+      id: "t1",
+      conversationId: conversationIdFor("alice", "bob"),
+      name: "notes.txt",
+      size: 5,
+      fileType: "text/plain",
+      sha256: "a".repeat(64),
+      chunkSize: 16 * 1024,
+      totalChunks: 1,
+    });
+    await flush();
+    await flush();
+    expect(session.offers.map((f) => f.id)).toEqual(["t1"]);
     await session.leave();
   });
 });

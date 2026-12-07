@@ -3,6 +3,7 @@ import {
   AVATAR_MAX_CHARS,
   loadProfile,
   newProfile,
+  profileSaved,
   safeAvatar,
   saveProfile,
   updateProfile,
@@ -84,5 +85,13 @@ describe("theme", () => {
     };
     expect(applyTheme("light", doc as unknown as Document, true)).toBe("light");
     expect(attrs.get("data-theme")).toBe("light");
+  });
+
+  it("reports whether a profile was ever saved", () => {
+    const storage = memoryStorage();
+    expect(profileSaved(storage)).toBe(false);
+    expect(profileSaved(null)).toBe(false);
+    saveProfile(newProfile(1), storage);
+    expect(profileSaved(storage)).toBe(true);
   });
 });

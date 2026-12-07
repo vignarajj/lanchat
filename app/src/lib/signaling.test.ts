@@ -8,7 +8,9 @@ import {
   RECONNECT_WINDOW_MS,
   SignalingClient,
   defaultSignalingUrl,
+  newRoomCode,
 } from "./signaling.ts";
+import { codeAlphabet, validRoomCode } from "@protocol";
 
 class FakeSocket {
   sent: unknown[] = [];
@@ -228,5 +230,25 @@ describe("defaultSignalingUrl", () => {
 
   it("falls back to localhost without a location", () => {
     expect(defaultSignalingUrl(null, false)).toBe("wss://localhost:8443");
+  });
+});
+
+describe("newRoomCode", () => {
+  it("produces valid codes from the unambiguous alphabet", () => {
+    for (let i = 0; i < 200; i++) {
+      const code = newRoomCode();
+      expect(validRoomCode(code)).toBe(true);
+      for (const ch of code) expect(codeAlphabet()).toContain(ch);
+    }
+  });
+
+  it("rejects biased bytes instead of folding them", () => {
+    // 248..255 would bias the first letters; they must be skipped.
+    let call = 0;
+    const code = newRoomCode((bytes) => {
+      bytes.fill(call++ === 0 ? 255 : 0);
+      return bytes;
+    });
+    expect(code).toBe(codeAlphabet()[0]!.repeat(6));
   });
 });

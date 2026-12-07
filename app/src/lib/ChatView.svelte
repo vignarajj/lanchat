@@ -2,6 +2,8 @@
   import { untrack } from "svelte";
   import type { Conversation, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
   import Avatar from "./Avatar.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import { HUE_TEXT, hueFor } from "./hue.ts";
 
   let {
     conversation,
@@ -59,8 +61,60 @@
     [
       ...messages.map((message) => ({ kind: "msg" as const, key: message.id, ts: message.ts, message })),
       ...files.map((file) => ({ kind: "file" as const, key: file.id, ts: file.createdAt, file })),
-    ].sort((a, b) => a.ts - b.ts || a.key.localeCompare(b.key)),
+      // Stable sort on time only: ties keep the incoming order, and messages
+      // arrive already in sender sequence (byMessageOrder). Breaking ties by
+      // random id reordered bursts that landed in the same millisecond.
+    ].sort((a, b) => a.ts - b.ts),
   );
+
+  // Date dividers + bubble grouping: consecutive messages from the same
+  // sender within 3 minutes stack tightly and share one timestamp row style.
+  const GROUP_MS = 3 * 60_000;
+  const rows = $derived(
+    items.map((item, i) => {
+      const prev = items[i - 1];
+      const next = items[i + 1];
+      const day = new Date(item.ts).toDateString();
+      const showDate = !prev || new Date(prev.ts).toDateString() !== day;
+      const sameAs = (other: Item | undefined) =>
+        other !== undefined &&
+        other.kind === "msg" &&
+        item.kind === "msg" &&
+        !other.message.system &&
+        !item.message.system &&
+        other.message.direction === item.message.direction &&
+        (other.message.authorId ?? other.message.senderId) === (item.message.authorId ?? item.message.senderId) &&
+        Math.abs(other.ts - item.ts) < GROUP_MS &&
+        new Date(other.ts).toDateString() === day;
+      return { item, showDate, joinPrev: !showDate && sameAs(prev), joinNext: sameAs(next) };
+    }),
+  );
+
+  function dayLabel(ts: number): string {
+    const date = new Date(ts);
+    const today = new Date();
+    if (date.toDateString() === today.toDateString()) return "Today";
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  }
+
+  function clock(ts: number): string {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function fileIcon(file: FileRecord): { icon: IconName; hue: string } {
+    if (file.type.startsWith("image/")) return { icon: "image", hue: "text-hue-pink" };
+    if (file.type.startsWith("video/") || file.type.startsWith("audio/")) return { icon: "play", hue: "text-hue-orange" };
+    if (/zip|tar|gzip|compressed|7z|rar/.test(file.type)) return { icon: "database", hue: "text-hue-amber" };
+    if (file.type === "application/pdf") return { icon: "file", hue: "text-hue-rose" };
+    return { icon: "file", hue: "text-hue-blue" };
+  }
+
+  function tick(message: MessageRecord): IconName {
+    return message.state === "delivered" ? "checks" : message.state === "sent" ? "check" : message.state === "pending" ? "clock" : "alert";
+  }
 
   let text = $state(untrack(() => conversation.draft ?? ""));
   let currentConversation = untrack(() => conversation.id);
@@ -167,122 +221,165 @@
 </script>
 
 <section class="flex h-full min-h-0 min-w-0 flex-col">
-  <header class="flex items-center gap-3 border-b border-line px-3 py-2.5">
-    <button class="rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm md:hidden" onclick={onback} aria-label="Back to conversations">
-      ←
+  <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
+    <button
+      class="grid size-9 place-items-center rounded-xl text-ink-dim transition hover:bg-surface-2 hover:text-ink md:hidden"
+      onclick={onback}
+      aria-label="Back to conversations"
+    >
+      <Icon name="back" size={20} />
     </button>
-    <Avatar avatar={conversation.avatar} nick={conversation.nick} px={38} />
+    <Avatar
+      avatar={conversation.avatar}
+      nick={conversation.nick}
+      seed={group ? conversation.id : conversation.peerId}
+      icon={group && !conversation.avatar ? "groups" : undefined}
+      px={40}
+    />
     <div class="min-w-0 flex-1">
-      <div class="truncate font-semibold">
-        {conversation.nick}
-        {#if group}<span class="ml-1 text-xs font-normal text-ink-dim">· {group.members.length} members</span>{/if}
+      <div class="flex items-baseline gap-2">
+        <span class="truncate font-semibold">{conversation.nick}</span>
+        {#if group}<span class="shrink-0 text-xs text-ink-faint">{group.members.length} members</span>{/if}
       </div>
-      <div class="text-xs {online ? 'text-good' : 'text-ink-dim'}">
-        {#if group}
-          {group.state === "active"
-            ? group.hostId === selfProfileId
-              ? "you are host · relay active"
-              : `host ${memberNick(group.hostId)} · relay active`
-            : group.state === "ended"
-              ? "group ended by host"
-              : "host unavailable"}
+      <div class="flex items-center gap-1.5 text-xs text-ink-dim">
+        {#if typing}
+          <span class="font-medium text-hue-green">typing…</span>
         {:else}
-          {online ? "online · direct channel open" : "offline · reconnect to send"}
+          <span class="size-1.5 rounded-full {online ? 'bg-hue-green' : 'bg-ink-faint'}"></span>
+          <span class="truncate">
+            {#if group}
+              {group.state === "active"
+                ? group.hostId === selfProfileId
+                  ? "You're hosting"
+                  : `Hosted by ${memberNick(group.hostId)}`
+                : group.state === "ended"
+                  ? "Group ended by host"
+                  : "Host unavailable"}
+            {:else}
+              {online ? "Online" : "Offline"}
+            {/if}
+          </span>
         {/if}
-        {#if typing}<span class="text-accent"> · typing…</span>{/if}
       </div>
     </div>
-    <button class="rounded-lg bg-surface-2 px-3 py-1.5 text-xs hover:bg-line" onclick={onexport}>
-      Export
+    <button
+      class="chip size-9 text-hue-blue transition hover:brightness-125"
+      onclick={onexport}
+      title="Export chat (JSON)"
+      aria-label="Export chat"
+    >
+      <Icon name="export" size={18} />
     </button>
-    <button class="rounded-lg bg-surface-2 px-3 py-1.5 text-xs hover:bg-line" onclick={onclear}>
-      Clear
+    <button
+      class="chip size-9 text-hue-rose transition hover:brightness-125"
+      onclick={onclear}
+      title="Clear chat history"
+      aria-label="Clear chat history"
+    >
+      <Icon name="trash" size={18} />
     </button>
   </header>
 
-  <div bind:this={scroller} class="flex-1 space-y-3 overflow-y-auto p-4">
-    {#each items as item (item.key)}
+  <div bind:this={scroller} class="flex-1 overflow-y-auto px-3 py-4 md:px-6">
+    {#each rows as row (row.item.key)}
+      {@const item = row.item}
+      {#if row.showDate}
+        <div class="my-4 flex justify-center first:mt-0">
+          <span class="rounded-full border border-line bg-surface-1 px-3 py-1 text-[11px] font-medium text-ink-dim">
+            {dayLabel(item.ts)}
+          </span>
+        </div>
+      {/if}
       {#if item.kind === "msg"}
         {@const message = item.message}
+        {@const out = message.direction === "out"}
         {#if message.system}
-          <p class="py-1 text-center text-xs text-ink-dim">{message.text}</p>
+          <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
         {:else}
-          <div class="flex {message.direction === 'out' ? 'justify-end' : 'justify-start'}">
+          <div class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
-              class="max-w-[85%] rounded-2xl px-3.5 py-2 {message.direction === 'out'
+              class="max-w-[82%] px-3.5 py-2 md:max-w-[68%] {out
                 ? 'bg-accent text-accent-ink'
-                : 'bg-surface-2 text-ink'}"
+                : 'bg-surface-2 text-ink'} rounded-2xl {out
+                ? `${row.joinPrev ? 'rounded-tr-md' : ''} ${row.joinNext ? 'rounded-br-md' : ''}`
+                : `${row.joinPrev ? 'rounded-tl-md' : ''} ${row.joinNext ? 'rounded-bl-md' : ''}`}"
             >
-              {#if group && message.direction === "in"}
-                <div class="mb-0.5 text-[11px] font-semibold text-ink-dim">
-                  {memberNick(message.authorId ?? message.senderId)}
-                </div>
+              {#if group && !out && !row.joinPrev}
+                {@const author = message.authorId ?? message.senderId}
+                <div class="mb-0.5 text-xs font-semibold {HUE_TEXT[hueFor(author)]}">{memberNick(author)}</div>
               {/if}
-              <p class="whitespace-pre-wrap break-words text-sm">{message.text}</p>
-              <div class="mt-1 flex items-center justify-end gap-2 text-[10px] {message.direction === 'out' ? 'text-accent-ink/75' : 'text-ink-dim'}">
-                <span>{new Date(message.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                {#if message.direction === "out"}
-                  <span title={messageState(message)}>
-                    {message.state === "delivered" ? "✓✓" : message.state === "sent" ? "✓" : message.state === "pending" ? "◷" : "⚠"}
+              <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">{message.text}</p>
+              <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+                <span>{clock(message.ts)}</span>
+                {#if out}
+                  <span title={messageState(message)} class={message.state === "failed" ? "text-hue-rose" : ""}>
+                    <Icon name={tick(message)} size={13} stroke={2.2} />
                   </span>
                 {/if}
               </div>
-              {#if message.direction === "out" && message.state === "failed"}
-                <button
-                  class="mt-1 rounded bg-black/20 px-2 py-0.5 text-[11px] font-semibold"
-                  onclick={() => onretry(message.id)}
-                >
-                  Retry · {message.error ?? "failed"}
-                </button>
-              {/if}
             </div>
           </div>
+          {#if out && message.state === "failed"}
+            <div class="mt-1 flex justify-end">
+              <button
+                class="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-hue-rose hover:bg-hue-rose/10"
+                onclick={() => onretry(message.id)}
+              >
+                <Icon name="retry" size={12} stroke={2.2} /> Not delivered{message.error ? ` (${message.error})` : ""}. Retry
+              </button>
+            </div>
+          {/if}
         {/if}
       {:else}
         {@const file = item.file}
-        <div class="flex {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
-          <div class="w-full max-w-sm rounded-2xl bg-surface-2 p-3">
+        {@const look = fileIcon(file)}
+        <div class="mt-3 flex animate-fade {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
+          <div class="w-full max-w-sm rounded-2xl border border-line bg-surface-1 p-3">
             <div class="flex items-start gap-3">
-              <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-1 text-xl" aria-hidden="true">📎</span>
+              <span class="chip size-11 {look.hue}"><Icon name={look.icon} size={22} /></span>
               <div class="min-w-0 flex-1">
                 <div class="truncate text-sm font-semibold" title={file.name}>{file.name}</div>
-                <div class="text-xs text-ink-dim">{bytes(file.size)} · {file.type}</div>
-                <div class="mt-1 text-xs {file.state === 'failed' || file.state === 'interrupted' ? 'text-bad' : 'text-ink-dim'}">
+                <div class="text-xs text-ink-faint">{bytes(file.size)} · {file.type || "file"}</div>
+                <div class="mt-0.5 text-xs {file.state === 'failed' || file.state === 'interrupted'
+                  ? 'text-hue-rose'
+                  : file.state === 'complete'
+                    ? 'text-hue-green'
+                    : 'text-ink-dim'}">
                   {fileState(file)}
                   {#if file.groupRecipients}<span> · {recipientSummary(file)}</span>{/if}
                 </div>
               </div>
             </div>
             {#if active.has(file.state)}
-              <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-1">
+              <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
                 <div
-                  class="h-full bg-accent transition-[width] duration-200"
+                  class="h-full rounded-full bg-solid-blue transition-[width] duration-200"
                   style={`width:${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`}
                 ></div>
               </div>
             {/if}
-            <div class="mt-2 flex flex-wrap gap-2">
+            <div class="mt-3 flex flex-wrap gap-2 empty:hidden">
               {#if file.direction === "in" && file.state === "waiting"}
-                <button class="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink" onclick={() => onaccept(file.id)}>
-                  Accept
+                <button class="flex items-center gap-1.5 rounded-lg bg-solid-green px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110" onclick={() => onaccept(file.id)}>
+                  <Icon name="download" size={14} /> Accept
                 </button>
-                <button class="rounded-lg bg-surface-1 px-3 py-1 text-xs" onclick={() => ondecline(file.id)}>
-                  Decline
+                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => ondecline(file.id)}>
+                  <Icon name="x" size={14} /> Decline
                 </button>
               {/if}
               {#if active.has(file.state)}
-                <button class="rounded-lg bg-surface-1 px-3 py-1 text-xs" onclick={() => oncancel(file.id)}>
-                  Cancel
+                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => oncancel(file.id)}>
+                  <Icon name="x" size={14} /> Cancel
                 </button>
               {/if}
               {#if file.state === "complete" && file.blob !== undefined}
-                <button class="rounded-lg bg-surface-1 px-3 py-1 text-xs" onclick={() => ondownload(file.id)}>
-                  Download
+                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => ondownload(file.id)}>
+                  <span class="text-hue-blue"><Icon name="download" size={14} /></span> Save
                 </button>
               {/if}
               {#if file.direction === "out" && terminal.has(file.state)}
-                <button class="rounded-lg bg-surface-1 px-3 py-1 text-xs" onclick={() => onretryfile(file.id)}>
-                  Retry from zero
+                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => onretryfile(file.id)}>
+                  <span class="text-hue-amber"><Icon name="retry" size={14} /></span> Send again
                 </button>
               {/if}
             </div>
@@ -290,29 +387,43 @@
         </div>
       {/if}
     {:else}
-      <p class="py-10 text-center text-sm text-ink-dim">No messages yet. Say hello.</p>
+      <div class="grid h-full place-items-center text-center">
+        <div class="animate-fade">
+          <Avatar
+            avatar={conversation.avatar}
+            nick={conversation.nick}
+            seed={group ? conversation.id : conversation.peerId}
+            icon={group && !conversation.avatar ? "groups" : undefined}
+            px={64}
+          />
+          <p class="mt-3 font-semibold">{group ? conversation.nick : `Say hi to ${conversation.nick}`}</p>
+          <p class="mt-1 text-sm text-ink-dim">Messages stay on your devices.</p>
+        </div>
+      </div>
     {/each}
   </div>
 
-  <div class="border-t border-line p-3">
+  <div class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
-      <p class="mb-2 text-xs text-warn">Peer offline — sending is disabled. Your draft is kept.</p>
+      <p class="mb-2 flex items-center gap-1.5 text-xs text-hue-amber">
+        <Icon name="info" size={14} /> {conversation.nick} is offline. Your draft is saved.
+      </p>
     {/if}
     <div class="flex items-end gap-2">
       <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
       <button
-        class="rounded-xl bg-surface-2 px-3 py-2.5 text-sm disabled:opacity-40"
+        class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
         disabled={!online || attachDisabled}
-        title={attachDisabled ? "Finish the current transfer first" : "Send a file (≤25 MiB)"}
+        title={attachDisabled ? "Finish the current transfer first" : "Send a file (up to 25 MiB)"}
         onclick={() => fileInput?.click()}
         aria-label="Attach file"
       >
-        📎
+        <Icon name="paperclip" size={20} />
       </button>
       <textarea
         bind:this={composer}
-        class="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl bg-surface-2 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
-        placeholder={online ? "Message" : "Reconnect to send"}
+        class="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-line bg-surface-1 px-4 py-2.5 text-[15px] transition outline-none placeholder:text-ink-faint focus:border-ink-faint disabled:opacity-50"
+        placeholder={online ? "Message" : "Waiting for them to come online"}
         aria-label="Message"
         rows="1"
         disabled={!online}
@@ -321,13 +432,14 @@
         onkeydown={keydown}
       ></textarea>
       <button
-        class="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-40"
+        class="grid size-11 shrink-0 place-items-center rounded-full bg-solid-blue text-white transition hover:brightness-110 disabled:bg-surface-3 disabled:text-ink-faint"
         disabled={!online || text.trim().length === 0}
         onclick={submit}
+        aria-label="Send message"
+        title="Send (Enter)"
       >
-        Send
+        <Icon name="send" size={20} stroke={2.2} />
       </button>
     </div>
-    <p class="mt-1.5 text-[11px] text-ink-dim">Enter to send · Shift+Enter for a new line · files ≤25 MiB</p>
   </div>
 </section>

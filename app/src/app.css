@@ -1,20 +1,85 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens.
+ *
+ * The theme itself is strictly neutral: black / white / greys only. Colour is
+ * reserved for meaning and personality — icons, avatars, badges, presence and
+ * a few action buttons — via the `hue-*` (tinted text/icons, per-theme shade)
+ * and `solid-*` (filled buttons with white content, same in both themes)
+ * palettes. Dark is the default; light overrides the same variables.
+ */
 @theme {
-  /* Dark baseline (plan §8 visual baseline: #0F172A/#1E293B family). */
-  --color-surface-0: #0b1220;
-  --color-surface-1: #111a2c;
-  --color-surface-2: #1a2540;
-  --color-line: #24304e;
-  --color-ink: #e6edf7;
-  --color-ink-dim: #8fa3c0;
-  --color-accent: #6366f1;
-  --color-accent-ink: #ffffff;
-  --color-good: #34d399;
-  --color-warn: #fbbf24;
-  --color-bad: #f87171;
+  /* Neutral surfaces (dark). */
+  --color-surface-0: #000000;
+  --color-surface-1: #0c0c0c;
+  --color-surface-2: #171717;
+  --color-surface-3: #232323;
+  --color-line: #222222;
+  --color-line-strong: #333333;
+  --color-ink: #fafafa;
+  --color-ink-dim: #a3a3a3;
+  --color-ink-faint: #737373;
 
-  --radius-card: 1rem;
+  /* Primary action = inverted ink (white on dark, black on light). */
+  --color-accent: #fafafa;
+  --color-accent-ink: #0a0a0a;
+
+  /* Hue palette for icons, avatars and tinted text (dark: 400 shades). */
+  --color-hue-blue: #60a5fa;
+  --color-hue-violet: #a78bfa;
+  --color-hue-green: #34d399;
+  --color-hue-amber: #fbbf24;
+  --color-hue-rose: #fb7185;
+  --color-hue-cyan: #22d3ee;
+  --color-hue-orange: #fb923c;
+  --color-hue-pink: #f472b6;
+
+  /* Filled buttons carry white content; ≥4.5:1 in both themes. */
+  --color-solid-blue: #2563eb;
+  --color-solid-violet: #7c3aed;
+  --color-solid-green: #047857;
+  --color-solid-rose: #e11d48;
+
+  /* Semantic aliases. */
+  --color-good: var(--color-hue-green);
+  --color-warn: var(--color-hue-amber);
+  --color-bad: var(--color-hue-rose);
+
+  --radius-card: 1.25rem;
+
+  --animate-rise: rise 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade: fade 160ms ease-out;
+  --animate-pop: pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 :root {
@@ -23,42 +88,94 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-surface-0: #f3f5fa;
-  --color-surface-1: #ffffff;
-  --color-surface-2: #e9edf5;
-  --color-line: #d4dcea;
-  --color-ink: #182238;
-  --color-ink-dim: #5a6b87;
-  --color-accent: #4f46e5;
+  --color-surface-0: #ffffff;
+  --color-surface-1: #fafafa;
+  --color-surface-2: #f2f2f2;
+  --color-surface-3: #e8e8e8;
+  --color-line: #ececec;
+  --color-line-strong: #d6d6d6;
+  --color-ink: #0a0a0a;
+  --color-ink-dim: #5c5c5c;
+  --color-ink-faint: #8a8a8a;
+
+  --color-accent: #0a0a0a;
   --color-accent-ink: #ffffff;
-  --color-good: #047857;
-  --color-warn: #b45309;
-  --color-bad: #b91c1c;
+
+  /* Light: 600/700 shades so tinted text stays ≥4.5:1 on white. */
+  --color-hue-blue: #2563eb;
+  --color-hue-violet: #7c3aed;
+  --color-hue-green: #047857;
+  --color-hue-amber: #b45309;
+  --color-hue-rose: #e11d48;
+  --color-hue-cyan: #0e7490;
+  --color-hue-orange: #c2410c;
+  --color-hue-pink: #db2777;
 }
 
 html,
 body {
   color: var(--color-ink);
   background: var(--color-surface-0);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 #app {
   min-height: 100dvh;
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
 }
 
-button,
-input,
-textarea {
-  font: inherit;
+/*
+ * Element defaults live in the base layer so utilities can override them.
+ * (Unlayered rules beat Tailwind's utility layer: an unlayered
+ * `button { font: inherit }` silently cancelled every text-* size on buttons.)
+ */
+@layer base {
+  button:not(:disabled),
+  label[for],
+  summary {
+    cursor: pointer;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-solid-blue);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-hue-blue) 35%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /* Text fields show focus with their own border instead of a second ring. */
+  input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+/* Quiet, neutral scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* Tinted icon chip: `chip text-hue-blue` gives a soft blue square. */
+@utility chip {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
