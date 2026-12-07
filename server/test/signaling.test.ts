@@ -13,7 +13,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
 import { serveStatic, startServer, type RunningServer } from "../src/index.ts";
-import { MAX_CONNECTIONS_PER_IP, MAX_FRAME_BYTES, PROTOCOL_VERSION } from "../src/protocol.ts";
+import {
+  FRAME_LIMIT,
+  FRAME_VIOLATION_LIMIT,
+  FRAME_WINDOW_MS,
+  MAX_CONNECTIONS_PER_IP,
+  MAX_FRAME_BYTES,
+  PROTOCOL_VERSION,
+} from "../src/protocol.ts";
 
 let server: RunningServer;
 let store: RoomStore;
@@ -28,8 +35,8 @@ interface Client {
   closed: () => Promise<number>;
 }
 
-function connect(headers?: Record<string, string>): Promise<Client> {
-  const socket = new WebSocket(`wss://${SIGNAL_WS_HOST}:${server.port}`, {
+function connect(headers?: Record<string, string>, port = server.port): Promise<Client> {
+  const socket = new WebSocket(`wss://${SIGNAL_WS_HOST}:${port}`, {
     rejectUnauthorized: false,
     headers,
   });
@@ -96,6 +103,23 @@ interface JoinedMsg {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Ping and wait for the pong. The server answers a ping only after reading
+ * every frame sent before it, so this is a barrier: whatever those frames
+ * made the server send has already arrived.
+ */
+function roundTrip(client: Client): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onClose = (code: number) => reject(new Error(`socket closed (${code}) before pong`));
+    client.ws.once("close", onClose);
+    client.ws.once("pong", () => {
+      client.ws.off("close", onClose);
+      resolve();
+    });
+    client.ws.ping(); // throws, and so rejects, if the socket is already closed
+  });
+}
 
 beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "lanchat-test-"));
@@ -229,23 +253,44 @@ describe("signaling", () => {
     await solo.close();
   });
 
-  it("throttles frame floods without dropping the connection outright", async () => {
+  it("drops a frame flood with one warning and keeps the connection open", async () => {
     const solo = await connect();
     await joinRoom(solo, "CCC444", "flooder");
-    for (let i = 0; i < 140; i++) {
-      solo.send({ type: "leave" });
-    }
-    const saw = solo.next<{ code: string }>("error");
-    const throttled = await Promise.race([
-      (async () => {
-        for (const _ of Array.from({ length: 200 })) await sleep(1);
-        return { code: "none" };
-      })(),
-      saw.catch(() => ({ code: "none" })),
-    ]);
-    expect(["throttled", "none"]).toContain(throttled.code); // server stays alive either way
-    expect(solo.ws.readyState).toBeLessThanOrEqual(1); // OPEN or CONNECTING — not CLOSING/CLOSED
+    let warnings = 0;
+    solo.ws.on("message", (data) => {
+      const msg = JSON.parse(data.toString()) as { type: string; code?: string };
+      if (msg.type === "error" && msg.code === "throttled") warnings += 1;
+    });
+    // join + 140 leaves: 21 frames over the limit in one window.
+    for (let i = 0; i < 140; i++) solo.send({ type: "leave" });
+    await expect(solo.next("error")).resolves.toMatchObject({ code: "throttled" });
+    await roundTrip(solo);
+    expect(warnings).toBe(1);
+    expect(solo.ws.readyState).toBe(WebSocket.OPEN);
     await solo.close();
+  });
+
+  it("closes the socket with 1008 after five violating windows", async () => {
+    let now = 1_000_000;
+    const local = await startServer(new RoomStore(() => now), {
+      key: readFileSync(path.join(scratch, "key.pem")),
+      cert: readFileSync(path.join(scratch, "cert.pem")),
+    });
+    try {
+      const flooder = await connect(undefined, local.port);
+      await joinRoom(flooder, "CCC445", "flooder");
+      for (let window = 1; window <= FRAME_VIOLATION_LIMIT; window++) {
+        for (let i = 0; i < FRAME_LIMIT + 5; i++) flooder.send({ type: "leave" });
+        await expect(flooder.next("error")).resolves.toMatchObject({ code: "throttled" });
+        if (window === FRAME_VIOLATION_LIMIT) break;
+        await roundTrip(flooder);
+        expect(flooder.ws.readyState).toBe(WebSocket.OPEN);
+        now += FRAME_WINDOW_MS;
+      }
+      expect(await flooder.closed()).toBe(1008);
+    } finally {
+      await local.stop();
+    }
   });
 
   it("caps rooms at five peers (group = 5 including host)", async () => {

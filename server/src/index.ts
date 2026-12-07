@@ -47,7 +47,11 @@ interface Client {
   frameTimes: number[];
   /** Windows in which the client exceeded the frame limit. */
   throttleViolations: number;
-  throttleWarned: boolean;
+  /**
+   * End of the current violating window. Frames dropped before this time
+   * belong to a violation already counted and warned about.
+   */
+  throttledUntil: number;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -273,33 +277,38 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         misses: 0,
         frameTimes: [],
         throttleViolations: 0,
-        throttleWarned: false,
+        throttledUntil: 0,
       };
       clients.set(id, client);
 
       socket.on("message", (data) => {
-        // Throttle (plan §9 1.2): sliding window, drop + warn, terminate on
+        // Throttle (plan §9 1.2): sliding window, drop + warn, close on
         // repeat abuse. Protocol-level pings/pongs are not counted here.
+        // A burst counts once: the first dropped frame opens a violating
+        // window of FRAME_WINDOW_MS, and frames dropped inside it are
+        // discarded silently. Only FRAME_VIOLATION_LIMIT such windows close
+        // the socket.
+        if (socket.readyState !== socket.OPEN) return;
         const t = nowMs();
         client.frameTimes = client.frameTimes.filter((ts) => t - ts < FRAME_WINDOW_MS);
         if (client.frameTimes.length >= FRAME_LIMIT) {
+          if (t < client.throttledUntil) return;
+          client.throttledUntil = t + FRAME_WINDOW_MS;
           client.throttleViolations += 1;
-          if (!client.throttleWarned) {
-            client.throttleWarned = true;
-            send(client, {
-              type: "error",
-              code: "throttled",
-              message: "too many messages; slow down",
-            });
-          }
+          send(client, {
+            type: "error",
+            code: "throttled",
+            message: "too many messages; slow down",
+          });
           if (client.throttleViolations >= FRAME_VIOLATION_LIMIT) {
-            client.socket.terminate();
-            return;
+            // close() queues the 1008 behind the warning; terminate only if
+            // the client never answers it.
+            socket.close(1008, "throttled");
+            setTimeout(() => socket.terminate(), CLOSE_FLUSH_MS).unref();
           }
           return;
         }
         client.frameTimes.push(t);
-        client.throttleWarned = false;
 
         let parsed: ClientMessage | null;
         try {

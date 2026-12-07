@@ -92,11 +92,12 @@ export const MAX_ROOMS = 200;
 /**
  * Per-connection data-frame throttle (plan §9 1.2 "origin/payload checks +
  * throttling"). Sliding 10 s window; over-limit frames are dropped with one
- * `throttled` error per window, repeated violations terminate the socket.
+ * `throttled` error per violating window. A violating window starts at the
+ * first dropped frame and lasts FRAME_WINDOW_MS, so one burst counts once.
  */
 export const FRAME_WINDOW_MS = 10_000;
 export const FRAME_LIMIT = 120;
-/** Terminates the connection after this many violating windows. */
+/** Closes the connection (1008) after this many violating windows. */
 export const FRAME_VIOLATION_LIMIT = 5;
 
 /**

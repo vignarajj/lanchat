@@ -46,7 +46,7 @@ documented separately in `payload-events.md`.
 | bad-code | room code malformed | join rejected |
 | unknown-peer | relay target not in the sender's room | error only |
 | closed | sender is not in a room | error only |
-| throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; 5 windows of abuse → terminated |
+| throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
 

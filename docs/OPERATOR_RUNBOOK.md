@@ -120,7 +120,7 @@ configure for a pilot.
 | --- | --- | --- |
 | Signaling frame size (`MAX_FRAME_BYTES`) | 64 KiB | Socket closed with code 1009. Real SDP offers are a few KiB. |
 | Open sockets per IP (`MAX_CONNECTIONS_PER_IP`) | 16 | Upgrade refused with HTTP 429. A slot frees when the socket closes. |
-| Frame rate (`FRAME_LIMIT`) | 120 per 10 s | Extra frames dropped with a `throttled` error; repeated abuse terminates the socket. |
+| Frame rate (`FRAME_LIMIT`) | 120 per 10 s | Extra frames dropped, with one `throttled` error per 10 s violating window; the fifth violating window closes the socket (1008). |
 
 The constants live in `server/src/protocol.ts`. If a device behind one
 address (for example a shared host running many tabs) hits the 429, close
