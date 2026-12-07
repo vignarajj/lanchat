@@ -513,9 +513,9 @@ export class FileTransferManager {
       return;
     }
     const frame = decodeFrame(data);
-    if (!frame || frame.kind === "hello" || frame.kind === "msg" || frame.kind === "ack" || frame.kind === "typing") {
-      return;
-    }
+    // Only direct file frames are ours; chat, group (incl. group-file-*) and
+    // status frames are routed to their own managers.
+    if (!frame || !frame.kind.startsWith("file-")) return;
     if (frame.room !== this.room) return;
     if (frame.sender !== this.peerProfileId(peerId)) {
       this.events.onNotice?.("dropped file frame with spoofed sender");

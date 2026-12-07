@@ -4,7 +4,13 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { SignalingClient } from "./signaling.ts";
-import { PeerPair, politeSide } from "./peer.ts";
+import {
+  PAIR_RESTART_CAP_MS,
+  PeerPair,
+  classifyRelay,
+  pairRestartDelay,
+  politeSide,
+} from "./peer.ts";
 
 // A description-like object: tests only ever read `.type`/`.sdp` off these.
 type DescLike = RTCSessionDescriptionInit & { toJSON?: () => string };
@@ -166,5 +172,67 @@ describe("peer lifecycle", () => {
     expect(pc.closed).toBe(true);
     expect(() => pair.handleDescription({ desc: { type: "offer", sdp: "x" }, createdAt: Date.now() })).not.toThrow();
     void vi;
+  });
+
+  it("stamps every relay with its pair instance and binds the first remote instance", async () => {
+    const { pair, rec, pc } = makePair("p1", "p2");
+    pc.pendingLocalType = "answer";
+    await pair.handleCandidate({ candidate: { candidate: "c1", sdpMid: "0", sdpMLineIndex: 0 }, instance: "remote-1" });
+    expect(pair.remoteInstance).toBe("remote-1");
+    await pair.handleDescription({ desc: { type: "offer", sdp: "v=0" }, createdAt: Date.now(), instance: "remote-1" });
+    const answer = rec.relays.find((r) => r.kind === "sdp");
+    expect((answer?.payload as { instance: string }).instance).toBe(pair.instance);
+    expect(pair.instance.length).toBeGreaterThan(0);
+    expect(makePair("p1", "p2").pair.instance).not.toBe(pair.instance);
+  });
+
+  it("ignores relays once disposed", async () => {
+    const { pair, pc } = makePair("p1", "p2");
+    pair.dispose();
+    expect(pair.disposed).toBe(true);
+    await pair.handleDescription({ desc: { type: "offer", sdp: "x" }, createdAt: Date.now() });
+    await pair.handleCandidate({ candidate: { candidate: "c" } });
+    expect(pc.remoteDescription).toBeNull();
+    expect(pc.addedCandidates).toEqual([]);
+  });
+});
+
+describe("relay classification (failed-pair recovery)", () => {
+  const offer = (instance?: string) => ({ desc: { type: "offer", sdp: "x" }, createdAt: 1, instance });
+  const answer = (instance?: string) => ({ desc: { type: "answer", sdp: "x" }, createdAt: 1, instance });
+  const ice = (instance?: string) => ({ candidate: { candidate: "c" }, instance });
+  const live = { disposed: false, remoteInstance: "r1" as string | undefined };
+
+  it("drops anything from peers outside the roster", () => {
+    expect(classifyRelay(live, "sdp", offer("r1"), false)).toBe("drop");
+  });
+
+  it("delivers frames for the current remote instance and from older clients", () => {
+    expect(classifyRelay(live, "sdp", answer("r1"), true)).toBe("deliver");
+    expect(classifyRelay(live, "ice", ice("r1"), true)).toBe("deliver");
+    expect(classifyRelay(live, "ice", ice(), true)).toBe("deliver");
+    expect(classifyRelay({ disposed: false, remoteInstance: undefined }, "sdp", offer("r9"), true)).toBe("deliver");
+  });
+
+  it("replaces the pair when a new remote instance offers", () => {
+    expect(classifyRelay(live, "sdp", offer("r2"), true)).toBe("replace");
+  });
+
+  it("re-creates a missing or failed pair on an incoming offer, else drops", () => {
+    expect(classifyRelay(undefined, "sdp", offer("r2"), true)).toBe("replace");
+    expect(classifyRelay({ disposed: true, remoteInstance: "r1" }, "sdp", offer("r1"), true)).toBe("replace");
+    expect(classifyRelay(undefined, "ice", ice("r2"), true)).toBe("drop");
+    expect(classifyRelay({ disposed: true, remoteInstance: "r1" }, "sdp", answer("r1"), true)).toBe("drop");
+  });
+
+  it("drops stale answers and candidates from a superseded remote instance", () => {
+    expect(classifyRelay(live, "sdp", answer("r0"), true)).toBe("drop");
+    expect(classifyRelay(live, "ice", ice("r0"), true)).toBe("drop");
+  });
+
+  it("backs off restarts up to a cap", () => {
+    expect(pairRestartDelay(0)).toBe(1_000);
+    expect(pairRestartDelay(1)).toBe(2_000);
+    expect(pairRestartDelay(10)).toBe(PAIR_RESTART_CAP_MS);
   });
 });

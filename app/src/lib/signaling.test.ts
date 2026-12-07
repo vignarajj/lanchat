@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION,
   RECONNECT_WINDOW_MS,
   SignalingClient,
+  defaultSignalingUrl,
 } from "./signaling.ts";
 
 class FakeSocket {
@@ -77,6 +78,31 @@ describe("SignalingClient", () => {
     vi.useRealTimers();
   });
 
+  it("starts idle until a join is attempted", () => {
+    const { client, sockets } = makeClient();
+    expect(client.getState().state).toBe("idle");
+    expect(sockets.length).toBe(0);
+  });
+
+  it("returns to idle on a deliberate stop of a live session", () => {
+    const { client, sockets } = makeClient();
+    const states: string[] = [];
+    client.onState = (s) => states.push(s);
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    client.stop();
+    expect(client.getState().state).toBe("idle");
+    expect(states.at(-1)).toBe("idle");
+  });
+
+  it("marks a taken-over session dead, not idle", () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.push({ type: "session-taken", message: "another tab joined with your nick" });
+    expect(client.getState().state).toBe("dead");
+  });
+
   it("sends a pv-stamped join once the socket opens", async () => {
     const { client, sockets } = makeClient();
     client.connect("wss://x", "ABC234", "op1");
@@ -140,7 +166,8 @@ describe("SignalingClient", () => {
     expect(errors).toContain("room-full");
     await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS + 10);
     expect(sockets.length).toBe(1); // no new attempts
-    expect(client.getState().state).toBe("connecting"); // never went online
+    // Never went online; the join form is idle again, not stuck "connecting".
+    expect(client.getState().state).toBe("idle");
   });
 
   it("treats session-taken as fatal and reports it", () => {
@@ -186,5 +213,20 @@ describe("SignalingClient", () => {
     await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS + 10);
     expect(sockets.length).toBe(1);
     expect(client.getState().state).toBe("dead");
+  });
+});
+
+describe("defaultSignalingUrl", () => {
+  it("uses the page origin (including a custom port) for the bundled app", () => {
+    expect(defaultSignalingUrl({ hostname: "10.0.0.5", host: "10.0.0.5:8543" }, false)).toBe("wss://10.0.0.5:8543");
+    expect(defaultSignalingUrl({ hostname: "chat.lan", host: "chat.lan" }, false)).toBe("wss://chat.lan");
+  });
+
+  it("points the Vite dev server at the separate signaling port", () => {
+    expect(defaultSignalingUrl({ hostname: "10.0.0.5", host: "10.0.0.5:5174" }, true)).toBe("wss://10.0.0.5:8443");
+  });
+
+  it("falls back to localhost without a location", () => {
+    expect(defaultSignalingUrl(null, false)).toBe("wss://localhost:8443");
   });
 });

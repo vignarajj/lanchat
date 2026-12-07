@@ -409,6 +409,9 @@ export class Messenger {
       this.handleHello(peerId, frame);
       return;
     }
+    // Every DataChannel frame fans out to all managers; file, group and
+    // status frames belong to their own managers and are not anomalies here.
+    if (frame.kind !== "msg" && frame.kind !== "ack" && frame.kind !== "typing") return;
     const peer = this.peers.get(peerId);
     if (!peer) {
       this.events.onNotice?.("dropped payload before identity handshake");

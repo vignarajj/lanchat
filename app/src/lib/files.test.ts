@@ -168,6 +168,33 @@ async function expectStoredBytes(storage: MemoryChatStorage, id: string, expecte
 }
 
 describe("FileTransferManager", () => {
+  it("ignores chat, group and status frames without raising notices", () => {
+    const notices: string[] = [];
+    const m = new FileTransferManager({
+      storage: new MemoryChatStorage(),
+      profile: alice,
+      room: "ABC234",
+      peerForConversation: () => "pB",
+      peerProfileId: (peerId) => (peerId === "pB" ? bob.id : undefined),
+      transport: {
+        isOpen: () => true,
+        send: () => true,
+        bufferedAmount: () => 0,
+        waitForDrain: () => Promise.resolve(),
+        maxMessageSize: () => 0,
+      },
+      events: { onNotice: (text) => notices.push(text) },
+    });
+    const base = { v: 1, room: "ABC234", sender: bob.id, ts: 1 };
+    m.receive("pB", JSON.stringify({ ...base, kind: "status-request", id: "s1", conversationId: "", via: bob.id }));
+    m.receive("pB", JSON.stringify({
+      ...base, kind: "group-file-cancel", id: "t1", conversationId: "grp:x", via: bob.id,
+      authorId: bob.id, recipientId: alice.id, reason: "x",
+    }));
+    m.receive("pB", JSON.stringify({ ...base, kind: "typing", id: "y1", conversationId: "dm", typing: true }));
+    expect(notices).toEqual([]);
+  });
+
   it("sends no bytes before consent", async () => {
     const h = fileHarness();
     const source = new TestFile("hello.txt", pattern(1000), "text/plain");

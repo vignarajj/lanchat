@@ -17,7 +17,25 @@ import {
 
 export { PROTOCOL_VERSION };
 
-export type SignalingState = "connecting" | "online" | "reconnecting" | "dead";
+/** `idle`: no join attempted yet, or stopped deliberately (leave, fatal join error). */
+export type SignalingState = "idle" | "connecting" | "online" | "reconnecting" | "dead";
+
+/** Port the signaling server listens on while the app runs from the Vite dev server. */
+export const DEV_SIGNALING_PORT = 8443;
+
+/**
+ * Default signaling URL for the join form. The production bundle serves the
+ * app and WSS from one origin, so the page's own host (including any
+ * non-default PORT) is right; only the split-origin dev setup (Vite on its
+ * own port) points at the separate signaling port.
+ */
+export function defaultSignalingUrl(
+  loc: { hostname: string; host: string } | null,
+  dev: boolean,
+): string {
+  if (!loc || !loc.hostname) return `wss://localhost:${DEV_SIGNALING_PORT}`;
+  return dev ? `wss://${loc.hostname}:${DEV_SIGNALING_PORT}` : `wss://${loc.host}`;
+}
 
 export const RECONNECT_WINDOW_MS = 30_000;
 const BACKOFF_BASE_MS = 500;
@@ -98,7 +116,7 @@ export class SignalingClient {
     return this.phase;
   }
 
-  private phase: SignalingState = "connecting";
+  private phase: SignalingState = "idle";
   private clockOffsetMs = 0;
 
   /** Server-relative clock for room-scoped expiry (statuses). */
@@ -139,7 +157,10 @@ export class SignalingClient {
 
   stop(): void {
     this.stopped = true;
+    // A dropped session that is abandoned is "room lost"; anything else
+    // (leave, fatal join error, takeover) returns the join form to idle.
     if (this.phase === "reconnecting") this.setState("dead", "stopped");
+    else if (this.phase !== "idle" && this.phase !== "dead") this.setState("idle");
     this.reconnecting = false;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -196,6 +217,8 @@ export class SignalingClient {
           break;
         case "session-taken":
           this.handlers.onTaken?.(msg.message);
+          // Losing the seat is terminal for this tab: "dead", not "idle".
+          this.setState("dead", msg.message);
           this.stop();
           break;
         case "error":

@@ -8,14 +8,52 @@
 // - DataChannel state is exposed per peer for the join screen.
 
 import type { SignalingClient } from "./signaling.ts";
+import { randomId } from "./profile.ts";
 
 export const OFFER_TTL_MS = 60_000;
+/** Backoff for recreating a pair whose ICE/DTLS connection failed. */
+export const PAIR_RESTART_BASE_MS = 1_000;
+export const PAIR_RESTART_CAP_MS = 15_000;
+
+export function pairRestartDelay(attempt: number): number {
+  return Math.min(PAIR_RESTART_CAP_MS, PAIR_RESTART_BASE_MS * 2 ** Math.max(0, attempt));
+}
+
+/**
+ * What to do with one SDP/ICE relay frame from a room peer.
+ * Every relay payload carries the sender's pair `instance` id, so a peer that
+ * tore down a failed connection and started a fresh one is recognisable:
+ * - deliver: frame belongs to the current pair;
+ * - replace: a new remote pair is offering — drop ours and answer with a new one;
+ * - drop:    stale frame from a superseded pair, or nothing to apply it to.
+ * Payloads without an instance (older clients) are always delivered.
+ */
+export type RelayAction = "deliver" | "replace" | "drop";
+
+export function classifyRelay(
+  pair: { disposed: boolean; remoteInstance: string | undefined } | undefined,
+  kind: "sdp" | "ice",
+  payload: unknown,
+  inRoster: boolean,
+): RelayAction {
+  if (!inRoster) return "drop";
+  const p = payload as { desc?: { type?: unknown }; instance?: unknown } | null;
+  const isOffer = kind === "sdp" && p?.desc?.type === "offer";
+  if (!pair || pair.disposed) return isOffer ? "replace" : "drop";
+  const instance = typeof p?.instance === "string" ? p.instance : undefined;
+  if (instance && pair.remoteInstance && instance !== pair.remoteInstance) {
+    return isOffer ? "replace" : "drop";
+  }
+  return "deliver";
+}
 
 export type ChannelState = "connecting" | "open" | "closed" | "failed";
 
 interface DescriptionPayload {
   desc: { type: "offer" | "answer" | "pranswer" | "rollback"; sdp: string };
   createdAt: number;
+  /** Sender's pair instance id (see classifyRelay). */
+  instance: string;
 }
 
 export interface PeerEvents {
@@ -39,7 +77,10 @@ export class PeerPair {
   private ignoreOffer = false;
   private settingAnswer = false;
   private pendingCandidates: RTCIceCandidateInit[] = [];
-  private disposed = false;
+  private isDisposed = false;
+  /** Identifies this connection attempt in every relay payload we send. */
+  readonly instance = randomId();
+  private remote: string | undefined;
 
   constructor(
     private readonly signaling: SignalingClient,
@@ -53,7 +94,7 @@ export class PeerPair {
 
     this.pc.onicecandidate = (ev) => {
       if (ev.candidate) {
-        this.signaling.relay(this.peerId, "ice", { candidate: ev.candidate.toJSON() });
+        this.signaling.relay(this.peerId, "ice", { candidate: ev.candidate.toJSON(), instance: this.instance });
       }
     };
     this.pc.onnegotiationneeded = () => {
@@ -102,8 +143,24 @@ export class PeerPair {
     return this.pc.connectionState === "failed" ? "failed" : "connecting";
   }
 
+  get disposed(): boolean {
+    return this.isDisposed;
+  }
+
+  /** The remote pair instance this pair is bound to, once one was seen. */
+  get remoteInstance(): string | undefined {
+    return this.remote;
+  }
+
+  private bindRemote(payload: unknown): void {
+    const instance = (payload as { instance?: unknown } | null)?.instance;
+    if (this.remote === undefined && typeof instance === "string" && instance.length > 0) {
+      this.remote = instance;
+    }
+  }
+
   private async negotiate(): Promise<void> {
-    if (this.disposed) return;
+    if (this.isDisposed) return;
     try {
       this.makingOffer = true;
       await this.pc.setLocalDescription();
@@ -111,6 +168,7 @@ export class PeerPair {
         this.signaling.relay(this.peerId, "sdp", {
           desc: { type: this.pc.localDescription.type, sdp: this.pc.localDescription.sdp },
           createdAt: Date.now(),
+          instance: this.instance,
         } satisfies DescriptionPayload);
       }
     } catch (err) {
@@ -121,6 +179,7 @@ export class PeerPair {
   }
 
   async handleDescription(payload: unknown): Promise<void> {
+    if (this.isDisposed) return;
     const p = payload as { desc?: { type: "offer" | "answer"; sdp: string }; createdAt?: number };
     if (!p?.desc || typeof p.createdAt !== "number") return;
     // Stale offers expire silently (plan §Bounds: offers expire 60s).
@@ -138,6 +197,7 @@ export class PeerPair {
       this.events.onLog?.(`ignored glare from ${this.peerId} (impolite)`);
       return;
     }
+    this.bindRemote(payload);
     try {
       this.settingAnswer = p.desc.type === "answer";
       await this.pc.setRemoteDescription(new RTCSessionDescription(p.desc));
@@ -148,6 +208,7 @@ export class PeerPair {
           this.signaling.relay(this.peerId, "sdp", {
             desc: { type: this.pc.localDescription.type, sdp: this.pc.localDescription.sdp },
             createdAt: Date.now(),
+            instance: this.instance,
           } satisfies DescriptionPayload);
         }
       }
@@ -168,9 +229,11 @@ export class PeerPair {
   }
 
   async handleCandidate(payload: unknown): Promise<void> {
+    if (this.isDisposed) return;
     const p = payload as { candidate?: RTCIceCandidateInit };
     const init = p?.candidate;
     if (!init) return;
+    this.bindRemote(payload);
     if (this.pc.remoteDescription && !this.settingAnswer) {
       await this.applyCandidate(init);
     } else {
@@ -200,7 +263,7 @@ export class PeerPair {
   }
 
   dispose(): void {
-    this.disposed = true;
+    this.isDisposed = true;
     this.dc?.close();
     this.pc.close();
   }

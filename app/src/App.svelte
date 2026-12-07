@@ -362,6 +362,7 @@
   }
 
   const stateLabel: Record<SignalingState, string> = {
+    idle: "not connected",
     connecting: "connecting",
     online: "online",
     reconnecting: "reconnecting…",

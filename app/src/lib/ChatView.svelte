@@ -66,6 +66,19 @@
   let currentConversation = untrack(() => conversation.id);
   let scroller = $state<HTMLDivElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
+  let composer = $state<HTMLTextAreaElement | null>(null);
+
+  $effect(() => {
+    // Opening a chat should let you type straight away. Only on devices with
+    // a precise pointer: on touch screens this would pop the keyboard over
+    // the history the user opened the chat to read.
+    void conversation.id;
+    const el = composer;
+    if (!el || typeof matchMedia === "undefined" || !matchMedia("(pointer: fine)").matches) return;
+    queueMicrotask(() => {
+      if (!el.disabled) el.focus({ preventScroll: true });
+    });
+  });
 
   $effect(() => {
     if (conversation.id !== currentConversation) {
@@ -297,6 +310,7 @@
         📎
       </button>
       <textarea
+        bind:this={composer}
         class="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl bg-surface-2 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent disabled:opacity-50"
         placeholder={online ? "Message" : "Reconnect to send"}
         aria-label="Message"

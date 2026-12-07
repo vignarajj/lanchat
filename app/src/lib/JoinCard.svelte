@@ -2,10 +2,10 @@
   // Join flow with the plan §9 1.3 contract visible: every signaling state,
   // every server error code, and the room-lost/manual-retry UX are surfaced.
   import { untrack } from "svelte";
-  import type { SignalingState } from "./signaling.ts";
+  import { defaultSignalingUrl, type SignalingState } from "./signaling.ts";
 
   let url = $state(
-    `wss://${typeof location !== "undefined" && location.hostname ? location.hostname : "localhost"}:8443`,
+    defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV),
   );
   let code = $state("");
 
@@ -30,6 +30,7 @@
   };
 
   const stateHint: Record<SignalingState, string> = {
+    idle: "",
     connecting: "Connecting to signaling…",
     online: "Signaling online",
     reconnecting: "Signaling dropped — retrying within the 30s window…",
@@ -89,9 +90,11 @@
     {phase === "reconnecting" ? "Reconnecting…" : phase === "connecting" ? "Connecting…" : "Create / Join"}
   </button>
 
-  <p class="text-xs {phase === 'online' ? 'text-good' : phase === 'dead' ? 'text-bad' : 'text-warn'}">
-    {stateHint[phase]}{stateDetail ? ` · ${stateDetail}` : ""}
-  </p>
+  {#if stateHint[phase]}
+    <p class="text-xs {phase === 'online' ? 'text-good' : phase === 'dead' ? 'text-bad' : 'text-warn'}">
+      {stateHint[phase]}{stateDetail ? ` · ${stateDetail}` : ""}
+    </p>
+  {/if}
 
   {#if taken}
     <p class="rounded-lg bg-surface-2 px-3 py-2 text-xs text-warn">{taken}</p>

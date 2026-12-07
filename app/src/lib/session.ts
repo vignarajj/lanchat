@@ -3,7 +3,7 @@
 // rules stay in the headless modules.
 
 import { SignalingClient, type SignalingState } from "./signaling.ts";
-import { PeerPair, type ChannelState } from "./peer.ts";
+import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
 import { PROTOCOL_VERSION, type PeerInfo } from "@protocol";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
@@ -51,10 +51,13 @@ export interface SessionOptions {
   storage?: ChatStorage;
   openDb?: OpenDbOptions;
   events?: SessionEvents;
+  /** Test seams: a fake signaling client and RTCPeerConnection factory. */
+  signaling?: SignalingClient;
+  pcFactory?: (config: RTCConfiguration) => RTCPeerConnection;
 }
 
 export class LanChatSession {
-  readonly signaling = new SignalingClient();
+  readonly signaling: SignalingClient;
   profile: Profile;
   storage: ChatStorage | null;
   messenger: Messenger | null = null;
@@ -64,7 +67,7 @@ export class LanChatSession {
   statusManager: StatusManager | null = null;
   controls: DataControls | null = null;
 
-  phase: SignalingState = "connecting";
+  phase: SignalingState = "idle";
   stateDetail = "";
   self: { id: string; nick: string } | null = null;
   room = "";
@@ -77,12 +80,18 @@ export class LanChatSession {
   offers: FileRecord[] = [];
 
   private readonly pairs = new Map<string, PeerPair>();
+  /** Pending re-creation of pairs whose connection failed, by peer id. */
+  private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly restartAttempts = new Map<string, number>();
+  private readonly pcFactory: ((config: RTCConfiguration) => RTCPeerConnection) | undefined;
   private readonly events: SessionEvents;
   private readonly openDbOptions: OpenDbOptions;
   private dbReady: Promise<void> | null = null;
   private roomReady: Promise<void> = Promise.resolve();
 
   constructor(options: SessionOptions = {}) {
+    this.signaling = options.signaling ?? new SignalingClient();
+    this.pcFactory = options.pcFactory;
     this.profile = options.profile ?? loadProfile();
     this.storage = options.storage ?? null;
     this.openDbOptions = options.openDb ?? {};
@@ -153,7 +162,17 @@ export class LanChatSession {
       this.emit();
     };
     this.signaling.onRelay = (msg) => {
-      const pair = this.pairs.get(msg.from.id);
+      const id = msg.from.id;
+      const inRoster = this.self !== null && id !== this.self.id && this.peers.some((p) => p.id === id);
+      let pair = this.pairs.get(id);
+      const action = classifyRelay(pair, msg.kind, msg.payload, inRoster);
+      if (action === "drop") return;
+      if (action === "replace") {
+        // The remote side started a fresh connection (after a failure on its
+        // end, or ours): answer it with a fresh pair instead of the dead one.
+        if (pair) this.dropPair(id, pair);
+        pair = this.createPair(id, false);
+      }
       if (msg.kind === "sdp") void pair?.handleDescription(msg.payload);
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
@@ -372,30 +391,49 @@ export class LanChatSession {
     if (!this.self) return;
     for (const [id, pair] of [...this.pairs]) {
       if (!roster.some((p) => p.id === id)) {
-        pair.dispose();
-        this.pairs.delete(id);
+        this.dropPair(id, pair);
         delete this.channelStates[id];
-        this.messenger?.handlePeerClose(id);
-        this.files?.handlePeerClose(id);
       }
+    }
+    for (const id of [...this.restartTimers.keys()]) {
+      if (!roster.some((p) => p.id === id)) this.clearRestart(id);
     }
     for (const peer of roster) {
       if (peer.id === this.self.id || this.pairs.has(peer.id)) continue;
-      const pair = new PeerPair(this.signaling, peer.id, this.self.id, {
+      // The higher id offers; the lower id answers (see politeSide).
+      this.createPair(peer.id, this.self.id > peer.id);
+    }
+  }
+
+  /** Build, wire and register a pair for one room peer. */
+  private createPair(peerId: string, offer: boolean): PeerPair {
+    if (!this.self) throw new Error("not in a room");
+    this.clearRestartTimer(peerId);
+    const pair: PeerPair = new PeerPair(
+      this.signaling,
+      peerId,
+      this.self.id,
+      {
         onChannelState: (id, state) => {
+          // A superseded pair can still report its own teardown; ignore it.
+          if (this.pairs.get(id) !== pair) return;
           this.channelStates = { ...this.channelStates, [id]: state };
           this.log = [`channel ${state} → ${id}`, ...this.log].slice(0, 12);
           if (state === "closed" || state === "failed") {
             this.messenger?.handlePeerClose(id);
             this.files?.handlePeerClose(id);
           }
+          if (state === "failed") this.scheduleRestart(id, pair);
           this.emit();
         },
         onOpen: (id, channel) => {
+          if (this.pairs.get(id) !== pair) return;
+          this.restartAttempts.delete(id);
           channel.bufferedAmountLowThreshold = 256 * 1024;
           this.messenger?.announce(id);
         },
         onData: (id, data) => {
+          if (this.pairs.get(id) !== pair) return;
           const messenger = this.messenger;
           const files = this.files;
           const groups = this.groupManager;
@@ -419,10 +457,54 @@ export class LanChatSession {
           this.log = [line, ...this.log].slice(0, 12);
           this.emit();
         },
-      });
-      this.pairs.set(peer.id, pair);
-      if (this.self.id > peer.id) pair.offer();
-    }
+      },
+      this.pcFactory,
+    );
+    this.pairs.set(peerId, pair);
+    this.channelStates = { ...this.channelStates, [peerId]: "connecting" };
+    if (offer) pair.offer();
+    return pair;
+  }
+
+  /** Tear down one pair and fail anything in flight on it. */
+  private dropPair(peerId: string, pair: PeerPair): void {
+    if (this.pairs.get(peerId) === pair) this.pairs.delete(peerId);
+    pair.dispose();
+    this.messenger?.handlePeerClose(peerId);
+    this.files?.handlePeerClose(peerId);
+  }
+
+  /**
+   * A failed pair is never reused: forget it, then rebuild it after a backoff
+   * while the peer is still in the room. Either side may be the only one that
+   * noticed the failure, so the rebuilt pair always offers: the remote sees a
+   * new pair instance and replaces its own (classifyRelay), and a collision
+   * between two fresh pairs is settled by the usual polite/impolite rule.
+   */
+  private scheduleRestart(peerId: string, failed: PeerPair): void {
+    if (this.pairs.get(peerId) === failed) this.pairs.delete(peerId);
+    this.clearRestartTimer(peerId);
+    const attempt = this.restartAttempts.get(peerId) ?? 0;
+    this.restartAttempts.set(peerId, attempt + 1);
+    const timer = setTimeout(() => {
+      this.restartTimers.delete(peerId);
+      if (!this.self || this.phase !== "online" || this.pairs.has(peerId)) return;
+      if (!this.peers.some((p) => p.id === peerId)) return;
+      this.createPair(peerId, true);
+      this.emit();
+    }, pairRestartDelay(attempt));
+    this.restartTimers.set(peerId, timer);
+  }
+
+  private clearRestartTimer(peerId: string): void {
+    const timer = this.restartTimers.get(peerId);
+    if (timer) clearTimeout(timer);
+    this.restartTimers.delete(peerId);
+  }
+
+  private clearRestart(peerId: string): void {
+    this.clearRestartTimer(peerId);
+    this.restartAttempts.delete(peerId);
   }
 
   async join(url: string, roomCode: string, nick: string): Promise<void> {
@@ -464,6 +546,8 @@ export class LanChatSession {
     this.signaling.stop();
     for (const pair of this.pairs.values()) pair.dispose();
     this.pairs.clear();
+    for (const id of [...this.restartTimers.keys()]) this.clearRestart(id);
+    this.restartAttempts.clear();
     this.messenger?.dispose();
     this.files?.dispose();
     this.groupManager?.dispose();
@@ -479,7 +563,8 @@ export class LanChatSession {
     this.channelStates = {};
     this.self = null;
     this.room = "";
-    this.phase = "connecting";
+    this.phase = "idle";
+    this.stateDetail = "";
     this.emit();
   }
 

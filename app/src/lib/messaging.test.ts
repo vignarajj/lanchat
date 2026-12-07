@@ -128,6 +128,28 @@ describe("Messenger", () => {
     expect(h.a.getMessages(h.convA)).toEqual([]);
   });
 
+  it("ignores file, group and status frames without raising notices", async () => {
+    const notices: string[] = [];
+    const a = new Messenger({
+      storage: new MemoryChatStorage(),
+      profile: alice,
+      room: "ABC234",
+      transport: { isOpen: () => true, send: () => true },
+      events: { onNotice: (text) => notices.push(text) },
+    });
+    const base = { v: 1, room: "ABC234", sender: bob.id, ts: 1 };
+    a.receive("pB", JSON.stringify({ ...base, kind: "hello", id: "h1", conversationId: "", nick: "Bob", avatar: "" }));
+    // Frames that belong to the status, group and group-file managers.
+    a.receive("pB", JSON.stringify({ ...base, kind: "status-request", id: "s1", conversationId: "", via: bob.id }));
+    a.receive("pB", JSON.stringify({ ...base, kind: "group-typing", id: "g1", conversationId: "grp:x", via: bob.id, typing: true }));
+    expect(notices).toEqual([]);
+    // A real anomaly on a direct frame is still reported.
+    a.receive("pB", JSON.stringify({
+      ...base, kind: "msg", id: "m1", conversationId: "grp:x", seq: 0, text: "hi",
+    }));
+    expect(notices).toEqual(["dropped frame for another conversation"]);
+  });
+
   it("exchanges 100 messages each way with sender sequence and no duplicates", async () => {
     const h = await harness();
     for (let i = 0; i < 100; i++) {
