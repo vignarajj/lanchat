@@ -301,6 +301,13 @@ describe("GroupFileManager", () => {
       "profile-0": "complete",
       "profile-2": "complete",
     });
+    // The host's own view counts itself too, not only the members it relays to.
+    await waitFor(() => peers[0]!.files.record(record.id)?.groupRecipients?.["profile-2"] === "complete");
+    expect(peers[0]!.files.record(record.id)?.groupRecipients).toEqual({
+      "profile-0": "complete",
+      "profile-2": "complete",
+    });
+    expect((await peers[0]!.storage.getFile(record.id))?.groupRecipients?.["profile-0"]).toBe("complete");
     const stored = await peers[2]!.storage.getFile(record.id);
     expect(await sha256Hex(await stored!.blob!.arrayBuffer())).toBe(await sha256Hex(bytes));
   });

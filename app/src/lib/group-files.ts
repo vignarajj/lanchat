@@ -571,6 +571,11 @@ export class GroupFileManager {
     if (!incoming || incoming.record.state !== "waiting") return;
     incoming.record.state = "receiving";
     incoming.record.updatedAt = this.now();
+    // Host relaying this file: its own row in the recipient summary. The
+    // relay state itself flips below, right before the queued chunks drain.
+    if (incoming.record.groupRecipients?.[this.profile.id]) {
+      incoming.record.groupRecipients[this.profile.id] = "accepted";
+    }
     await this.persist(incoming.record);
     this.sendToHostOrAuthor(this.getGroup(incoming.groupId)!, {
       v: 1,
@@ -656,6 +661,7 @@ export class GroupFileManager {
       this.clearTimer(this.stallTimers, transferId);
       incoming.record.state = "cancelled";
       incoming.record.error = reason;
+      this.markHostRecipient(transferId, "failed");
       await this.persist(incoming.record);
       this.releaseIncoming(transferId);
       this.emitChange();
@@ -732,11 +738,13 @@ export class GroupFileManager {
       record.blob = blob;
       record.error = undefined;
       record.updatedAt = this.now();
+      this.markHostRecipient(record.id, "complete");
       await this.storage.putFile(record);
     } catch (error) {
       record.state = "failed";
       record.error = "storage";
       delete record.blob;
+      this.markHostRecipient(record.id, "failed");
       await this.persist(record);
       this.events.onStorageError?.("putFile", error);
       this.sendComplete(incoming, false, "storage");
@@ -769,11 +777,24 @@ export class GroupFileManager {
     });
   }
 
+  /**
+   * The host is also a recipient of a file it relays. Its outcome only
+   * reaches the author by frame, so record it in the host's own summary.
+   */
+  private markHostRecipient(id: string, next: RecipientState): void {
+    const relay = this.relays.get(id);
+    const state = relay?.recipients.get(this.profile.id);
+    if (!relay || !state) return;
+    state.state = next;
+    relay.record.groupRecipients![this.profile.id] = next;
+  }
+
   private async failIncoming(incoming: Incoming, reason: string): Promise<void> {
     this.clearTimer(this.stallTimers, incoming.record.id);
     this.clearTimer(this.offerTimers, incoming.record.id);
     incoming.record.state = reason === "disconnected" ? "interrupted" : "failed";
     incoming.record.error = reason;
+    this.markHostRecipient(incoming.record.id, "failed");
     incoming.record.updatedAt = this.now();
     await this.persist(incoming.record);
     this.releaseIncoming(incoming.record.id);
