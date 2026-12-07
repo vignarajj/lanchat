@@ -635,7 +635,13 @@ export class LanChatSession {
   }
 
   async listFiles(conversationId: string): Promise<FileRecord[]> {
-    return (await this.storage?.listFiles(conversationId)) ?? [];
+    const stored = (await this.storage?.listFiles(conversationId)) ?? [];
+    // Progress is persisted only every few chunks: prefer the live record of
+    // an active transfer so the progress bar stays current.
+    return stored.map((record) => {
+      const live = this.files?.record(record.id) ?? this.groupFiles?.record(record.id);
+      return live ? { ...live } : record;
+    });
   }
 
   async exportJSON(scope: { type: "all" } | { type: "chat"; conversationId: string }): Promise<string> {

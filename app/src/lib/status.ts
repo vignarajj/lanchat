@@ -5,6 +5,7 @@
 // while the author is online. Expiry is 24 h from server-relative publish
 // time; expired blobs are removed on receive/view/resume/cleanup.
 
+import { paceAfter, SendPacer, yieldTask } from "./progress.ts";
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, StatusRecord } from "./storage.ts";
@@ -65,7 +66,7 @@ interface IncomingStatus {
 }
 
 const HIGH_WATER = 128 * 1024;
-const defaultYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const defaultYield = yieldTask;
 
 export function validCaption(caption: unknown): caption is string {
   return typeof caption === "string" && [...caption.trim()].length <= STATUS_CAPTION_MAX;
@@ -232,6 +233,7 @@ export class StatusManager {
     if (!this.transport.send(peerId, encodeFrame(offer))) return;
     const bytes = new Uint8Array(await record.blob.arrayBuffer());
     let index = 0;
+    const pacer = new SendPacer(() => this.now());
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       if (!this.transport.isOpen(peerId)) return;
       if (this.transport.bufferedAmount(peerId) > HIGH_WATER) {
@@ -242,7 +244,7 @@ export class StatusManager {
         return;
       }
       index += 1;
-      await this.yield();
+      await paceAfter(pacer, payload.length, this.yield);
     }
     this.transport.send(
       peerId,

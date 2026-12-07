@@ -8,6 +8,7 @@
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, FileRecord, GroupRecord } from "./storage.ts";
+import { paceAfter, ProgressThrottle, SendPacer, yieldTask } from "./progress.ts";
 import {
   CHUNK_BYTES,
   MAX_FILE_BYTES,
@@ -110,7 +111,7 @@ export interface GroupFileOptions {
   yield?: () => Promise<void>;
 }
 
-const defaultYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const defaultYield = yieldTask;
 
 function recipient(state: RecipientState = "pending"): RecipientSend {
   return { state, offset: 0, nextIndex: 0, pumping: false, queue: [], queuedBytes: 0, endPending: false, endSent: false };
@@ -126,6 +127,8 @@ export class GroupFileManager {
   private readonly now: () => number;
   private readonly stallMs: number;
   private readonly yield: () => Promise<void>;
+  /** Coalesces per-chunk progress refreshes (see progress.ts). */
+  private readonly progressTick = new ProgressThrottle(() => this.now());
 
   private outgoing = new Map<string, Outgoing>();
   private relays = new Map<string, Relay>();
@@ -325,6 +328,7 @@ export class GroupFileManager {
   private async pumpMemberAuthor(outgoing: Outgoing): Promise<void> {
     if (outgoing.pumping) return;
     outgoing.pumping = true;
+    const pacer = new SendPacer(() => this.now());
     try {
       const group = this.getGroup(outgoing.groupId);
       const hostPeer = group ? this.transport.peerIdForProfile(group.hostId) : undefined;
@@ -349,8 +353,8 @@ export class GroupFileManager {
         if (outgoing.nextIndex % PROGRESS_EVERY === 0 || outgoing.offset >= outgoing.record.size) {
           await this.persist(outgoing.record);
         }
-        this.emitChange();
-        await this.yield();
+        if (this.progressTick.ready(outgoing.offset >= outgoing.record.size)) this.emitChange();
+        await paceAfter(pacer, payload.length, this.yield);
       }
       if (outgoing.cancelled) return;
       this.sendToPeer(hostPeer, {
@@ -382,6 +386,7 @@ export class GroupFileManager {
     const peerId = this.transport.peerIdForProfile(profileId);
     if (!state || !peerId || state.pumping || state.state !== "accepted") return;
     state.pumping = true;
+    const pacer = new SendPacer(() => this.now());
     try {
       while (!outgoing.cancelled && state.state === "accepted" && state.offset < outgoing.record.size) {
         if (!this.transport.isOpen(peerId)) throw new Error("disconnected");
@@ -403,7 +408,7 @@ export class GroupFileManager {
         if (accepted.length > 0) {
           outgoing.record.progress = Math.min(...accepted.map((r) => r.offset));
         }
-        await this.yield();
+        await paceAfter(pacer, payload.length, this.yield);
       }
       if (outgoing.cancelled || state.state !== "accepted") return;
       this.sendToPeer(peerId, {
@@ -626,7 +631,7 @@ export class GroupFileManager {
       await this.persist(incoming.record);
     }
     this.armStallTimer(incoming.record.id);
-    this.emitChange();
+    if (this.progressTick.ready(incoming.expectedIndex >= incoming.record.totalChunks)) this.emitChange();
   }
 
   private async finishIncoming(incoming: Incoming): Promise<void> {
@@ -1118,6 +1123,7 @@ export class GroupFileManager {
       if (relay.nextIndex % PROGRESS_EVERY === 0 || relay.nextIndex >= relay.record.totalChunks) {
         void this.persist(relay.record);
       }
+      let recipientFailed = false;
       for (const [profileId, state] of relay.recipients) {
         if (state.state === "declined" || state.state === "failed" || state.state === "complete") continue;
         if (profileId === this.profile.id) {
@@ -1131,6 +1137,7 @@ export class GroupFileManager {
           state.queue.push(new Uint8Array(payload));
           state.queuedBytes += payload.length;
           if (state.queuedBytes > RELAY_QUEUE_MAX) {
+            recipientFailed = true;
             state.state = "failed";
             state.queue = [];
             state.queuedBytes = 0;
@@ -1172,7 +1179,9 @@ export class GroupFileManager {
           this.queueFor(relay, state, payload);
         }
       }
-      this.emitChange();
+      if (recipientFailed || this.progressTick.ready(relay.nextIndex >= relay.record.totalChunks)) {
+        this.emitChange();
+      }
       return;
     }
     const incoming = this.incoming.get(header.transferId);
@@ -1204,6 +1213,7 @@ export class GroupFileManager {
     const peerId = this.transport.peerIdForProfile(profileId);
     if (!state || !peerId || state.pumping || state.state !== "accepted") return;
     state.pumping = true;
+    const pacer = new SendPacer(() => this.now());
     try {
       while (state.state === "accepted" && (state.queue.length > 0 || state.endPending)) {
         if (!this.transport.isOpen(peerId)) throw new Error("disconnected");
@@ -1237,7 +1247,7 @@ export class GroupFileManager {
           throw new Error("disconnected");
         }
         state.nextIndex += 1;
-        await this.yield();
+        await paceAfter(pacer, chunk.length, this.yield);
       }
     } catch {
       state.state = "failed";

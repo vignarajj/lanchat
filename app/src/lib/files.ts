@@ -11,6 +11,7 @@
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, FileRecord } from "./storage.ts";
+import { paceAfter, ProgressThrottle, SendPacer, yieldTask } from "./progress.ts";
 import {
   CHUNK_BYTES,
   FILE_TYPE_FALLBACK,
@@ -93,7 +94,7 @@ interface Incoming {
   expectedIndex: number;
 }
 
-const defaultYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const defaultYield = yieldTask;
 
 export class FileTransferManager {
   private readonly storage: ChatStorage;
@@ -106,6 +107,8 @@ export class FileTransferManager {
   private readonly now: () => number;
   private readonly stallMs: number;
   private readonly yield: () => Promise<void>;
+  /** Coalesces per-chunk progress refreshes (see progress.ts). */
+  private readonly progressTick = new ProgressThrottle(() => this.now());
 
   private outgoing = new Map<string, Outgoing>();
   private incoming = new Map<string, Incoming>();
@@ -379,6 +382,7 @@ export class FileTransferManager {
   private async pump(outgoing: Outgoing): Promise<void> {
     if (outgoing.pumping) return;
     outgoing.pumping = true;
+    const pacer = new SendPacer(() => this.now());
     try {
       while (
         !outgoing.cancelled &&
@@ -414,9 +418,9 @@ export class FileTransferManager {
         ) {
           await this.persistFile(outgoing.record);
         }
-        this.emitChange();
-        // Yield so text/ack frames interleave with the transfer.
-        await this.yield();
+        if (this.progressTick.ready(outgoing.offset >= outgoing.record.size)) this.emitChange();
+        // Pace the send rate and let text/ack frames interleave.
+        await paceAfter(pacer, payload.length, this.yield);
       }
       if (outgoing.cancelled || outgoing.record.state !== "sending") return;
       this.sendControl(outgoing.peerId, {
@@ -727,7 +731,7 @@ export class FileTransferManager {
       void this.persistFile(incoming.record);
     }
     this.armStallTimer(incoming.record.id);
-    this.emitChange();
+    if (this.progressTick.ready(incoming.expectedIndex >= incoming.record.totalChunks)) this.emitChange();
   }
 
   private async handleEnd(
