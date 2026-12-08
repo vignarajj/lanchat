@@ -243,9 +243,10 @@ code cannot be used again. Starting over makes a new code.
 
 ### History file format (export, import and move)
 
-An export is `{version, exportedAt, type, conversations, groups, messages,
-files}`. It also has `profile` (`{id, nick, avatar}`). The all-chats export
-adds `stickers` (custom stickers). Import and move read this format, and
+An export is `{app:"lanchat", version:1, exportedAt, scope, conversations,
+groups, messages, files}`. It also has `profile` (`{id, nick, avatar}`).
+The all-chats export adds `stickers` (custom stickers). A 0.4.0 export has
+no `profile`; on import, the owner is worked out from its chats. Import and move read this format, and
 rebuild every record field by field, dropping anything malformed. They skip:
 
 - disappearing messages and files;

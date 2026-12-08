@@ -20,7 +20,7 @@ const root =
 const port = Number(process.env.PORT ?? 8443);
 const certDir = process.env.CERT_DIR ?? path.join(root, "certs");
 const staticDir = process.env.STATIC_DIR ?? path.join(root, "app", "dist");
-const version = process.env.LANCHAT_VERSION ?? "0.4.0";
+const version = process.env.LANCHAT_VERSION ?? "0.5.0";
 
 const key = readFileSync(path.join(certDir, "key.pem"));
 const cert = readFileSync(path.join(certDir, "cert.pem"));

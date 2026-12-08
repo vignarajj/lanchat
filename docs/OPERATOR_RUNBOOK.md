@@ -50,7 +50,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.4.0","protocol":1,"rooms":0,"linkPreviews":true,"uptimeSeconds":…}
+# {"ok":true,"version":"0.5.0","protocol":1,"rooms":0,"linkPreviews":true,"uptimeSeconds":…}
 ```
 
 From a checkout, `LANCHAT_URL=https://localhost:8443 pnpm verify:bundle`

@@ -568,7 +568,7 @@
   },
   {
     "name": "marked",
-    "version": "18.4.1",
+    "version": "18.4.0",
     "license": "MIT",
     "scope": "runtime",
     "homepage": "https://marked.js.org"

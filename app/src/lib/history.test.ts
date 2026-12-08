@@ -106,6 +106,11 @@ describe("history files", () => {
     expect(moved.takesOver).toBe(true);
     expect(moved.profile).toEqual({ id: "alice", nick: "Alice", avatar: "🦊", createdAt: 5, updatedAt: 9 });
     expect(() => planImport(data, fresh, true)).toThrow("already has chats of its own");
+    // A 0.4.0 export: no profile, no stickers. The id comes from its chats.
+    const { profile: _p, stickers: _s, ...old } = bundle();
+    const older = planImport(parseHistory(old) as HistoryData, fresh, false, 9);
+    expect(older.takesOver).toBe(true);
+    expect(older.profile).toEqual({ id: "alice", nick: "op42", avatar: "", createdAt: 5, updatedAt: 9 });
     const empty = parseHistory(bundle({ conversations: [], groups: [], messages: [], files: [], stickers: [] })) as HistoryData;
     expect(() => planImport(empty, me, false)).toThrow("empty");
   });

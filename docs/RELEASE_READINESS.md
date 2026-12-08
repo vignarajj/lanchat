@@ -1,9 +1,45 @@
-# Release readiness — LAN Chat 0.4.0
+# Release readiness — LAN Chat 0.5.0
 
-Date: 2026-12-04, updated 2026-12-08 · Verdict: **PILOT CANDIDATE —
-release authorization required.** This is not a production-readiness claim.
+Date: 2026-12-08 · Verdict: **PILOT CANDIDATE — release authorization
+required.** This is not a production-readiness claim.
 
-## Changes since this assessment
+## 0.5.0 assessment
+
+0.5.0 adds the eight features in `docs/ROADMAP_0.5.md`, one commit each,
+from `bcd2b9a` to `63b4a56`. `docs/RELEASE_NOTES.md` lists them.
+
+- **Automated checks:** 296 tests, server typecheck and svelte-check pass
+  locally (0 errors, 0 warnings).
+- **Audits:** the network audit passes: the app bundle references no
+  outside URLs. The license report has 136 entries and no
+  GPL/AGPL/LGPL.
+- **Package:** `pnpm package` builds `release/lanchat-0.5.0.tar.gz`. The
+  bundle was extracted to a fresh directory and started on its own port.
+  There, `verify:bundle` passed 8/8 and `/health` reported 0.5.0.
+- **Browser checks:** each feature was checked in headless Chromium on the
+  Mac, with two to four browser profiles talking over the real server.
+  Earlier phases were re-run after each later one.
+
+  | Phase | Checks passed |
+  |---|---|
+  | QR join | 14 |
+  | Room controls | 30 |
+  | Offline delivery | 13 |
+  | Emoji and stickers | 21 |
+  | Previews | 38 |
+  | Link cards | 27, plus a check with `LINK_PREVIEWS=off` |
+  | Disappearing messages | 27, with a fake clock |
+  | History move | 33 |
+- **Schema:** the v4→v5→v6 upgrades, and a blocked upgrade, are covered by
+  tests.
+- **Not done on 0.5.0:** none of the 0.5 features has been run on the Mac +
+  Pixel pair or any other physical device. The five-peer run, the 30-minute
+  soak and the responsive/accessibility audit have not been repeated either.
+  The device evidence below is from 0.4.0.
+
+## 0.4.0 baseline
+
+### Changes since the 0.4.0 device runs
 
 The device evidence below was gathered on `e8dc8a3` (2026-12-04). Fourteen
 commits have landed since then, up to `4a68574`. `docs/RELEASE_NOTES.md`
@@ -21,7 +57,7 @@ group-file relay flow control and a fix for direct file offers.
   and accessibility audit. Direct and group file transfer changed the most,
   so the phase 3 and phase 4 runs matter most.
 
-## Evidence summary
+### Evidence summary
 
 | Gate | Result | Evidence |
 |---|---|---|
@@ -34,10 +70,10 @@ group-file relay flow control and a fix for direct file offers.
 | Automated suite | 114 tests at `e8dc8a3`; 156 at `4a68574`. Typecheck, svelte-check 0/0, build | CI-equivalent local commands; CI on every push to main |
 | Static bundle | health 200, SPA fallback, asset MIME, traversal 404 | `server/test/static.test.ts`, packaged smoke |
 | Responsive/a11y | PASS at 360/390/768/1280; keyboard, focus return, contrast 15.89:1 | `results/phase6-responsive-a11y.json` |
-| Dependency licenses | 100 entries; no GPL/AGPL/LGPL | `docs/DEPENDENCIES.md`, `docs/dependencies.json` |
-| Network references | PASS — no external runtime URLs in the app bundle. Since 0.5 the server can fetch link previews (off with `LINK_PREVIEWS=off`; see `OPERATOR_RUNBOOK.md` §6) | `results/phase6-network-audit.json` |
+| Dependency licenses | 100 entries at 0.4.0, 136 at 0.5.0; no GPL/AGPL/LGPL | `docs/DEPENDENCIES.md`, `docs/dependencies.json` |
+| Network references | PASS — no external runtime URLs in the app bundle, re-run on 0.5.0. Since 0.5 the server can fetch link previews (off with `LINK_PREVIEWS=off`; see `OPERATOR_RUNBOOK.md` §6) | `results/phase6-network-audit.json` |
 
-## Phase 6 checks performed
+### Phase 6 checks performed
 
 - Production bundle builds with `pnpm package`; `node server.mjs` serves the
   built app and signaling on one origin.
@@ -51,11 +87,11 @@ group-file relay flow control and a fix for direct file offers.
   arrows/space/Escape.
 - Network audit: built app references only local assets; no external fonts,
   CDNs, telemetry or image URLs (`results/phase6-network-audit.json`).
-- Schema migration v1→v4 covered by tests; blocked-upgrade UX covered.
+- Schema migration v1→v4 covered by tests (v6 since 0.5.0); blocked-upgrade UX covered.
 - Clean bundle extracted to a fresh directory, started on an isolated port,
   health and app verified.
 
-## Known limitations / residual risk
+### Known limitations / residual risk
 
 - Only two physical devices (Mac, Pixel 3) plus headless profiles were
   available. Five-peer tests used three additional headless Chrome profiles,
@@ -65,7 +101,8 @@ group-file relay flow control and a fix for direct file offers.
   external runtime requests are made by the bundle.
 - Edge, Firefox and Safari are unverified.
 - Storage is best-effort (`persisted: false` on both physical devices);
-  eviction cannot be ruled out. Export is the mitigation.
+  eviction cannot be ruled out. Export, or a history move, is the
+  mitigation.
 - Host loss ends a group by design; no host migration.
 - 24-hour status expiry is a local retention rule, not remote revocation.
 - Five-peer soak: PASS (30m 33s) in `results/phase6-soak.json`; direct
@@ -86,5 +123,11 @@ downgrade across an unreadable schema. Active rooms are lost on restart.
 - [ ] Direct and group file transfer re-checked on Mac + Pixel on the
       current build, or the owner accepts headless-only evidence for the
       changes since `e8dc8a3`.
+- [ ] The 0.5 features checked on Mac + Pixel, or headless-only evidence
+      accepted: QR join from a phone camera, room controls, offline
+      delivery, previews, link cards, disappearing messages and a history
+      move. The camera and certificate steps matter most.
+- [ ] The operator decides whether the server may make link-preview
+      requests to the internet (`LINK_PREVIEWS`).
 
 Until every box is checked, distribute only for internal evaluation.

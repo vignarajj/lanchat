@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Generated 2026-12-08T09:56:40.735Z by `pnpm licenses:report`.
+Generated 2026-12-08T11:49:18.287Z by `pnpm licenses:report`.
 Full machine-readable inventory: `docs/dependencies.json` (136 package-version entries).
 
 ## Direct dependencies
@@ -17,7 +17,7 @@ Full machine-readable inventory: `docs/dependencies.json` (136 package-version e
 | idb | 8.0.4 | runtime | ISC |
 | jsdom | 31.0.1 | build/test | MIT |
 | jsqr | 1.4.0 | build/test | Apache-2.0 |
-| marked | 18.4.1 | runtime | MIT |
+| marked | 18.4.0 | runtime | MIT |
 | pdfjs-dist | 6.5.438 | runtime | Apache-2.0 |
 | svelte | 5.60.0 | runtime | MIT |
 | svelte-check | 4.7.9 | build/test | MIT |

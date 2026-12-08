@@ -1,4 +1,93 @@
-# LAN Chat 0.4.0 — release notes
+# LAN Chat release notes
+
+## 0.5.0
+
+Built on 0.4.0. See `docs/RELEASE_READINESS.md` for the authorization
+checklist, `docs/OPERATOR_RUNBOOK.md` for installation and
+`docs/ROADMAP_0.5.md` for the agreed scope. Each feature landed as its own
+commit on `feature/0.5`.
+
+### New
+
+- **QR join** (`bcd2b9a`): the invite dialog shows a QR code for
+  `/?room=CODE`, which opens the app with the code filled in. A localhost
+  page uses this computer's LAN address. A second QR code downloads the
+  server certificate (`/lanchat.crt`), with Android and iPhone setup steps.
+- **Room controls** (`796f8ac`): the room creator is the owner. Ownership
+  passes to the longest-present member 30 s after the owner leaves. The
+  owner can lock the room, set a passcode (hashed, with an attempt limit),
+  remove a member and pin an announcement. Room state is held in server
+  memory only.
+- **Offline delivery** (`5df3b39`): direct text to someone offline waits on
+  the sender's device ("queued"). It survives a reload and goes out in order
+  when both are next online in any room. Waiting messages can be cancelled.
+  At most 100 per chat. Groups and files still need the other side online.
+- **Emoji and stickers** (`546f5b2`): an emoji picker with search and
+  recents, two built-in sticker packs, and custom stickers made from a
+  photo. Messages of 1–3 emoji show large.
+- **Previews** (`9cfff0d`): pictures, video and audio show inline. PDFs open
+  in a bundled pdf.js viewer, and Markdown renders as sanitized HTML that
+  never loads remote content. Everything can still be downloaded, and the
+  25 MiB cap is unchanged.
+- **Link preview cards** (`a974e2b`): the first link in a message gets a
+  card. When the server can reach the internet, it fetches the title,
+  description and picture for the sender. Without internet, or with
+  `LINK_PREVIEWS=off`, the card shows the site and link. Receivers never
+  fetch anything.
+- **Disappearing messages** (`9a61d38`): direct chats can be set to off,
+  5 minutes, 1 hour, 24 hours or 7 days. Both people see a notice when the
+  setting changes. Messages and files are deleted that long after delivery
+  on both devices, and they are never exported or moved.
+- **History move** (`63b4a56`): Settings → Move to another device shows a
+  QR code. The new device opens it, joins the room and receives the chats,
+  profile and custom stickers straight from the old device. The code works
+  once, for 10 minutes. Settings → Import history merges an export file
+  instead, skipping anything already there. A browser with no chats takes
+  over the moved profile. File bytes are not moved.
+
+### Changed
+
+- Exports now include the profile, and the all-chats export also includes
+  custom stickers, so an export can be imported on another browser.
+- When the same profile joins a room elsewhere, the old session now says
+  "another tab or on another device" (it used to say only "another tab").
+- The server makes one kind of outside request: link previews. It refuses
+  private and local addresses, uses only ports 80 and 443, and limits size,
+  time and rate. `LINK_PREVIEWS=off` turns it off, and `/health` reports
+  the setting.
+
+### Upgrade notes
+
+- IndexedDB schema is now v6: v5 added the sticker store, and v6 added the
+  expiry indexes. Upgrades from v1–v5 are additive. A 0.4.0 bundle (v4)
+  cannot open a v6 database, so roll back only with a copied profile (see
+  `OPERATOR_RUNBOOK.md` §5).
+- Signaling and payload protocols are still v1. Reload every open tab after
+  upgrading, so that each tab runs the same bundle. A 0.4.0 tab ignores the
+  new fields and frames. For example, it would keep a disappearing message
+  instead of deleting it.
+- Export all chats before upgrading a pilot profile. A 0.5.0 browser can
+  import a 0.4.0 export file.
+
+### Known issues and limits
+
+- The 0.5 features were checked with the automated suite (296 tests) and in
+  headless Chromium on the Mac, two to four browser profiles at a time.
+  They have not been run on the Pixel or other physical devices.
+- Offline delivery covers direct text only. Both people must be online in a
+  room at the same time for it to arrive. There is no background delivery,
+  push notification or server-side store.
+- A history move copies chats; it does not sync them. Use one device at a
+  time.
+- Disappearing messages are deleted by each device on its own clock; a
+  modified app could keep them.
+- Link preview content is whatever the site served to the server. The card
+  always shows the link's real host name first.
+- Room controls end with the room or a server restart, and removal bars a
+  browser profile, not a person.
+- The 0.4.0 limits below still apply, except "No offline delivery".
+
+## 0.4.0
 
 Pilot candidate. See `docs/RELEASE_READINESS.md` for the authorization
 checklist and `docs/OPERATOR_RUNBOOK.md` for installation.
@@ -8,7 +97,7 @@ The version is still 0.4.0. The first pilot candidate was `e8dc8a3`
 candidate" landed after it. They pass the automated suite and CI, but the
 device acceptance runs have not been repeated on them.
 
-## Included
+### Included
 
 - Room-code join with versioned signaling, duplicate-tab takeover by
   persistent profile id, bounded reconnect and explicit room-lost UX.
@@ -27,7 +116,7 @@ device acceptance runs have not been repeated on them.
 - Single-origin production bundle with `/health`, versioned `BUILD.json`,
   dependency license inventory and operator/rollback runbook.
 
-## Changes since the first pilot candidate
+### Changes since the first pilot candidate
 
 Fixes that affect pilot users:
 
@@ -78,7 +167,7 @@ Interface and project:
   typecheck, svelte-check, build, audits and packaging on every push to
   main (`afdf94c`, `c8e8b45`).
 
-## Upgrade notes
+### Upgrade notes
 
 - IndexedDB schema is v4. Upgrades from v1/v2/v3 are additive. Do not
   downgrade to a build that cannot read v4.
@@ -91,7 +180,7 @@ Interface and project:
   the app from the same bundle. With mixed versions, group-file relays lose
   the new flow control, and a slow member can fail as before.
 
-## Known issues and limits
+### Known issues and limits
 
 - Storage is best-effort on the qualified devices; eviction is possible.
 - No offline delivery, read receipts, host migration, background delivery
