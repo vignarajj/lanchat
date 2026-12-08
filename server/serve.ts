@@ -1,5 +1,7 @@
 // Production entrypoint: one HTTPS origin serves the built Svelte app and
-// the WSS signaling endpoint. No cloud, no CDN, no external runtime calls.
+// the WSS signaling endpoint. No cloud, no CDN. The only outbound requests
+// are link previews (server/src/link-preview.ts), which LINK_PREVIEWS=off
+// switches off.
 
 import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
@@ -8,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { RoomStore } from "./src/rooms.ts";
 import { PROTOCOL_VERSION } from "./src/protocol.ts";
 import { serveStatic, startServer } from "./src/index.ts";
+import { LinkPreviewer } from "./src/link-preview.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
@@ -22,6 +25,8 @@ const version = process.env.LANCHAT_VERSION ?? "0.4.0";
 const key = readFileSync(path.join(certDir, "key.pem"));
 const cert = readFileSync(path.join(certDir, "cert.pem"));
 
+const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
+
 const store = new RoomStore();
 const staticHandler = serveStatic(staticDir);
 const startedAt = Date.now();
@@ -30,6 +35,7 @@ const running = await startServer(store, {
   key,
   cert,
   port,
+  linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];
     if (url === "/health") {
@@ -43,6 +49,7 @@ const running = await startServer(store, {
           version,
           protocol: PROTOCOL_VERSION,
           rooms: store.size(),
+          linkPreviews,
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         }),
       );
@@ -59,6 +66,7 @@ const lanAddresses = Object.values(networkInterfaces())
 
 console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
 console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
+console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
 for (const address of lanAddresses) {
   console.log(`[lanchat] on the LAN: https://${address}:${running.port}`);
 }

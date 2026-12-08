@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
 import { CERT_PATH, hostLanAddresses, publicCertificates, serveStatic, startServer, type RunningServer } from "../src/index.ts";
 import { request as httpsRequest } from "node:https";
+import { LINK_PREVIEW_PATH, LinkPreviewer } from "../src/link-preview.ts";
 import {
   FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
@@ -632,6 +633,50 @@ describe("LAN addresses for invites", () => {
     for (const address of hostLanAddresses()) {
       expect(address).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
       expect(address.startsWith("127.")).toBe(false);
+    }
+  });
+});
+
+describe("link preview route", () => {
+  async function postPreview(port: number, url: string) {
+    return new Promise<{ status: number; body: { ok: boolean; reason?: string } }>((resolve, reject) => {
+      const req = httpsRequest(
+        {
+          host: SIGNAL_WS_HOST,
+          port,
+          path: LINK_PREVIEW_PATH,
+          method: "POST",
+          rejectUnauthorized: false,
+          headers: { "content-type": "application/json" },
+        },
+        (res) => {
+          let body = "";
+          res.on("data", (c) => (body += c));
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(body) }));
+        },
+      );
+      req.on("error", reject);
+      req.end(JSON.stringify({ url }));
+    });
+  }
+
+  it("is off unless the server is given a previewer, and never reaches private addresses", async () => {
+    const off = await startServer(new RoomStore(), {
+      key: readFileSync(path.join(scratch, "key.pem")),
+      cert: readFileSync(path.join(scratch, "cert.pem")),
+    });
+    const on = await startServer(new RoomStore(), {
+      key: readFileSync(path.join(scratch, "key.pem")),
+      cert: readFileSync(path.join(scratch, "cert.pem")),
+      linkPreviewer: new LinkPreviewer({ enabled: true }),
+    });
+    try {
+      expect(await postPreview(off.port, "https://example.org/")).toEqual({ status: 200, body: { ok: false, reason: "off" } });
+      // The previewer refuses this machine, so the test never leaves it.
+      expect(await postPreview(on.port, "http://127.0.0.1/")).toEqual({ status: 200, body: { ok: false, reason: "blocked" } });
+    } finally {
+      await off.stop();
+      await on.stop();
     }
   });
 });

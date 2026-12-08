@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { RoomStore, type Room } from "./rooms.ts";
+import { LINK_PREVIEW_PATH, LinkPreviewer } from "./link-preview.ts";
 import {
   FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
@@ -248,6 +249,8 @@ export interface ServerOptions {
   maxConnectionsPerIp?: number;
   /** LAN addresses reported to the invite dialog; tests inject fixed ones. */
   lanAddresses?: () => string[];
+  /** Link previews (POST /link-preview). Absent means switched off. */
+  linkPreviewer?: LinkPreviewer;
 }
 
 export interface RunningServer {
@@ -258,6 +261,8 @@ export interface RunningServer {
 
 let nextPeerId = 0;
 
+const DISABLED_PREVIEWS = new LinkPreviewer({ enabled: false });
+
 export function startServer(store: RoomStore, options: ServerOptions): Promise<RunningServer> {
   return new Promise((resolve, reject) => {
     const staticHandler = options.staticHandler ?? serveStatic();
@@ -267,6 +272,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
     }, (req, res) => {
       if (isCertificateRequest(req)) {
         sendCertificate(res, options.cert);
+        return;
+      }
+      if ((req.url ?? "/").split("?")[0] === LINK_PREVIEW_PATH) {
+        (options.linkPreviewer ?? DISABLED_PREVIEWS).handle(req, res);
         return;
       }
       if ((req.url ?? "/").split("?")[0] === LAN_ADDRESSES_PATH && req.method === "GET") {

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
-  import type { Sticker } from "./wire.ts";
+  import type { LinkCard, Sticker } from "./wire.ts";
+  import { firstLink, linkify, plainCard } from "./links.ts";
+  import LinkCardView from "./LinkCardView.svelte";
   import { emojiOnlyCount } from "./emoji.ts";
   import Avatar from "./Avatar.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
@@ -24,6 +26,7 @@
     attachDisabled,
     onback,
     onsend,
+    onlinkpreview,
     onretry,
     oncancelqueued,
     ontyping,
@@ -51,7 +54,10 @@
     typing: boolean;
     attachDisabled: boolean;
     onback: () => void;
-    onsend: (text: string) => void;
+    /** Send text, with the link card for its first link when there is one. */
+    onsend: (text: string, link?: LinkCard) => void;
+    /** Ask this server for a link preview; resolves to a plain card when it can't. */
+    onlinkpreview: (url: string, signal: AbortSignal) => Promise<LinkCard>;
     onretry: (messageId: string) => void;
     /** Withdraw a direct message that is still waiting for the person. */
     oncancelqueued: (messageId: string) => void;
@@ -201,12 +207,58 @@
     queueMicrotask(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
   });
 
+  // Link preview for the first link in the draft. The person can remove
+  // it; sending before the preview arrives attaches the plain card.
+  let draftLink = $state<string | null>(null);
+  let draftCard = $state<LinkCard | null>(null);
+  let removedLink = $state<string | null>(null);
+  let linkTimer: ReturnType<typeof setTimeout> | undefined;
+  let linkFetch: AbortController | null = null;
+
+  function stopLinkFetch(): void {
+    clearTimeout(linkTimer);
+    linkFetch?.abort();
+    linkFetch = null;
+  }
+
+  function followDraftLink(link: string | null): void {
+    if (link === draftLink) return;
+    stopLinkFetch();
+    draftLink = link;
+    draftCard = null;
+    if (!link || link === removedLink) return;
+    linkTimer = setTimeout(() => {
+      const controller = new AbortController();
+      linkFetch = controller;
+      void onlinkpreview(link, controller.signal).then((card) => {
+        if (!controller.signal.aborted && draftLink === link) draftCard = card;
+      });
+    }, 500);
+  }
+
+  $effect(() => {
+    const link = firstLink(text);
+    untrack(() => followDraftLink(link));
+  });
+
+  function removeDraftLink(): void {
+    removedLink = draftLink;
+    stopLinkFetch();
+    draftCard = null;
+    composer?.focus();
+  }
+
   function submit(): void {
     const value = text;
     if (value.trim().length === 0 || !canWrite) return;
+    const link = firstLink(value);
+    let card: LinkCard | undefined;
+    if (link && link !== removedLink) card = draftLink === link && draftCard ? draftCard : plainCard(link);
+    stopLinkFetch();
+    removedLink = null;
     text = "";
     ondraft("");
-    onsend(value);
+    onsend(value, card);
   }
 
   function keydown(event: KeyboardEvent): void {
@@ -385,7 +437,19 @@
               {:else if bigEmoji > 0}
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
-                <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">{message.text}</p>
+                <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
+                  {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a
+                        href={part.href}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        class="underline underline-offset-2 break-all hover:opacity-80">{part.text}</a
+                      >{:else}{part.text}{/if}{/each}
+                </p>
+                {#if message.link}
+                  <div class="mt-1.5 mb-0.5 w-72 max-w-full">
+                    <LinkCardView card={message.link} />
+                  </div>
+                {/if}
               {/if}
               <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
                 <span>{clock(message.ts)}</span>
@@ -512,6 +576,27 @@
           {conversation.nick} is offline. Messages wait on this device and go out when you are both online.
         {/if}
       </p>
+    {/if}
+    {#if draftLink && draftLink !== removedLink}
+      <div class="mb-2 flex items-start gap-2" aria-live="polite">
+        <div class="min-w-0 flex-1">
+          {#if draftCard}
+            <LinkCardView card={draftCard} compact />
+          {:else}
+            <div class="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-xs text-ink-dim">
+              <Icon name="link" size={14} /> Getting a preview of {plainCard(draftLink).site}…
+            </div>
+          {/if}
+        </div>
+        <button
+          type="button"
+          class="grid size-8 shrink-0 place-items-center rounded-full text-ink-dim hover:bg-surface-2 hover:text-ink"
+          aria-label="Remove link preview"
+          onclick={removeDraftLink}
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
     {/if}
     <div class="relative flex items-end gap-2">
       {#if pickerOpen}

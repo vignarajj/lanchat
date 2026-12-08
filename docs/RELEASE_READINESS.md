@@ -35,7 +35,7 @@ group-file relay flow control and a fix for direct file offers.
 | Static bundle | health 200, SPA fallback, asset MIME, traversal 404 | `server/test/static.test.ts`, packaged smoke |
 | Responsive/a11y | PASS at 360/390/768/1280; keyboard, focus return, contrast 15.89:1 | `results/phase6-responsive-a11y.json` |
 | Dependency licenses | 100 entries; no GPL/AGPL/LGPL | `docs/DEPENDENCIES.md`, `docs/dependencies.json` |
-| Network references | PASS — no external runtime URLs | `results/phase6-network-audit.json` |
+| Network references | PASS — no external runtime URLs in the app bundle. Since 0.5 the server can fetch link previews (off with `LINK_PREVIEWS=off`; see `OPERATOR_RUNBOOK.md` §6) | `results/phase6-network-audit.json` |
 
 ## Phase 6 checks performed
 

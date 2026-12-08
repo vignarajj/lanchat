@@ -1,7 +1,7 @@
 // Storage contracts shared by the IndexedDB implementation, the in-memory
 // test implementation, and the messaging/file state machines.
 
-import type { Sticker } from "./wire.ts";
+import type { LinkCard, Sticker } from "./wire.ts";
 
 /**
  * `queued`: a direct message written while the other person was offline. It
@@ -49,6 +49,8 @@ export interface MessageRecord {
   system?: boolean;
   /** A sticker message (text is empty). */
   sticker?: Sticker;
+  /** Link preview card from the sender (0.5). */
+  link?: LinkCard;
 }
 
 /** A custom sticker the person made from a photo (0.5). */

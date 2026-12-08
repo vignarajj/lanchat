@@ -205,6 +205,19 @@ describe("GroupManager", () => {
     await expect(peers[1]!.groups.sendSticker(group.id, { pack: "custom", id: "x" })).rejects.toThrow("invalid sticker");
   });
 
+  it("relays link cards from a member through the host to everyone", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Links", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    const link = { url: "https://example.org/", title: "Example", site: "example.org" };
+    const sent = await peers[1]!.groups.sendText(group.id, "read https://example.org/", { link });
+    await waitFor(() => peers.every((peer) => peer.groups.getMessages(group.id).some((m) => m.id === sent.id)));
+    for (const peer of peers) {
+      expect(peer.groups.getMessages(group.id).find((m) => m.id === sent.id)?.link).toEqual(link);
+    }
+    await expect(peers[1]!.groups.sendText(group.id, "x", { link: { url: "ftp://example.org/" } })).rejects.toThrow("invalid link card");
+  });
+
   it("tracks per-recipient delivery, never host-only delivery", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Receipts", ["profile-1", "profile-2"]);

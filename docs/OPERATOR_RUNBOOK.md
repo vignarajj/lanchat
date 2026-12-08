@@ -2,7 +2,8 @@
 
 Applies to the versioned bundle `lanchat-<version>.tar.gz` (Phase 6). The
 bundle is a single HTTPS origin: static app + WSS signaling on one port.
-It has no cloud, CDN, telemetry, STUN or TURN dependency.
+It has no cloud, CDN, telemetry, STUN or TURN dependency. The one outside
+request it can make is a link preview (§6); `LINK_PREVIEWS=off` stops it.
 
 ## 1. Supported baseline
 
@@ -43,12 +44,13 @@ Environment overrides:
 | `STATIC_DIR` | `./app/dist` | Built frontend |
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
+| `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
 
 Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.4.0","protocol":1,"rooms":0,"uptimeSeconds":…}
+# {"ok":true,"version":"0.4.0","protocol":1,"rooms":0,"linkPreviews":true,"uptimeSeconds":…}
 ```
 
 From a checkout, `LANCHAT_URL=https://localhost:8443 pnpm verify:bundle`
@@ -113,12 +115,37 @@ Rollback:
 
 - Server logs contain startup, version and connection errors only. They must
   not contain message content, room codes or bearer tokens.
-- `GET /health` returns version, protocol, room count and uptime.
+- `GET /health` returns version, protocol, room count, whether link previews
+  are on, and uptime.
 - Rooms are in-memory; a restart loses them. Clients reconnect for up to 30 s
   and then offer manual retry.
 - No WAN-disconnected operation is promised for first load unless the bundle
   has already been loaded from the LAN origin. The app makes no external
   runtime requests.
+
+### Link previews (the one outside request)
+
+When someone types a link, their browser asks this server
+(`POST /link-preview`) for a preview. The **server**, not the browser, then
+fetches that page and its picture from the internet. If the server has no
+internet, or previews are off, the app shows a plain card with the site and
+link. Receivers never fetch anything.
+
+- Privacy: the site sees the server's public IP address, and that someone
+  on this network shared the link. Message text is never sent. Set
+  `LINK_PREVIEWS=off` (startup log: `link previews off`, `/health`:
+  `"linkPreviews":false`) where that is not acceptable.
+- Only `http`/`https` on ports 80/443, no user:password in the link, at most
+  3 redirects. Every address (after DNS, and after each redirect) must be
+  public: loopback, private, link-local, CGNAT, multicast and reserved IPv4
+  and IPv6 ranges are refused, so the server cannot be used to reach the LAN
+  or itself.
+- Limits: 6 s per preview, 512 KiB page, 1 MiB picture (compressed responses
+  are capped after decoding), HTML pages only, 30 previews per minute per
+  client address, 4 at a time, results cached for 10 minutes (200 entries).
+- Only pages from this server's own origin may ask; others get 403.
+- A link that gets no preview is a normal 200 answer with `ok:false`, so it
+  leaves no browser console error.
 
 ### Server limits and security headers
 
@@ -173,6 +200,10 @@ in another app.
   read group content.
 - Files are capped at 25 MiB; statuses at 1 MiB after compression. Group
   fanout is bounded but depends on the host's uplink.
+- Link previews show what the site served to the server, and a sender's
+  modified app could send any title or picture. A card therefore always
+  starts its site line with the link's real host name, and nothing opens
+  until the person clicks it.
 - Host-candidate-only ICE: no STUN/TURN. AP isolation, firewall rules or
   certificate failure are stop conditions, not workarounds.
 

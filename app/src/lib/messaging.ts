@@ -23,9 +23,11 @@ import {
   conversationIdFor,
   decodeFrame,
   encodeFrame,
+  parseLinkCard,
   parseSticker,
   validText,
   type AckFrame,
+  type LinkCard,
   type Sticker,
   type HelloFrame,
   type MessageFrame,
@@ -232,10 +234,19 @@ export class Messenger {
 
   /** Send a sticker: a message with empty text. Queued like text when offline. */
   sendSticker(conversationId: string, sticker: Sticker): Promise<MessageRecord> {
-    return this.sendText(conversationId, "", sticker);
+    return this.sendText(conversationId, "", { sticker });
   }
 
-  async sendText(conversationId: string, text: string, sticker?: Sticker): Promise<MessageRecord> {
+  /**
+   * Send text, or a sticker (`options.sticker`, text ignored). A link card
+   * (`options.link`) rides along with text that contains its link.
+   */
+  async sendText(
+    conversationId: string,
+    text: string,
+    options: { sticker?: Sticker; link?: LinkCard } = {},
+  ): Promise<MessageRecord> {
+    let { sticker, link } = options;
     const conversation = this.conversations.get(conversationId);
     if (!conversation) throw new Error("unknown conversation");
     if (sticker !== undefined) {
@@ -243,7 +254,13 @@ export class Messenger {
       if (!clean) throw new Error("invalid sticker");
       sticker = clean;
       text = "";
+      link = undefined;
     } else if (text.trim().length === 0) throw new Error("message is empty");
+    if (link !== undefined) {
+      const clean = parseLinkCard(link);
+      if (!clean) throw new Error("invalid link card");
+      link = clean;
+    }
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
     const peerId = this.profileToPeer.get(conversation.peerId);
     const online = peerId !== undefined && this.transport.isOpen(peerId);
@@ -262,6 +279,7 @@ export class Messenger {
       text,
       state: online ? "pending" : "queued",
       ...(sticker ? { sticker } : {}),
+      ...(link ? { link } : {}),
     };
     const updatedConversation: Conversation = {
       ...conversation,
@@ -328,6 +346,7 @@ export class Messenger {
       seq: message.seq,
       text: message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
+      ...(message.link ? { link: message.link } : {}),
     };
     const sent = peerId !== undefined && this.transport.isOpen(peerId) && this.transport.send(peerId, encodeFrame(frame));
     void this.markSent(message, sent);
@@ -625,6 +644,7 @@ export class Messenger {
       state: "delivered",
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
+      ...(frame.link ? { link: frame.link } : {}),
     };
     try {
       // Durable write first; acknowledgment only after it succeeds.

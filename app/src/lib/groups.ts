@@ -19,9 +19,11 @@ import { byMessageOrder } from "./idb-storage.ts";
 import {
   decodeFrame,
   encodeFrame,
+  parseLinkCard,
   parseSticker,
   validText,
   type Frame,
+  type LinkCard,
   type Sticker,
   type GroupAckFrame,
   type GroupInviteFrame,
@@ -324,10 +326,19 @@ export class GroupManager {
 
   /** Send a sticker to the group: a message with empty text. */
   sendSticker(groupId: string, sticker: Sticker): Promise<MessageRecord> {
-    return this.sendText(groupId, "", sticker);
+    return this.sendText(groupId, "", { sticker });
   }
 
-  async sendText(groupId: string, text: string, sticker?: Sticker): Promise<MessageRecord> {
+  /**
+   * Send text, or a sticker (`options.sticker`, text ignored). A link card
+   * (`options.link`) rides along with text that contains its link.
+   */
+  async sendText(
+    groupId: string,
+    text: string,
+    options: { sticker?: Sticker; link?: LinkCard } = {},
+  ): Promise<MessageRecord> {
+    let { sticker, link } = options;
     const group = this.groups.get(groupId);
     if (!group) throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
@@ -336,7 +347,13 @@ export class GroupManager {
       if (!clean) throw new Error("invalid sticker");
       sticker = clean;
       text = "";
+      link = undefined;
     } else if (text.trim().length === 0) throw new Error("message is empty");
+    if (link !== undefined) {
+      const clean = parseLinkCard(link);
+      if (!clean) throw new Error("invalid link card");
+      link = clean;
+    }
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
     const host = group.hostId === this.profile.id;
     if (!host && !this.transport.peerIdForProfile(group.hostId)) throw new Error("host is offline");
@@ -353,6 +370,7 @@ export class GroupManager {
       state: "pending",
       receipts: this.receiptsFor(group),
       ...(sticker ? { sticker } : {}),
+      ...(link ? { link } : {}),
     };
     group.lastMessageAt = now;
     group.lastPreview = preview(text, sticker);
@@ -377,6 +395,7 @@ export class GroupManager {
         relaySeq: message.relaySeq,
         text,
         ...(sticker ? { sticker } : {}),
+        ...(link ? { link } : {}),
       });
       this.emitChange();
       return message;
@@ -395,6 +414,7 @@ export class GroupManager {
       relaySeq: 0,
       text,
       ...(sticker ? { sticker } : {}),
+      ...(link ? { link } : {}),
     });
     if (!sent) {
       message.state = "failed";
@@ -455,6 +475,7 @@ export class GroupManager {
           relaySeq: message.relaySeq ?? 0,
           text: message.text,
           ...(message.sticker ? { sticker: message.sticker } : {}),
+          ...(message.link ? { link: message.link } : {}),
         });
       } else {
         const sent = this.sendToProfile(group.hostId, {
@@ -470,6 +491,7 @@ export class GroupManager {
           relaySeq: 0,
           text: message.text,
           ...(message.sticker ? { sticker: message.sticker } : {}),
+          ...(message.link ? { link: message.link } : {}),
         });
         if (!sent) {
           message.state = "failed";
@@ -592,6 +614,7 @@ export class GroupManager {
       state: "delivered",
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
+      ...(frame.link ? { link: frame.link } : {}),
       receipts: this.receiptsFor(group),
     };
     if (message.receipts) delete message.receipts[frame.sender];
@@ -640,6 +663,7 @@ export class GroupManager {
       relaySeq: message.relaySeq ?? 0,
       text: message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
+      ...(message.link ? { link: message.link } : {}),
     };
     for (const member of group.members) {
       if (member.profileId === this.profile.id || member.profileId === authorId) continue;
@@ -724,6 +748,7 @@ export class GroupManager {
       state: "delivered",
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
+      ...(frame.link ? { link: frame.link } : {}),
     };
     group.lastMessageAt = now;
     group.lastPreview = preview(frame.text, frame.sticker);

@@ -77,11 +77,72 @@ export function parseSticker(value: unknown): Sticker | null {
   return { pack, id };
 }
 
+/**
+ * A link preview card attached by the sender (0.5). Receivers draw it from
+ * these fields alone and never contact the site. `image` is a small
+ * PNG/JPEG/WebP data URL made on the sender's device. A card with only
+ * `url` and `site` is the plain card used when no preview was available.
+ */
+export interface LinkCard {
+  url: string;
+  title?: string;
+  description?: string;
+  site?: string;
+  image?: string;
+}
+
+export const LINK_URL_MAX = 2048;
+export const LINK_TITLE_MAX = 200;
+export const LINK_DESCRIPTION_MAX = 300;
+export const LINK_SITE_MAX = 80;
+/** Longest card picture data URL, in characters (same budget as stickers). */
+export const LINK_IMAGE_MAX = STICKER_DATA_MAX;
+
+function optionalText(value: unknown, max: number): string | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (text.length === 0 || [...text].length > max) return null;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(text)) return null;
+  return text;
+}
+
+/** Shape check for an untrusted link card; returns a clean copy or null. */
+export function parseLinkCard(value: unknown): LinkCard | null {
+  if (!isObj(value)) return null;
+  const { url, title, description, site, image } = value;
+  if (typeof url !== "string" || url.length === 0 || url.length > LINK_URL_MAX) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const card: LinkCard = { url: parsed.href };
+  const fields = [
+    ["title", optionalText(title, LINK_TITLE_MAX)],
+    ["description", optionalText(description, LINK_DESCRIPTION_MAX)],
+    ["site", optionalText(site, LINK_SITE_MAX)],
+  ] as const;
+  for (const [key, text] of fields) {
+    if (text === null) return null;
+    if (text !== undefined) card[key] = text;
+  }
+  if (image !== undefined) {
+    if (typeof image !== "string" || image.length > LINK_IMAGE_MAX || !STICKER_DATA_PATTERN.test(image)) return null;
+    card.image = image;
+  }
+  return card;
+}
+
 export interface MessageFrame extends EnvelopeBase {
   kind: "msg";
   seq: number;
   text: string;
   sticker?: Sticker;
+  link?: LinkCard;
 }
 
 export interface AckFrame extends EnvelopeBase {
@@ -156,6 +217,7 @@ export interface GroupMessageFrame extends GroupFrameBase {
   relaySeq: number;
   text: string;
   sticker?: Sticker;
+  link?: LinkCard;
 }
 
 export interface GroupAckFrame extends GroupFrameBase {
@@ -397,6 +459,12 @@ function optionalSticker(o: Record<string, unknown>): Sticker | undefined | null
   return parseSticker(o.sticker);
 }
 
+/** undefined: no card; null: a card that fails validation. */
+function optionalLink(o: Record<string, unknown>): LinkCard | undefined | null {
+  if (o.link === undefined) return undefined;
+  return parseLinkCard(o.link);
+}
+
 /** Parse + validate an untrusted DataChannel text frame. */
 export function decodeFrame(data: string): Frame | null {
   let parsed: unknown;
@@ -427,9 +495,13 @@ export function decodeFrame(data: string): Frame | null {
       if (!validText(o.text)) return null;
       const sticker = optionalSticker(o);
       if (sticker === null) return null;
+      const link = optionalLink(o);
+      if (link === null) return null;
       const frame = { ...o } as unknown as MessageFrame;
       if (sticker) frame.sticker = sticker;
       else delete frame.sticker;
+      if (link) frame.link = link;
+      else delete frame.link;
       return frame;
     }
     case "ack":
@@ -482,9 +554,13 @@ export function decodeFrame(data: string): Frame | null {
       {
         const sticker = optionalSticker(o);
         if (sticker === null) return null;
+        const link = optionalLink(o);
+        if (link === null) return null;
         const frame = { ...o } as unknown as GroupMessageFrame;
         if (sticker) frame.sticker = sticker;
         else delete frame.sticker;
+        if (link) frame.link = link;
+        else delete frame.link;
         return frame;
       }
     case "group-ack":

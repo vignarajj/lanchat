@@ -90,6 +90,11 @@ upgrade/rollback and known limits.
   runs script. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
+- Link previews: the first link in a message gets a card (title,
+  description, site, small picture). When the server can reach the internet
+  it fetches the page for the sender; otherwise the card shows just the site
+  and link. Receivers never fetch anything, and links in messages open in a
+  new tab. `LINK_PREVIEWS=off` stops the server making any outside request.
 - Groups: 3–5 peers including the creator host; host relays text/files with
   per-recipient delivery and consent. Host loss ends the group; no migration.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct

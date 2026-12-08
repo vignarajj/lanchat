@@ -17,7 +17,8 @@
     type Announcement,
   } from "./lib/session.ts";
   import type { CustomSticker } from "./lib/storage.ts";
-  import type { Sticker } from "./lib/wire.ts";
+  import type { LinkCard, Sticker } from "./lib/wire.ts";
+  import { fetchLinkCard } from "./lib/links.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
@@ -328,11 +329,12 @@
     }
   }
 
-  async function send(text: string): Promise<void> {
+  async function send(text: string, link?: LinkCard): Promise<void> {
     if (!activeId) return;
+    const options = link ? { link } : {};
     try {
-      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text);
-      else await session.messenger?.sendText(activeId, text);
+      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text, options);
+      else await session.messenger?.sendText(activeId, text, options);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
@@ -735,6 +737,7 @@
                     (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
                   onback={() => (mobileChat = false)}
                   onsend={send}
+                  onlinkpreview={(url, signal) => fetchLinkCard(url, { signal })}
                   onretry={retry}
                   oncancelqueued={cancelQueued}
                   ontyping={() => {
