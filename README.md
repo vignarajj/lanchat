@@ -84,6 +84,12 @@ upgrade/rollback and known limits.
 - Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
   from zero. Completed files have an explicit Download action.
+- Previews: completed pictures show inline and open full size; video and
+  audio play inline; PDFs open in a bundled pdf.js viewer (pages, zoom, Save);
+  Markdown files render as sanitized HTML that never loads remote images or
+  runs script. Everything else stays download-only. All previewing happens in
+  the browser, and the pdf.js decoders, fonts and CMaps are served by this
+  server under `/pdfjs/`.
 - Groups: 3–5 peers including the creator host; host relays text/files with
   per-recipient delivery and consent. Host loss ends the group; no migration.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct

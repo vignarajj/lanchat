@@ -61,8 +61,23 @@ ${directRows.map((r) => `| ${r.name} | ${r.version} | ${r.scope} | ${r.license} 
 ${licenses.map((l) => `- ${l}`).join("\n")}
 
 No copyleft (GPL/AGPL/LGPL) license appears in the inventory. Runtime payloads
-are the bundled Svelte app and the \`ws\` server dependency; all other direct
-dependencies are build/test tooling.
+are the bundled app (the runtime packages above, compiled into \`app/dist\`) and
+the \`ws\` server dependency; all other direct dependencies are build/test
+tooling. DOMPurify is dual-licensed (MPL-2.0 or Apache-2.0) and is used under
+Apache-2.0.
+
+## pdf.js data files
+
+The PDF viewer ships pdf.js data files in \`app/dist/pdfjs/\`, each folder with
+its license text:
+
+- \`cmaps/\`: Adobe CMaps, BSD-3-Clause.
+- \`standard_fonts/\`: Foxit fonts from PDFium, BSD-3-Clause. The Liberation
+  fonts in pdfjs-dist (GPLv2 with a font exception) are not shipped; pdf.js
+  uses the device's fonts instead.
+- \`iccs/\`: ICC profile, CC0-1.0.
+- \`wasm/\`: OpenJPEG (BSD-2-Clause), PDFium JBIG2 (BSD-3-Clause), qcms (MIT),
+  with pdf.js wrappers under Apache-2.0. QuickJS (PDF scripting) is not shipped.
 `;
 writeFileSync(path.join(root, "docs", "DEPENDENCIES.md"), md);
 console.log(`[licenses] ${rows.length} entries, ${directRows.length} direct`);

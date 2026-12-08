@@ -65,6 +65,17 @@ await check("certificate", async () => {
   if (body.includes("PRIVATE KEY")) throw new Error("key material served");
 });
 
+await check("pdf-assets", async () => {
+  // The PDF viewer's decoders and fonts are served locally (app/dist/pdfjs).
+  const wasm = await fetch(`${base}/pdfjs/wasm/openjpeg.wasm`);
+  if (!wasm.ok) throw new Error(`openjpeg.wasm status ${wasm.status}`);
+  if (wasm.headers.get("content-type") !== "application/wasm") throw new Error(`wasm MIME ${wasm.headers.get("content-type")}`);
+  const font = await fetch(`${base}/pdfjs/standard_fonts/FoxitSymbol.pfb`);
+  if (!font.ok) throw new Error(`FoxitSymbol.pfb status ${font.status}`);
+  const cmap = await fetch(`${base}/pdfjs/cmaps/UniJIS-UTF16-H.bcmap`);
+  if (!cmap.ok) throw new Error(`CMap status ${cmap.status}`);
+});
+
 await check("traversal", async () => {
   const res = await fetch(`${base}/../package.json`);
   if (![400, 404].includes(res.status)) throw new Error(`status ${res.status}`);

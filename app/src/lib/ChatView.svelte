@@ -6,6 +6,9 @@
   import Avatar from "./Avatar.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import StickerView from "./StickerView.svelte";
+  import FilePreview from "./FilePreview.svelte";
+  import FileViewer from "./FileViewer.svelte";
+  import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   import { HUE_TEXT, hueFor } from "./hue.ts";
 
@@ -220,10 +223,24 @@
     input.value = "";
   }
 
-  function bytes(size: number): string {
-    if (size < 1024) return `${size} B`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KiB`;
-    return `${(size / (1024 * 1024)).toFixed(1)} MiB`;
+  // File open in the full-screen viewer (picture, PDF or Markdown).
+  let viewing = $state<{ file: FileRecord; blob: Blob; kind: "image" | "pdf" | "markdown" } | null>(null);
+
+  function openViewer(file: FileRecord): void {
+    const kind = previewKind(file);
+    if (file.blob && opensInViewer(kind)) viewing = { file, blob: file.blob, kind };
+  }
+
+  // True while the history is scrolled to the end, so a picture or video
+  // that finishes loading keeps the newest message in view.
+  let pinned = true;
+
+  function scrolled(): void {
+    if (scroller) pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  }
+
+  function mediaLoaded(): void {
+    if (pinned) scroller?.scrollTo({ top: scroller.scrollHeight });
   }
 
   const active = new Set(["offering", "waiting", "sending", "receiving"]);
@@ -331,7 +348,7 @@
     </button>
   </header>
 
-  <div bind:this={scroller} class="flex-1 overflow-y-auto px-3 py-4 md:px-6">
+  <div bind:this={scroller} class="flex-1 overflow-y-auto px-3 py-4 md:px-6" onscroll={scrolled}>
     {#each rows as row (row.item.key)}
       {@const item = row.item}
       {#if row.showDate}
@@ -406,13 +423,14 @@
       {:else}
         {@const file = item.file}
         {@const look = fileIcon(file)}
+        {@const kind = file.state === "complete" && file.blob ? previewKind(file) : null}
         <div class="mt-3 flex animate-fade {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
           <div class="w-full max-w-sm rounded-2xl border border-line bg-surface-1 p-3">
             <div class="flex items-start gap-3">
               <span class="chip size-11 {look.hue}"><Icon name={look.icon} size={22} /></span>
               <div class="min-w-0 flex-1">
                 <div class="truncate text-sm font-semibold" title={file.name}>{file.name}</div>
-                <div class="text-xs text-ink-faint">{bytes(file.size)} · {file.type || "file"}</div>
+                <div class="text-xs text-ink-faint">{formatBytes(file.size)} · {file.type || "file"}</div>
                 <div class="mt-0.5 text-xs {file.state === 'failed' || file.state === 'interrupted'
                   ? 'text-hue-rose'
                   : file.state === 'complete'
@@ -423,6 +441,9 @@
                 </div>
               </div>
             </div>
+            {#if kind && file.blob}
+              <FilePreview blob={file.blob} name={file.name} {kind} onopen={() => openViewer(file)} onload={mediaLoaded} />
+            {/if}
             {#if active.has(file.state)}
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
                 <div
@@ -443,6 +464,11 @@
               {#if active.has(file.state)}
                 <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => oncancel(file.id)}>
                   <Icon name="x" size={14} /> Cancel
+                </button>
+              {/if}
+              {#if kind === "pdf" || kind === "markdown"}
+                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => openViewer(file)}>
+                  <span class="text-hue-violet"><Icon name="expand" size={14} /></span> Open
                 </button>
               {/if}
               {#if file.state === "complete" && file.blob !== undefined}
@@ -543,3 +569,7 @@
     </div>
   </div>
 </section>
+
+{#if viewing}
+  <FileViewer file={viewing.file} blob={viewing.blob} kind={viewing.kind} {ondownload} onclose={() => (viewing = null)} />
+{/if}

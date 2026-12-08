@@ -32,6 +32,8 @@ async function serve(): Promise<string> {
   mkdirSync(path.join(dir, "assets"));
   writeFileSync(path.join(dir, "index.html"), INDEX_HTML);
   writeFileSync(path.join(dir, "assets", "app.js"), "console.log('ok')");
+  mkdirSync(path.join(dir, "pdfjs", "wasm"), { recursive: true });
+  writeFileSync(path.join(dir, "pdfjs", "wasm", "openjpeg.wasm"), Buffer.from([0, 0x61, 0x73, 0x6d]));
   const server = createServer(serveStatic(dir));
   servers.push({ close: () => server.close() });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
@@ -53,6 +55,11 @@ describe("static bundle", () => {
     expect(asset.status).toBe(200);
     expect(asset.headers.get("content-type")).toContain("javascript");
     expect(asset.headers.get("cache-control")).toContain("max-age");
+
+    // pdf.js image decoders need the WebAssembly type.
+    const wasm = await fetch(`${base}/pdfjs/wasm/openjpeg.wasm`);
+    expect(wasm.status).toBe(200);
+    expect(wasm.headers.get("content-type")).toBe("application/wasm");
 
     const fallback = await fetch(`${base}/room/ABC123`);
     expect(fallback.status).toBe(200);
@@ -82,6 +89,11 @@ describe("static bundle", () => {
     expect(scriptSrc).not.toContain("unsafe-eval");
 
     // SPA fallback serves the same document, so it carries the same policy.
+    // pdf.js image decoders need the WebAssembly type.
+    const wasm = await fetch(`${base}/pdfjs/wasm/openjpeg.wasm`);
+    expect(wasm.status).toBe(200);
+    expect(wasm.headers.get("content-type")).toBe("application/wasm");
+
     const fallback = await fetch(`${base}/room/ABC123`);
     expect(fallback.headers.get("content-security-policy")).toBe(csp);
 

@@ -75,6 +75,8 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
   ".txt": "text/plain; charset=utf-8",
+  // pdf.js image decoders under /pdfjs/wasm/.
+  ".wasm": "application/wasm",
 };
 
 /** Sent on every static response, HTML or not, including errors. */

@@ -151,6 +151,12 @@ also carry a Content-Security-Policy:
 browser console after an upgrade is a stop condition: roll back and report
 it.
 
+The PDF viewer loads pdf.js on demand: its worker from `/assets/` and its
+data files from `/pdfjs/` (CMaps, two fonts, an ICC profile and image
+decoders served as `application/wasm`). `verify-bundle.mjs` fetches a sample
+of each. A PDF that will not open in the viewer can still be saved and opened
+in another app.
+
 ## 7. Known limits (do not hide these)
 
 - Trusted LAN pilot only; nicknames are self-asserted, not authenticated

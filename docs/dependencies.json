@@ -7,6 +7,13 @@
     "homepage": "https://github.com/evanw/esbuild#readme"
   },
   {
+    "name": "@exodus/bytes",
+    "version": "1.16.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/ExodusOSS/bytes"
+  },
+  {
     "name": "@jridgewell/gen-mapping",
     "version": "0.3.13",
     "license": "MIT",
@@ -40,6 +47,20 @@
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping"
+  },
+  {
+    "name": "@napi-rs/canvas",
+    "version": "1.2.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Brooooooklyn/canvas#readme"
+  },
+  {
+    "name": "@napi-rs/canvas-darwin-arm64",
+    "version": "1.2.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/Brooooooklyn/canvas#readme"
   },
   {
     "name": "@rollup/rollup-darwin-arm64",
@@ -140,6 +161,13 @@
     "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node"
   },
   {
+    "name": "@types/trusted-types",
+    "version": "2.0.7",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types"
+  },
+  {
     "name": "@types/ws",
     "version": "8.18.2",
     "license": "MIT",
@@ -224,6 +252,20 @@
     "homepage": "https://github.com/A11yance/axobject-query#readme"
   },
   {
+    "name": "bcp-47",
+    "version": "2.1.2",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/wooorm/bcp-47#readme"
+  },
+  {
+    "name": "bcp-47-match",
+    "version": "2.0.3",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/wooorm/bcp-47-match#readme"
+  },
+  {
     "name": "cac",
     "version": "6.7.14",
     "license": "MIT",
@@ -259,11 +301,25 @@
     "homepage": "https://github.com/lukeed/clsx#readme"
   },
   {
+    "name": "data-urls",
+    "version": "8.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/data-urls#readme"
+  },
+  {
     "name": "debug",
     "version": "4.4.3",
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/debug-js/debug#readme"
+  },
+  {
+    "name": "decimal.js",
+    "version": "10.6.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/MikeMcl/decimal.js#readme"
   },
   {
     "name": "deep-eql",
@@ -294,11 +350,25 @@
     "homepage": "https://github.com/sveltejs/devalue#readme"
   },
   {
+    "name": "dompurify",
+    "version": "3.5.1",
+    "license": "(MPL-2.0 OR Apache-2.0)",
+    "scope": "runtime",
+    "homepage": "https://github.com/cure53/DOMPurify"
+  },
+  {
     "name": "enhanced-resolve",
     "version": "5.27.1",
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/webpack/enhanced-resolve#readme"
+  },
+  {
+    "name": "entities",
+    "version": "9.0.0",
+    "license": "BSD-2-Clause",
+    "scope": "transitive",
+    "homepage": "https://github.com/fb55/entities#readme"
   },
   {
     "name": "es-module-lexer",
@@ -371,11 +441,46 @@
     "homepage": "https://github.com/isaacs/node-graceful-fs#readme"
   },
   {
+    "name": "html-encoding-sniffer",
+    "version": "7.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/html-encoding-sniffer#readme"
+  },
+  {
     "name": "idb",
     "version": "8.0.4",
     "license": "ISC",
     "scope": "runtime",
     "homepage": "https://github.com/jakearchibald/idb#readme"
+  },
+  {
+    "name": "is-alphabetical",
+    "version": "2.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/wooorm/is-alphabetical#readme"
+  },
+  {
+    "name": "is-alphanumerical",
+    "version": "2.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/wooorm/is-alphanumerical#readme"
+  },
+  {
+    "name": "is-decimal",
+    "version": "2.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/wooorm/is-decimal#readme"
+  },
+  {
+    "name": "is-potential-custom-element-name",
+    "version": "1.0.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/mathiasbynens/is-potential-custom-element-name"
   },
   {
     "name": "is-reference",
@@ -397,6 +502,20 @@
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/lydell/js-tokens#readme"
+  },
+  {
+    "name": "jsdom",
+    "version": "31.0.1",
+    "license": "MIT",
+    "scope": "build/test",
+    "homepage": "https://github.com/jsdom/jsdom#readme"
+  },
+  {
+    "name": "jsqr",
+    "version": "1.4.0",
+    "license": "Apache-2.0",
+    "scope": "build/test",
+    "homepage": "https://github.com/cozmo/jsQR#readme"
   },
   {
     "name": "lightningcss",
@@ -427,6 +546,13 @@
     "homepage": "https://github.com/chaijs/loupe"
   },
   {
+    "name": "lru-cache",
+    "version": "11.5.4",
+    "license": "BlueOak-1.0.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/isaacs/node-lru-cache#readme"
+  },
+  {
     "name": "magic-string",
     "version": "0.30.21",
     "license": "MIT",
@@ -439,6 +565,13 @@
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/Rich-Harris/magic-string#readme"
+  },
+  {
+    "name": "marked",
+    "version": "18.4.1",
+    "license": "MIT",
+    "scope": "runtime",
+    "homepage": "https://marked.js.org"
   },
   {
     "name": "mri",
@@ -469,6 +602,20 @@
     "homepage": "https://github.com/sxzz/obug#readme"
   },
   {
+    "name": "parse5",
+    "version": "8.1.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://parse5.js.org"
+  },
+  {
+    "name": "parse5-parser-stream",
+    "version": "8.1.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://parse5.js.org"
+  },
+  {
     "name": "pathe",
     "version": "2.0.3",
     "license": "MIT",
@@ -481,6 +628,13 @@
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/chaijs/pathval"
+  },
+  {
+    "name": "pdfjs-dist",
+    "version": "6.5.438",
+    "license": "Apache-2.0",
+    "scope": "runtime",
+    "homepage": "https://mozilla.github.io/pdf.js/"
   },
   {
     "name": "picocolors",
@@ -504,6 +658,13 @@
     "homepage": "https://postcss.org/"
   },
   {
+    "name": "punycode",
+    "version": "2.3.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://mths.be/punycode"
+  },
+  {
     "name": "readdirp",
     "version": "4.1.2",
     "license": "MIT",
@@ -523,6 +684,13 @@
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://github.com/lukeed/sade#readme"
+  },
+  {
+    "name": "saxes",
+    "version": "6.0.0",
+    "license": "ISC",
+    "scope": "transitive",
+    "homepage": "https://github.com/lddubeau/saxes#readme"
   },
   {
     "name": "siginfo",
@@ -630,6 +798,34 @@
     "homepage": "https://github.com/tinylibs/tinyspy#readme"
   },
   {
+    "name": "tldts",
+    "version": "7.6.6",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/remusao/tldts#readme"
+  },
+  {
+    "name": "tldts-core",
+    "version": "7.6.6",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/remusao/tldts#readme"
+  },
+  {
+    "name": "tough-cookie",
+    "version": "6.1.0",
+    "license": "BSD-3-Clause",
+    "scope": "transitive",
+    "homepage": "https://github.com/salesforce/tough-cookie"
+  },
+  {
+    "name": "tr46",
+    "version": "7.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/tr46#readme"
+  },
+  {
     "name": "tsx",
     "version": "4.23.15",
     "license": "MIT",
@@ -644,11 +840,25 @@
     "homepage": "https://www.typescriptlang.org/"
   },
   {
+    "name": "undici",
+    "version": "8.14.1",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://undici.nodejs.org"
+  },
+  {
     "name": "undici-types",
     "version": "8.9.0",
     "license": "MIT",
     "scope": "transitive",
     "homepage": "https://undici.nodejs.org"
+  },
+  {
+    "name": "uqr",
+    "version": "0.1.3",
+    "license": "MIT",
+    "scope": "runtime",
+    "homepage": "https://github.com/unjs/uqr#readme"
   },
   {
     "name": "vite",
@@ -679,6 +889,34 @@
     "homepage": "https://github.com/vitest-dev/vitest#readme"
   },
   {
+    "name": "w3c-xmlserializer",
+    "version": "6.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/w3c-xmlserializer#readme"
+  },
+  {
+    "name": "webidl-conversions",
+    "version": "8.0.1",
+    "license": "BSD-2-Clause",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/webidl-conversions#readme"
+  },
+  {
+    "name": "whatwg-mimetype",
+    "version": "5.0.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/whatwg-mimetype#readme"
+  },
+  {
+    "name": "whatwg-url",
+    "version": "17.3.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/whatwg-url#readme"
+  },
+  {
     "name": "why-is-node-running",
     "version": "2.3.0",
     "license": "MIT",
@@ -691,6 +929,20 @@
     "license": "MIT",
     "scope": "runtime",
     "homepage": "https://github.com/websockets/ws"
+  },
+  {
+    "name": "xml-name-validator",
+    "version": "5.0.0",
+    "license": "Apache-2.0",
+    "scope": "transitive",
+    "homepage": "https://github.com/jsdom/xml-name-validator#readme"
+  },
+  {
+    "name": "xmlchars",
+    "version": "2.2.0",
+    "license": "MIT",
+    "scope": "transitive",
+    "homepage": "https://github.com/lddubeau/xmlchars#readme"
   },
   {
     "name": "zimmerframe",
