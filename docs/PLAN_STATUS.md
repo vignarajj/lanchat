@@ -22,6 +22,7 @@ not an edit here.
 | 4 | Groups + host relay + per-recipient delivery | P4 | **Done — 5-peer acceptance PASS** | Yes (102 unit + 5-peer run) | Yes (PHASE_4_REPORT.md, payload-events.md) | a57da78 | 5 peers × 100 messages, 0 failed/dupes; 25 MiB fanout to 4 recipients; p95 192 ms; host loss → unavailable ≤218 ms |
 | 5 | Photo statuses (24h) | P5 | **Done — device acceptance PASS** | Yes (114 unit + Mac/Pixel) | Yes (PHASE_5_REPORT.md, payload-events.md) | e8dc8a3 | Publish/replace/late-join/expiry cleanup; 1 MiB compression; room-scoped direct fanout; schema v4 |
 | 6 | Qualify, package, pilot, rollback rehearsal | P6 | **Pilot candidate — release authorization pending** | Yes (114 unit + audits + 30m soak) | Yes (PHASE_6_REPORT.md, OPERATOR_RUNBOOK.md, RELEASE_READINESS.md) | e8dc8a3 | Offline bundle + health; responsive/a11y PASS; 30m soak PASS; copied-profile rollback PASS; licenses/network audit clean |
+| 6+ | Post-candidate fixes, hardening, CI | — | Done — automated only; device re-check pending | Yes (156 tests, CI green) | Yes (RELEASE_NOTES.md, RELEASE_READINESS.md, payload-events.md, protocol-events.md) | 4a68574 | Redesign; direct file routing restored; peer-pair recovery; transfer pacing; frame/socket caps + CSP; group-file relay flow control; throttle counts windows. Not re-run on Mac + Pixel |
 
 ## Device / fleet facts (measured 3 Dec 2026)
 
@@ -40,6 +41,10 @@ not an edit here.
 Phases 0–5 complete; Phase 6 passed the 30-minute soak and is a pilot
 candidate pending explicit release authorization. See `docs/RELEASE_READINESS.md` and
 `docs/OPERATOR_RUNBOOK.md`. No further feature phase is planned.
+
+Before authorization, re-run direct and group file transfer on Mac + Pixel
+on the current build (`4a68574` or later). The device evidence predates the
+post-candidate changes.
 
 ## Stop conditions inherited from the plan
 

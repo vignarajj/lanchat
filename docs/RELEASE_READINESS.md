@@ -1,7 +1,25 @@
 # Release readiness — LAN Chat 0.4.0
 
-Date: 2026-12-04 · Verdict: **PILOT CANDIDATE — release authorization
-required.** This is not a production-readiness claim.
+Date: 2026-12-04, updated 2026-12-08 · Verdict: **PILOT CANDIDATE —
+release authorization required.** This is not a production-readiness claim.
+
+## Changes since this assessment
+
+The device evidence below was gathered on `e8dc8a3` (2026-12-04). Fourteen
+commits have landed since then, up to `4a68574`. `docs/RELEASE_NOTES.md`
+lists them. They include a UI redesign, server hardening, transfer pacing,
+group-file relay flow control and a fix for direct file offers.
+
+- Automated checks on `4a68574`: 156 tests, typecheck and svelte-check 0/0
+  pass locally. CI run 47826484385 passed tests, typecheck, svelte-check,
+  build, network and license audits and packaging.
+- The group-file late-accept fix was checked in three headless Chromium
+  profiles on the Mac. 8 MiB and 25 MiB files reached both members with
+  matching SHA-256 when they accepted 0.5–5 s apart.
+- Not repeated on the current build: the Mac + Pixel device acceptance runs
+  for phases 1–5, the five-peer run, the 30-minute soak and the responsive
+  and accessibility audit. Direct and group file transfer changed the most,
+  so the phase 3 and phase 4 runs matter most.
 
 ## Evidence summary
 
@@ -13,7 +31,7 @@ required.** This is not a production-readiness claim.
 | Phase 3 direct files | PASS on Mac + Pixel 3; p95 112/63 ms | `docs/PHASE_3_REPORT.md`, `results/phase3-device-perf.json` |
 | Phase 4 groups | PASS with 5 peers; p95 192 ms | `docs/PHASE_4_REPORT.md`, `results/phase4-device-acceptance.json` |
 | Phase 5 statuses | PASS on Mac + Pixel + late joiner | `docs/PHASE_5_REPORT.md`, `results/phase5-device-acceptance.json` |
-| Automated suite | 114 tests, typecheck, svelte-check 0/0, build | CI-equivalent local commands |
+| Automated suite | 114 tests at `e8dc8a3`; 156 at `4a68574`. Typecheck, svelte-check 0/0, build | CI-equivalent local commands; CI on every push to main |
 | Static bundle | health 200, SPA fallback, asset MIME, traversal 404 | `server/test/static.test.ts`, packaged smoke |
 | Responsive/a11y | PASS at 360/390/768/1280; keyboard, focus return, contrast 15.89:1 | `results/phase6-responsive-a11y.json` |
 | Dependency licenses | 100 entries; no GPL/AGPL/LGPL | `docs/DEPENDENCIES.md`, `docs/dependencies.json` |
@@ -65,5 +83,8 @@ downgrade across an unreadable schema. Active rooms are lost on restart.
 - [ ] Clean-install and rollback rehearsal on the target machine/profile.
 - [ ] WAN-disconnected first-load verified on the pilot LAN (or explicitly
       accepted as a documented exception).
+- [ ] Direct and group file transfer re-checked on Mac + Pixel on the
+      current build, or the owner accepts headless-only evidence for the
+      changes since `e8dc8a3`.
 
 Until every box is checked, distribute only for internal evaluation.
