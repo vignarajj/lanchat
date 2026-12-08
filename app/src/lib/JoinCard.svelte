@@ -16,6 +16,7 @@
     taken,
     initialNick,
     storageWarning = "",
+    moveNotice = "",
     themePref,
     ontheme,
     onjoin,
@@ -26,6 +27,8 @@
     taken: string;
     initialNick: string;
     storageWarning?: string;
+    /** Shown while this device waits to receive history from another one. */
+    moveNotice?: string;
     themePref: ThemePref;
     ontheme: (pref: ThemePref) => void;
     onjoin: (url: string, room: string, nick: string, passcode?: string) => void;
@@ -69,7 +72,7 @@
     "room-capacity": "The server is full right now. Try again in a moment.",
     "bad-code": "Room codes are exactly 6 letters or digits.",
     throttled: "Too many requests. Wait a moment and try again.",
-    "session-taken": "You opened this room in another tab.",
+    "session-taken": "You opened this room in another tab or on another device.",
     "room-locked": "The room owner has locked this room. Ask them to unlock it.",
     "passcode-required": "This room needs a passcode. Ask the room owner for it.",
     "passcode-wrong": "That passcode is not right. Check it and try again.",
@@ -145,6 +148,12 @@
       </ul>
     </div>
 
+    {#if moveNotice}
+      <p class="mt-8 flex items-start gap-2.5 rounded-2xl border border-hue-blue/30 bg-hue-blue/10 px-4 py-3 text-sm" role="status">
+        <span class="text-hue-blue"><Icon name="devices" size={18} /></span>
+        <span>{moveNotice}</span>
+      </p>
+    {/if}
     <form
       class="mt-8 animate-rise space-y-5 rounded-card border border-line bg-surface-1 p-5 shadow-2xl shadow-black/10 sm:p-6"
       onsubmit={submit}

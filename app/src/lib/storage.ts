@@ -186,6 +186,26 @@ export interface ExportData {
   files: FileMetadata[];
 }
 
+/** Records to merge from another device or an export file. */
+export interface HistoryImport {
+  conversations: Conversation[];
+  groups: GroupRecord[];
+  messages: MessageRecord[];
+  /** Metadata only: imported files never carry bytes. */
+  files: FileRecord[];
+  stickers: CustomSticker[];
+}
+
+export interface ImportResult {
+  conversations: number;
+  groups: number;
+  messages: number;
+  files: number;
+  stickers: number;
+  /** Records that already existed and were left alone. */
+  skipped: number;
+}
+
 /** What one expiry sweep removed. */
 export interface ExpiryResult {
   /** Messages turned into tombstones. */
@@ -236,5 +256,11 @@ export interface ChatStorage {
   expire(now: number): Promise<ExpiryResult>;
   /** Earliest pending expiry time, if any. */
   nextExpiry(): Promise<number | undefined>;
+  /**
+   * Merge a validated history in one transaction (0.5 phase 8). Records
+   * whose id already exists are left alone; at most `stickerLimit` custom
+   * stickers are kept in all.
+   */
+  importHistory(data: HistoryImport, stickerLimit: number): Promise<ImportResult>;
   exportData(scope?: { type: "all" } | { type: "chat"; conversationId: string }): Promise<ExportData>;
 }

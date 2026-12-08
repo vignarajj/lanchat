@@ -5,6 +5,8 @@ import type { IDBPDatabase } from "idb";
 import type { LanChatDB } from "./db.ts";
 import type {
   ExpiryResult,
+  HistoryImport,
+  ImportResult,
   ChatStorage,
   Conversation,
   CustomSticker,
@@ -279,6 +281,41 @@ export class IdbChatStorage implements ChatStorage {
       } else {
         await files.delete(file.id);
         result.files.push({ id: file.id, conversationId: file.conversationId });
+      }
+    }
+    await tx.done;
+    return result;
+  }
+
+  async importHistory(data: HistoryImport, stickerLimit: number): Promise<ImportResult> {
+    const tx = this.db.transaction(["conversations", "groups", "messages", "files", "stickers"], "readwrite");
+    const result: ImportResult = { conversations: 0, groups: 0, messages: 0, files: 0, stickers: 0, skipped: 0 };
+    const merge = async <T extends { id: string }>(
+      name: "conversations" | "groups" | "messages" | "files",
+      records: T[],
+      key: "conversations" | "groups" | "messages" | "files",
+    ): Promise<void> => {
+      const store = tx.objectStore(name);
+      for (const record of records) {
+        if ((await store.getKey(record.id)) !== undefined) result.skipped += 1;
+        else {
+          await store.put(record as never);
+          result[key] += 1;
+        }
+      }
+    };
+    await merge("conversations", data.conversations, "conversations");
+    await merge("groups", data.groups, "groups");
+    await merge("messages", data.messages, "messages");
+    await merge("files", data.files, "files");
+    const stickers = tx.objectStore("stickers");
+    let room = stickerLimit - (await stickers.count());
+    for (const sticker of data.stickers) {
+      if ((await stickers.getKey(sticker.id)) !== undefined) result.skipped += 1;
+      else if (room > 0) {
+        await stickers.put(sticker);
+        result.stickers += 1;
+        room -= 1;
       }
     }
     await tx.done;

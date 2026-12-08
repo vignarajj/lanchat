@@ -84,7 +84,16 @@ rejection.
   .persisted()` returned false). The browser may evict it. Export anything
   that must be kept.
 - Export from Settings → Export all chats, or per chat → Export. JSON contains
-  messages and file metadata, never file bytes or statuses.
+  messages, file metadata and the profile (all chats also has custom
+  stickers), never file bytes or statuses.
+- Settings → Import history merges an export file into a browser, skipping
+  records already there. Settings → Move to another device does the same over
+  the LAN: the new device opens the QR link, joins the room and receives the
+  history straight from the old device. A browser with no chats takes over
+  the moved profile (name, avatar and identity). A browser with chats of its
+  own only accepts its own profile's history. Use one device at a time: when
+  the new one joins a room, the old one is signed out of it. File bytes are
+  not moved; the old device keeps them until its history is cleared.
 - Clearing history preserves profile/theme and never deletes copies other
   peers already received. It cannot revoke screenshots or exported files.
 - Statuses expire locally after 24 hours; closed apps cannot guarantee exact
@@ -202,6 +211,10 @@ in another app.
   migration, background delivery or push notifications.
 - Disappearing messages are deleted by the other person's app, on its own
   clock; a modified app could keep them. They are for direct chats only.
+- A history move copies chats; it does not sync them. Each device keeps its
+  own copy after the move, and messages that arrive at one later never
+  reach the other. Anyone who sees the move QR code within its 10 minutes
+  and is in the room first can receive the history.
 - Groups require the creator/host browser to remain connected. The host can
   read group content.
 - Files are capped at 25 MiB; statuses at 1 MiB after compression. Group

@@ -5,6 +5,8 @@
 import type {
   ChatStorage,
   ExpiryResult,
+  HistoryImport,
+  ImportResult,
   Conversation,
   CustomSticker,
   ExportData,
@@ -280,6 +282,32 @@ export class MemoryChatStorage implements ChatStorage {
       } else {
         this.files.delete(file.id);
         result.files.push({ id: file.id, conversationId: file.conversationId });
+      }
+    }
+    return result;
+  }
+
+  async importHistory(data: HistoryImport, stickerLimit: number): Promise<ImportResult> {
+    this.guard("importHistory");
+    const result: ImportResult = { conversations: 0, groups: 0, messages: 0, files: 0, stickers: 0, skipped: 0 };
+    const merge = <T extends { id: string }>(map: Map<string, T>, records: T[], key: keyof ImportResult): void => {
+      for (const record of records) {
+        if (map.has(record.id)) result.skipped += 1;
+        else {
+          map.set(record.id, clone(record));
+          result[key] += 1;
+        }
+      }
+    };
+    merge(this.conversations, data.conversations, "conversations");
+    merge(this.groups, data.groups, "groups");
+    merge(this.messages, data.messages, "messages");
+    merge(this.files, data.files, "files");
+    for (const sticker of data.stickers) {
+      if (this.stickers.has(sticker.id)) result.skipped += 1;
+      else if (this.stickers.size < stickerLimit) {
+        this.stickers.set(sticker.id, clone(sticker));
+        result.stickers += 1;
       }
     }
     return result;

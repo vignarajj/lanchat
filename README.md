@@ -79,8 +79,15 @@ upgrade/rollback and known limits.
   sender's device, survive a reload, and go out in order when both are next
   online in any room. They can be cancelled while waiting. Groups and files
   still need the other side online.
-- JSON export per chat or all chats includes messages and file metadata, not
-  bytes or statuses. Clear history preserves profile/theme.
+- JSON export per chat or all chats includes messages, file metadata and the
+  profile (all chats also adds custom stickers), not bytes or statuses.
+  Clear history preserves profile/theme.
+- Move history to a new device: Settings → Move to another device shows a QR
+  code. Open it on the new device and join the room. The chats, profile and
+  custom stickers go straight across the room's connection. The code works
+  once, for 10 minutes. Settings → Import history merges an export file
+  instead, skipping anything already there. File bytes stay on the old
+  device.
 - Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
   from zero. Completed files have an explicit Download action.

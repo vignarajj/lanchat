@@ -29,6 +29,14 @@ import { DataControls, downloadJSON } from "./data-controls.ts";
 import { loadProfile, randomId, saveProfile, updateProfile, type Profile } from "./profile.ts";
 import { RoomAnnouncements, type Announcement } from "./room-announce.ts";
 import { MAX_CUSTOM_STICKERS, makeStickerData } from "./stickers.ts";
+import { planImport, readHistoryText, type HistoryBundle } from "./history.ts";
+import {
+  MoveReceiver,
+  MoveSender,
+  isMoveFrame,
+  parseMoveFrame,
+} from "./move.ts";
+import type { ImportResult } from "./storage.ts";
 import type { Sticker } from "./wire.ts";
 
 export { PROTOCOL_VERSION, RECONNECT_WINDOW_MS } from "./signaling.ts";
@@ -85,6 +93,10 @@ export class LanChatSession {
   roomState: RoomControlsState = NO_CONTROLS;
   /** The person's custom stickers (kept across rooms, like the profile). */
   stickers: CustomSticker[] = [];
+  /** History move from this device (old device), if one is offered. */
+  moveSender: MoveSender | null = null;
+  /** History move to this device (new device), if one is expected. */
+  moveReceiver: MoveReceiver | null = null;
 
   phase: SignalingState = "idle";
   /** Signaling URL of the current room (also where the certificate is served). */
@@ -226,7 +238,10 @@ export class LanChatSession {
       this.error = { code, message };
       this.emit();
     };
-    this.signaling.onTaken = (message) => {
+    this.signaling.onTaken = () => {
+      // The server's wording predates history moves; the same profile may
+      // now join from another device as well as another tab.
+      const message = "You opened this room in another tab or on another device.";
       this.taken = message;
       this.phase = "dead";
       this.stateDetail = message;
@@ -577,6 +592,8 @@ export class LanChatSession {
           if (state === "closed" || state === "failed") {
             this.messenger?.handlePeerClose(id);
             this.files?.handlePeerClose(id);
+            this.moveSender?.handlePeerClose(id);
+            this.moveReceiver?.handlePeerClose(id);
           }
           if (state === "failed") this.scheduleRestart(id, pair);
           this.emit();
@@ -586,9 +603,20 @@ export class LanChatSession {
           this.restartAttempts.delete(id);
           channel.bufferedAmountLowThreshold = 256 * 1024;
           this.messenger?.announce(id);
+          this.moveReceiver?.handlePeerOpen(id);
         },
         onData: (id, data) => {
           if (this.pairs.get(id) !== pair) return;
+          // History-move frames are for this device's move only; nobody else
+          // needs to see them.
+          if (typeof data === "string" && isMoveFrame(data)) {
+            const frame = parseMoveFrame(data);
+            if (frame) {
+              this.moveSender?.receive(id, frame);
+              this.moveReceiver?.receive(id, frame);
+            }
+            return;
+          }
           const messenger = this.messenger;
           const files = this.files;
           const groups = this.groupManager;
@@ -628,6 +656,8 @@ export class LanChatSession {
     pair.dispose();
     this.messenger?.handlePeerClose(peerId);
     this.files?.handlePeerClose(peerId);
+    this.moveSender?.handlePeerClose(peerId);
+    this.moveReceiver?.handlePeerClose(peerId);
   }
 
   /**
@@ -805,9 +835,90 @@ export class LanChatSession {
     });
   }
 
+  /**
+   * The export file: messages and file details, plus (since 0.5) the
+   * profile and, for a full export, the custom stickers, so the file can
+   * move history to another browser.
+   */
   async exportJSON(scope: { type: "all" } | { type: "chat"; conversationId: string }): Promise<string> {
-    if (!this.controls) throw new Error("storage not ready");
-    return this.controls.exportJSON(scope);
+    if (!this.controls || !this.storage) throw new Error("storage not ready");
+    const bundle: HistoryBundle = {
+      ...(await this.controls.exportData(scope)),
+      profile: { id: this.profile.id, nick: this.profile.nick, avatar: this.profile.avatar },
+      ...(scope.type === "all" ? { stickers: await this.storage.listStickers() } : {}),
+    };
+    return `${JSON.stringify(bundle, null, 2)}\n`;
+  }
+
+  /**
+   * Merge a history (export file or moved from another device) into this
+   * browser. A browser with no chats of its own takes over the moved
+   * profile. The page should reload afterwards so every chat reloads.
+   */
+  async importHistory(text: string): Promise<{ result: ImportResult; takesOver: boolean; summary: string }> {
+    await this.init();
+    const storage = this.storage;
+    if (!storage) throw new Error("Local storage is not available.");
+    const data = readHistoryText(text);
+    const hasHistory = (await storage.listConversations()).length + (await storage.listGroups()).length > 0;
+    const plan = planImport(data, this.profile, hasHistory);
+    const result = await storage.importHistory(data, MAX_CUSTOM_STICKERS);
+    if (plan.takesOver) {
+      this.profile = plan.profile;
+      saveProfile(plan.profile);
+    }
+    const parts = [
+      `${result.conversations + result.groups} chat${result.conversations + result.groups === 1 ? "" : "s"}`,
+      `${result.messages} message${result.messages === 1 ? "" : "s"}`,
+      ...(result.stickers ? [`${result.stickers} sticker${result.stickers === 1 ? "" : "s"}`] : []),
+    ];
+    const summary = `Added ${parts.join(", ")}${result.skipped ? `; ${result.skipped} already here` : ""}.`;
+    return { result, takesOver: plan.takesOver, summary };
+  }
+
+  private moveTransport() {
+    return {
+      send: (peerId: string, data: string) => this.sendOnChannel(peerId, data),
+      waitForDrain: (peerId: string) => this.waitForDrain(peerId, 256 * 1024),
+    };
+  }
+
+  /** Old device: offer this browser's history to the device that scans the QR code. */
+  startMove(): MoveSender {
+    this.moveSender?.cancel();
+    this.moveSender = new MoveSender({
+      transport: this.moveTransport(),
+      bundle: () => this.exportJSON({ type: "all" }),
+      onChange: () => this.emit(),
+    });
+    this.emit();
+    return this.moveSender;
+  }
+
+  cancelMove(): void {
+    this.moveSender?.cancel();
+    this.moveSender = null;
+    this.emit();
+  }
+
+  /** New device: expect history from the device whose QR code carried `secret`. */
+  expectMove(secret: string): void {
+    this.moveReceiver = new MoveReceiver({
+      transport: this.moveTransport(),
+      secret,
+      apply: async (text) => (await this.importHistory(text)).summary,
+      onChange: () => this.emit(),
+    });
+    // Peers already connected get asked straight away.
+    for (const [peerId, pair] of this.pairs) {
+      if (pair.channelState === "open") this.moveReceiver.handlePeerOpen(peerId);
+    }
+    this.emit();
+  }
+
+  dismissMoveReceiver(): void {
+    this.moveReceiver = null;
+    this.emit();
   }
 
   downloadExport(filename: string, json: string): void {

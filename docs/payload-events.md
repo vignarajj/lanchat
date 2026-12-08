@@ -150,8 +150,9 @@ a frame with an invalid sticker is dropped.
 
 Custom stickers are made on the sender's device (centre square, at most
 256 px) and kept in the IndexedDB `stickers` store (schema v5), at most 60
-per browser. Clearing chat history keeps this library, and the export does
-not include it (exported messages keep their own sticker).
+per browser. Clearing chat history keeps this library. The all-chats export
+and a history move carry it; a single-chat export does not (exported messages
+keep their own sticker).
 
 ## Disappearing messages
 
@@ -216,6 +217,48 @@ Body `{"url": "…"}` as `application/json` (≤4 KiB). The answer is always JSO
 | 200 | `{ok:true, card}` | Preview built |
 | 200 | `{ok:false, reason}` | No preview, for example `off`, `bad-url`, `port`, `blocked`, `rate`, `busy`, `timeout`, `redirects`, `status-NNN`, `content-type`, `too-large`. The app shows the plain card. |
 | 400 / 403 / 405 / 413 / 415 | `{ok:false, reason}` | Malformed request: no URL string, another origin, not POST, body too large, not JSON |
+
+## History move
+
+Moves a browser's history to another device over the room's DataChannels.
+The server only sees an ordinary join.
+
+The old device shows a QR code for `/?room=CODE#move=SECRET`. `SECRET` is 32
+random hex characters. It sits in the URL fragment, which browsers never send
+to the server, and the new device removes it from the address bar on load.
+After the new device joins the room, it sends a request to each peer as that
+peer's channel opens (once per peer):
+
+| Frame | Fields | Rule |
+|---|---|---|
+| `move-request` | `secret` | New → every peer. Only the device that made the code answers, once, within 10 minutes. A wrong secret is ignored. |
+| `move-start` | `id`, `chars`, `chunks`, `sha256` | Old → new. The history is one JSON text of at most 64 MiB, split into `chunks` = ⌈`chars` / 16,000⌉ parts. |
+| `move-chunk` | `id`, `index`, `data` (1–16,000 chars) | Old → new, in order. Out-of-order or oversized parts fail the move. |
+| `move-done` | `id`, `ok`, `error` | New → old, once the text matches `sha256` and is saved, or with the reason it was not. |
+
+The history text has the same format as the all-chats export file. Move
+frames are handled before any other manager sees them, and they are never
+stored. If either side leaves or closes the dialog, the move fails, and the
+code cannot be used again. Starting over makes a new code.
+
+### History file format (export, import and move)
+
+An export is `{version, exportedAt, type, conversations, groups, messages,
+files}`. It also has `profile` (`{id, nick, avatar}`). The all-chats export
+adds `stickers` (custom stickers). Import and move read this format, and
+rebuild every record field by field, dropping anything malformed. They skip:
+
+- disappearing messages and files;
+- messages and files for chats that are not in the file;
+- records whose id this browser already has.
+
+Transfers that were still running are marked interrupted. File bytes are
+never included.
+
+A browser with no chats of its own takes over the history's profile: its
+id, nickname and avatar. A browser with chats of its own accepts only its
+own profile's history; anything else is refused with a message. The page
+reloads after an import so every chat starts from the merged history.
 
 ## Signaling addition (optional)
 

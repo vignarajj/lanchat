@@ -18,6 +18,8 @@
     send: '<path d="M12 19.5V5M5.5 11.5 12 5l6.5 6.5"/>',
     back: '<path d="M19 12H5M11.5 18.5 5 12l6.5-6.5"/>',
     download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
+    devices:
+      '<rect x="2.5" y="5" width="12" height="9" rx="1.5"/><path d="M5.5 18h6M8.5 14v4"/><rect x="16.5" y="8" width="5" height="11" rx="1.2"/><path d="M18.5 16.5h1"/>',
     export: '<path d="M12 15V4M7 8.5l5-5 5 5M5 20h14"/>',
     trash:
       '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/>',

@@ -22,6 +22,7 @@
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
+  import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import JoinCard from "./lib/JoinCard.svelte";
   import ChatList from "./lib/ChatList.svelte";
   import ChatView from "./lib/ChatView.svelte";
@@ -86,6 +87,12 @@
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
+  // History move (0.5 phase 8).
+  let showMove = $state(false);
+  let moveSecret = $state("");
+  let moveSend = $state<MoveSendState | null>(null);
+  let moveReceive = $state<MoveReceiveState | null>(null);
+  let importing = $state(false);
   let customStickers = $state<CustomSticker[]>([]);
   /** postedAt of the announcement the person closed; a newer one shows again. */
   let dismissedAnnouncement = $state<number | null>(null);
@@ -178,6 +185,9 @@
     const wasInRoom = view.self !== null;
     view = snapshot();
     customStickers = session.stickers;
+    moveSecret = session.moveSender?.secret ?? "";
+    moveSend = session.moveSender ? { ...session.moveSender.state } : null;
+    moveReceive = session.moveReceiver ? { ...session.moveReceiver.state } : null;
     if (wasInRoom && view.self === null) resetRoomUi();
     if (!hasChosenName) hasChosenName = profileSaved();
     profile = session.profile;
@@ -228,6 +238,13 @@
 
   onMount(() => {
     applyTheme(themePref);
+    // Opened from a "move to another device" QR code: the secret is in the
+    // fragment (never sent to the server). Keep it in memory only.
+    const secret = moveSecretFromHash(location.hash);
+    if (secret) {
+      session.expectMove(secret);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
     void session
       .init()
       .then(() => session.loadStickers())
@@ -249,6 +266,47 @@
       media?.removeEventListener?.("change", onChange);
       document.removeEventListener("visibilitychange", onVisible);
     };
+  });
+
+  /** Reload so every chat and manager starts from the merged history. */
+  function reloadSoon(): void {
+    setTimeout(() => {
+      void session.leave().finally(() => location.reload());
+    }, 2_500);
+  }
+
+  async function importFile(file: File): Promise<void> {
+    if (importing) return;
+    importing = true;
+    try {
+      const { summary, takesOver } = await session.importHistory(await file.text());
+      notice = `${summary}${takesOver ? " This browser now uses the profile from that history." : ""} Reloading…`;
+      reloadSoon();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+      importing = false;
+    }
+    sync();
+  }
+
+  function openMove(): void {
+    session.startMove();
+    showMove = true;
+    sync();
+  }
+
+  function closeMove(): void {
+    showMove = false;
+    session.cancelMove();
+    sync();
+  }
+
+  // New device: once the history is merged, reload as the moved profile.
+  let moveReloading = false;
+  $effect(() => {
+    if (moveReceive?.phase !== "done" || moveReloading) return;
+    moveReloading = true;
+    reloadSoon();
   });
 
   async function join(url: string, room: string, nick: string, passcode?: string): Promise<void> {
@@ -547,6 +605,11 @@
         taken={view.taken}
         initialNick={hasChosenName || view.phase !== "idle" ? profile.nick : ""}
         storageWarning={view.storageWarning}
+        moveNotice={moveReceive
+          ? moveReceive.phase === "failed"
+            ? moveReceive.error
+            : "Join the room to receive your chats from your other device. Any name will do: your own comes with the history."
+          : ""}
         {themePref}
         ontheme={setTheme}
         onjoin={join}
@@ -668,7 +731,7 @@
           </span>
           <span class="min-w-0 flex-1">
             {#if view.taken}
-              This room was opened in another tab.
+              This room was opened in another tab or on another device.
             {:else if view.phase === "dead"}
               Lost connection to the room server.
             {:else}
@@ -844,6 +907,8 @@
               ontheme={setTheme}
               onexport={exportAll}
               onclear={askClearAll}
+              onimport={importFile}
+              onmove={openMove}
             />
           </div>
         {/if}
@@ -918,6 +983,56 @@
     serverUrl={session.serverUrl}
     onclose={() => (showInvite = false)}
   />
+{/if}
+
+{#if showMove && view.room && moveSecret}
+  <InviteDialog
+    room={view.room}
+    origin={location.origin}
+    serverUrl={session.serverUrl}
+    move={{ secret: moveSecret, state: moveSend }}
+    onclose={closeMove}
+    onclearlocal={() => {
+      closeMove();
+      askClearAll();
+    }}
+  />
+{/if}
+
+{#if moveReceive && view.self}
+  <div
+    class="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-rise items-start gap-3 rounded-2xl border border-line-strong bg-surface-1 px-4 py-3 text-sm shadow-2xl shadow-black/30"
+    role="status"
+    aria-live="polite"
+    aria-label="Receiving your chats"
+  >
+    <span class="text-hue-violet"><Icon name="devices" size={18} /></span>
+    <span class="min-w-0 flex-1">
+      {#if moveReceive.phase === "looking"}
+        Looking for your other device in this room… Keep its QR code open.
+      {:else if moveReceive.phase === "receiving"}
+        Receiving your chats… {Math.round(moveReceive.progress * 100)}%
+      {:else if moveReceive.phase === "importing"}
+        Saving your chats…
+      {:else if moveReceive.phase === "done"}
+        <span class="font-medium text-hue-green">Your chats are here.</span> {moveReceive.summary} Reloading…
+      {:else}
+        <span class="text-hue-rose">{moveReceive.error}</span>
+      {/if}
+    </span>
+    {#if moveReceive.phase === "failed" || moveReceive.phase === "looking"}
+      <button
+        class="rounded-lg p-1 text-ink-dim hover:bg-surface-2 hover:text-ink"
+        aria-label="Stop waiting for history"
+        onclick={() => {
+          session.dismissMoveReceiver();
+          sync();
+        }}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    {/if}
+  </div>
 {/if}
 
 {#if showGroupCreate}

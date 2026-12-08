@@ -7,7 +7,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
 
-  let { profile, themePref, storageWarning, onsave, ontheme, onexport, onclear }: {
+  let { profile, themePref, storageWarning, onsave, ontheme, onexport, onclear, onimport, onmove }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
@@ -15,7 +15,20 @@
     ontheme: (pref: ThemePref) => void;
     onexport: () => void;
     onclear: () => void;
+    /** Merge an export file into this browser. */
+    onimport: (file: File) => void;
+    /** Show the QR code that moves this browser's history to another device. */
+    onmove: () => void;
   } = $props();
+
+  let importInput = $state<HTMLInputElement | null>(null);
+
+  function picked(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) onimport(file);
+  }
 
   let nick = $state(untrack(() => profile.nick));
   let avatar = $state(untrack(() => profile.avatar));
@@ -163,6 +176,23 @@
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Export all chats</span>
           <span class="block text-xs text-ink-dim">Messages and file details as a JSON file</span>
+        </span>
+        <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
+      </button>
+      <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onmove}>
+        <span class="chip size-10 text-hue-violet"><Icon name="devices" size={19} /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-medium">Move to another device</span>
+          <span class="block text-xs text-ink-dim">Scan a QR code on the new device to send it your chats</span>
+        </span>
+        <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
+      </button>
+      <input bind:this={importInput} type="file" accept=".json,application/json" class="hidden" onchange={picked} aria-label="History file" />
+      <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={() => importInput?.click()}>
+        <span class="chip size-10 text-hue-green"><Icon name="download" size={19} /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-medium">Import history</span>
+          <span class="block text-xs text-ink-dim">Add chats from an export file; nothing is duplicated</span>
         </span>
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
       </button>

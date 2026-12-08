@@ -14,15 +14,25 @@
     withHostname,
   } from "./invite.ts";
   import Icon from "./Icon.svelte";
+  import { moveUrl, type MoveSendState } from "./move.ts";
 
-  let { room, origin, serverUrl, onclose }: {
+  let { room, origin, serverUrl, onclose, move = null, onclearlocal }: {
     room: string;
     /** Origin of this page; the invite link opens the same app. */
     origin: string;
     /** Signaling URL; the certificate is served from the same host. */
     serverUrl: string;
     onclose: () => void;
+    /**
+     * History move (0.5 phase 8): the QR code also carries this secret, in
+     * the URL fragment, and the dialog follows the move.
+     */
+    move?: { secret: string; state: MoveSendState | null } | null;
+    /** After a move: clear this browser's history. */
+    onclearlocal?: () => void;
   } = $props();
+
+  const movePhase = $derived(move?.state?.phase ?? "waiting");
 
   // On the server machine the page is often https://localhost, which no
   // phone can reach: ask the server for its LAN addresses and use one.
@@ -57,7 +67,8 @@
   });
 
   const reachable = $derived(!loopback || address !== "");
-  const link = $derived(loopback && address ? withHostname(inviteUrl(origin, room), address) : inviteUrl(origin, room));
+  const roomLink = $derived(loopback && address ? withHostname(inviteUrl(origin, room), address) : inviteUrl(origin, room));
+  const link = $derived(move ? moveUrl(roomLink, move.secret) : roomLink);
   const linkQr = $derived(qrPath(link));
   const baseCertLink = $derived(certificateUrl(serverUrl));
   const certLink = $derived(
@@ -118,8 +129,16 @@
   >
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 id="invite-title" class="text-lg font-semibold tracking-tight">Invite to {room}</h2>
-        <p class="mt-1 text-sm text-ink-dim">Scan with a phone camera on this network to open the room.</p>
+        {#if move}
+          <h2 id="invite-title" class="text-lg font-semibold tracking-tight">Move to another device</h2>
+          <p class="mt-1 text-sm text-ink-dim">
+            Scan this on the new device and join the room. Your chats go straight to it over this network. Keep this
+            open until it finishes.
+          </p>
+        {:else}
+          <h2 id="invite-title" class="text-lg font-semibold tracking-tight">Invite to {room}</h2>
+          <p class="mt-1 text-sm text-ink-dim">Scan with a phone camera on this network to open the room.</p>
+        {/if}
       </div>
       <button class="rounded-lg p-1.5 text-ink-dim hover:bg-surface-2 hover:text-ink" aria-label="Close" onclick={onclose}>
         <Icon name="x" size={18} />
@@ -153,7 +172,7 @@
       </div>
     {:else}
       <div class="mt-5">
-        {@render qr(linkQr, `QR code for the invite link to room ${room}`)}
+        {@render qr(linkQr, move ? "QR code to move your chats to another device" : `QR code for the invite link to room ${room}`)}
         <p class="mt-3 text-center font-mono text-xs break-all text-ink-dim">{link}</p>
         {#if loopback && addresses.length > 1}
           <label class="mt-3 flex items-center justify-center gap-2 text-xs text-ink-dim">
@@ -167,19 +186,50 @@
           </label>
         {/if}
       </div>
-      <div class="mt-4 grid grid-cols-2 gap-2">
+      {#if move}
+        <div class="mt-4 rounded-2xl border border-line px-3.5 py-3 text-sm" role="status" aria-live="polite">
+          {#if movePhase === "waiting"}
+            <p class="text-ink-dim">Waiting for the new device… The code works once, for 10 minutes.</p>
+          {:else if movePhase === "sending"}
+            <p>Sending your chats… {Math.round((move.state?.progress ?? 0) * 100)}%</p>
+          {:else if movePhase === "sent"}
+            <p>Sent. Waiting for the new device to save it…</p>
+          {:else if movePhase === "done"}
+            <p class="font-medium text-hue-green">Done: your chats are on the new device.</p>
+            <p class="mt-1 text-xs text-ink-dim">
+              Use one device at a time. This one keeps its copy; clear it if you no longer need it. File contents stay
+              on this device.
+            </p>
+            {#if onclearlocal}
+              <button
+                class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-hue-rose/10 px-4 py-2 text-sm font-medium text-hue-rose transition hover:bg-hue-rose/20"
+                onclick={onclearlocal}
+              >
+                <Icon name="trash" size={15} /> Clear this device's history
+              </button>
+            {/if}
+          {:else if movePhase === "expired"}
+            <p class="text-hue-amber">This code has expired. Close this and start again.</p>
+          {:else if movePhase === "failed"}
+            <p class="text-hue-rose">The move did not finish: {move.state?.error}. Close this and try again.</p>
+          {/if}
+        </div>
+      {/if}
+      <div class="mt-4 grid {move ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
         <button
           class="flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90"
           onclick={() => copy(link, "link")}
         >
           <Icon name={copied === "link" ? "check" : "copy"} size={15} /> {copied === "link" ? "Copied" : "Copy link"}
         </button>
+        {#if !move}
         <button
           class="flex items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-medium transition hover:bg-surface-3"
           onclick={() => copy(room, "code")}
         >
           <Icon name={copied === "code" ? "check" : "copy"} size={15} /> {copied === "code" ? "Copied" : "Copy code"}
         </button>
+        {/if}
       </div>
       {#if certQr}
         <button
