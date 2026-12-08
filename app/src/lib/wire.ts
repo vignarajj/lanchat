@@ -43,10 +43,45 @@ export interface HelloFrame {
   avatar: string;
 }
 
+/**
+ * A sticker in a message. Built-in stickers travel by reference (`pack` and
+ * `id` name artwork bundled in the app). Custom stickers (`pack: "custom"`)
+ * carry their image as a small PNG/JPEG/WebP data URL.
+ */
+export interface Sticker {
+  pack: string;
+  id: string;
+  data?: string;
+}
+
+/** Longest custom-sticker data URL, in characters (about 35 KiB of image). */
+export const STICKER_DATA_MAX = 48_000;
+export const CUSTOM_STICKER_PACK = "custom";
+const STICKER_DATA_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function validStickerData(data: unknown): data is string {
+  return typeof data === "string" && data.length <= STICKER_DATA_MAX && STICKER_DATA_PATTERN.test(data);
+}
+
+/** Shape check for an untrusted sticker; returns a clean copy or null. */
+export function parseSticker(value: unknown): Sticker | null {
+  if (!isObj(value)) return null;
+  const { pack, id, data } = value;
+  if (typeof pack !== "string" || !/^[a-z0-9-]{1,32}$/.test(pack)) return null;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+  if (pack === CUSTOM_STICKER_PACK) {
+    if (!validStickerData(data)) return null;
+    return { pack, id, data };
+  }
+  if (data !== undefined) return null;
+  return { pack, id };
+}
+
 export interface MessageFrame extends EnvelopeBase {
   kind: "msg";
   seq: number;
   text: string;
+  sticker?: Sticker;
 }
 
 export interface AckFrame extends EnvelopeBase {
@@ -120,6 +155,7 @@ export interface GroupMessageFrame extends GroupFrameBase {
   seq: number;
   relaySeq: number;
   text: string;
+  sticker?: Sticker;
 }
 
 export interface GroupAckFrame extends GroupFrameBase {
@@ -355,6 +391,12 @@ function baseValid(o: Record<string, unknown>): boolean {
   );
 }
 
+/** undefined: no sticker; null: a sticker that fails validation. */
+function optionalSticker(o: Record<string, unknown>): Sticker | undefined | null {
+  if (o.sticker === undefined) return undefined;
+  return parseSticker(o.sticker);
+}
+
 /** Parse + validate an untrusted DataChannel text frame. */
 export function decodeFrame(data: string): Frame | null {
   let parsed: unknown;
@@ -380,10 +422,16 @@ export function decodeFrame(data: string): Frame | null {
         nick: (o.nick as string).trim(),
         avatar: typeof o.avatar === "string" && o.avatar.length <= 48_000 ? o.avatar : "",
       };
-    case "msg":
+    case "msg": {
       if (typeof o.seq !== "number" || !Number.isSafeInteger(o.seq) || o.seq < 0) return null;
       if (!validText(o.text)) return null;
-      return o as unknown as MessageFrame;
+      const sticker = optionalSticker(o);
+      if (sticker === null) return null;
+      const frame = { ...o } as unknown as MessageFrame;
+      if (sticker) frame.sticker = sticker;
+      else delete frame.sticker;
+      return frame;
+    }
     case "ack":
       if (typeof o.ackId !== "string" || o.ackId.length === 0) return null;
       return o as unknown as AckFrame;
@@ -431,7 +479,14 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.seq !== "number" || !Number.isSafeInteger(o.seq) || o.seq < 0) return null;
       if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0) return null;
       if (!validText(o.text)) return null;
-      return o as unknown as GroupMessageFrame;
+      {
+        const sticker = optionalSticker(o);
+        if (sticker === null) return null;
+        const frame = { ...o } as unknown as GroupMessageFrame;
+        if (sticker) frame.sticker = sticker;
+        else delete frame.sticker;
+        return frame;
+      }
     case "group-ack":
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.ackId !== "string" || typeof o.recipientId !== "string") return null;

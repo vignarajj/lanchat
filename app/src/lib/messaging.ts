@@ -23,8 +23,10 @@ import {
   conversationIdFor,
   decodeFrame,
   encodeFrame,
+  parseSticker,
   validText,
   type AckFrame,
+  type Sticker,
   type HelloFrame,
   type MessageFrame,
 } from "./wire.ts";
@@ -67,7 +69,8 @@ const PREVIEW_MAX = 120;
 /** Most messages that may wait for one person at a time. */
 export const QUEUE_MAX_PER_CHAT = 100;
 
-function preview(text: string): string {
+function preview(text: string, sticker?: Sticker): string {
+  if (sticker) return "Sticker";
   return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text;
 }
 
@@ -227,10 +230,20 @@ export class Messenger {
     return this.generations.get(conversationId) ?? 0;
   }
 
-  async sendText(conversationId: string, text: string): Promise<MessageRecord> {
+  /** Send a sticker: a message with empty text. Queued like text when offline. */
+  sendSticker(conversationId: string, sticker: Sticker): Promise<MessageRecord> {
+    return this.sendText(conversationId, "", sticker);
+  }
+
+  async sendText(conversationId: string, text: string, sticker?: Sticker): Promise<MessageRecord> {
     const conversation = this.conversations.get(conversationId);
     if (!conversation) throw new Error("unknown conversation");
-    if (text.trim().length === 0) throw new Error("message is empty");
+    if (sticker !== undefined) {
+      const clean = parseSticker(sticker);
+      if (!clean) throw new Error("invalid sticker");
+      sticker = clean;
+      text = "";
+    } else if (text.trim().length === 0) throw new Error("message is empty");
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
     const peerId = this.profileToPeer.get(conversation.peerId);
     const online = peerId !== undefined && this.transport.isOpen(peerId);
@@ -248,12 +261,13 @@ export class Messenger {
       ts: now,
       text,
       state: online ? "pending" : "queued",
+      ...(sticker ? { sticker } : {}),
     };
     const updatedConversation: Conversation = {
       ...conversation,
       updatedAt: now,
       lastMessageAt: now,
-      lastPreview: preview(text),
+      lastPreview: preview(text, sticker),
     };
     this.upsertMessage(message);
     this.conversations.set(conversationId, updatedConversation);
@@ -313,6 +327,7 @@ export class Messenger {
       ts: message.ts,
       seq: message.seq,
       text: message.text,
+      ...(message.sticker ? { sticker: message.sticker } : {}),
     };
     const sent = peerId !== undefined && this.transport.isOpen(peerId) && this.transport.send(peerId, encodeFrame(frame));
     void this.markSent(message, sent);
@@ -348,7 +363,7 @@ export class Messenger {
     const conversation = this.conversations.get(conversationId);
     if (conversation) {
       const last = [...list].sort(byMessageOrder).at(-1);
-      const lastPreview = last ? preview(last.text) : "";
+      const lastPreview = last ? preview(last.text, last.sticker) : "";
       if (conversation.lastPreview !== lastPreview) {
         const updated = { ...conversation, lastPreview };
         this.conversations.set(conversationId, updated);
@@ -583,7 +598,7 @@ export class Messenger {
           room: this.room,
           updatedAt: now,
           lastMessageAt: now,
-          lastPreview: preview(frame.text),
+          lastPreview: preview(frame.text, frame.sticker),
           unread: active ? 0 : existing.unread + 1,
         }
       : {
@@ -595,7 +610,7 @@ export class Messenger {
           createdAt: now,
           updatedAt: now,
           lastMessageAt: now,
-          lastPreview: preview(frame.text),
+          lastPreview: preview(frame.text, frame.sticker),
           unread: active ? 0 : 1,
           draft: "",
         };
@@ -609,6 +624,7 @@ export class Messenger {
       text: frame.text,
       state: "delivered",
       ackedAt: now,
+      ...(frame.sticker ? { sticker: frame.sticker } : {}),
     };
     try {
       // Durable write first; acknowledgment only after it succeeds.

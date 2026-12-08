@@ -1,7 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Conversation, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
+  import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
+  import type { Sticker } from "./wire.ts";
+  import { emojiOnlyCount } from "./emoji.ts";
   import Avatar from "./Avatar.svelte";
+  import EmojiPicker from "./EmojiPicker.svelte";
+  import StickerView from "./StickerView.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import { HUE_TEXT, hueFor } from "./hue.ts";
 
@@ -29,6 +33,10 @@
     ondownload,
     onclear,
     onexport,
+    stickers,
+    onsticker,
+    onaddsticker,
+    ondeletesticker,
   }: {
     conversation: Conversation;
     messages: MessageRecord[];
@@ -54,7 +62,36 @@
     ondownload: (transferId: string) => void;
     onclear: () => void;
     onexport: () => void;
+    /** The person's custom stickers. */
+    stickers: CustomSticker[];
+    onsticker: (sticker: Sticker) => void;
+    onaddsticker: (file: File) => Promise<void>;
+    ondeletesticker: (id: string) => void;
   } = $props();
+
+  let pickerOpen = $state(false);
+  let pickerButton = $state<HTMLButtonElement | null>(null);
+
+  function closePicker(): void {
+    pickerOpen = false;
+    pickerButton?.focus({ preventScroll: true });
+  }
+
+  /** Type an emoji where the cursor is, keeping the picker open for more. */
+  function insertEmoji(char: string): void {
+    const el = composer;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    text = text.slice(0, start) + char + text.slice(end);
+    ondraft(text);
+    const caret = start + char.length;
+    queueMicrotask(() => el?.setSelectionRange(caret, caret));
+  }
+
+  function sendSticker(sticker: Sticker): void {
+    pickerOpen = false;
+    onsticker(sticker);
+  }
 
   type Item =
     | { kind: "msg"; key: string; ts: number; message: MessageRecord }
@@ -310,11 +347,15 @@
         {#if message.system}
           <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
         {:else}
+          {@const bigEmoji = message.sticker ? 0 : emojiOnlyCount(message.text)}
+          {@const plain = message.sticker !== undefined || bigEmoji > 0}
           <div class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
-              class="max-w-[82%] px-3.5 py-2 md:max-w-[68%] {out
-                ? 'bg-accent text-accent-ink'
-                : 'bg-surface-2 text-ink'} rounded-2xl {out
+              class="max-w-[82%] md:max-w-[68%] {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
+                ? 'text-ink'
+                : out
+                  ? 'bg-accent text-accent-ink'
+                  : 'bg-surface-2 text-ink'} rounded-2xl {out
                 ? `${row.joinPrev ? 'rounded-tr-md' : ''} ${row.joinNext ? 'rounded-br-md' : ''}`
                 : `${row.joinPrev ? 'rounded-tl-md' : ''} ${row.joinNext ? 'rounded-bl-md' : ''}`}"
             >
@@ -322,8 +363,14 @@
                 {@const author = message.authorId ?? message.senderId}
                 <div class="mb-0.5 text-xs font-semibold {HUE_TEXT[hueFor(author)]}">{memberNick(author)}</div>
               {/if}
-              <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">{message.text}</p>
-              <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+              {#if message.sticker}
+                <StickerView sticker={message.sticker} px={128} />
+              {:else if bigEmoji > 0}
+                <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
+              {:else}
+                <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">{message.text}</p>
+              {/if}
+              <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
                 <span>{clock(message.ts)}</span>
                 {#if out}
                   <span title={messageState(message)} class={message.state === "failed" ? "text-hue-rose" : ""}>
@@ -440,7 +487,17 @@
         {/if}
       </p>
     {/if}
-    <div class="flex items-end gap-2">
+    <div class="relative flex items-end gap-2">
+      {#if pickerOpen}
+        <EmojiPicker
+          {stickers}
+          onemoji={insertEmoji}
+          onsticker={sendSticker}
+          {onaddsticker}
+          {ondeletesticker}
+          onclose={closePicker}
+        />
+      {/if}
       <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
       <button
         class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
@@ -450,6 +507,18 @@
         aria-label="Attach file"
       >
         <Icon name="paperclip" size={20} />
+      </button>
+      <button
+        bind:this={pickerButton}
+        class="chip size-11 rounded-full! text-hue-amber transition hover:brightness-125 disabled:opacity-40"
+        disabled={!canWrite}
+        title="Emoji and stickers"
+        aria-label="Emoji and stickers"
+        aria-expanded={pickerOpen}
+        aria-haspopup="dialog"
+        onclick={() => (pickerOpen = !pickerOpen)}
+      >
+        <Icon name="smile" size={20} />
       </button>
       <textarea
         bind:this={composer}

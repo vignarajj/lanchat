@@ -4,10 +4,13 @@
 // v2: adds the files store (Phase 3) — an additive, backward-readable
 // migration; older builds keep reading their stores, newer builds keep file
 // metadata readable if a blob is later removed.
+// v3: groups. v4: statuses.
+// v5: stickers — the person's custom stickers (0.5 phase 4).
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type {
   Conversation,
+  CustomSticker,
   FileRecord,
   GroupRecord,
   MessageRecord,
@@ -15,7 +18,7 @@ import type {
 } from "./storage.ts";
 
 export const DB_NAME = "lanchat";
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 export interface LanChatDB extends DBSchema {
   conversations: {
@@ -42,6 +45,10 @@ export interface LanChatDB extends DBSchema {
     key: string;
     value: StatusRecord;
     indexes: { byExpiry: number };
+  };
+  stickers: {
+    key: string;
+    value: CustomSticker;
   };
 }
 
@@ -74,6 +81,9 @@ export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase
       if (oldVersion < 4) {
         const statuses = db.createObjectStore("statuses", { keyPath: "authorId" });
         statuses.createIndex("byExpiry", "expiresAt");
+      }
+      if (oldVersion < 5) {
+        db.createObjectStore("stickers", { keyPath: "id" });
       }
     },
     blocked(currentVersion, blockedVersion) {

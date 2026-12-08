@@ -1,6 +1,8 @@
 // Storage contracts shared by the IndexedDB implementation, the in-memory
 // test implementation, and the messaging/file state machines.
 
+import type { Sticker } from "./wire.ts";
+
 /**
  * `queued`: a direct message written while the other person was offline. It
  * waits on this device and is sent when they are next connected (0.5).
@@ -45,6 +47,16 @@ export interface MessageRecord {
   receipts?: Record<string, "pending" | "delivered">;
   /** Host-generated membership/lifecycle event. */
   system?: boolean;
+  /** A sticker message (text is empty). */
+  sticker?: Sticker;
+}
+
+/** A custom sticker the person made from a photo (0.5). */
+export interface CustomSticker {
+  id: string;
+  /** PNG/JPEG/WebP data URL, at most STICKER_DATA_MAX characters. */
+  data: string;
+  createdAt: number;
 }
 
 export interface GroupMember {
@@ -166,6 +178,9 @@ export interface ChatStorage {
   patchMessage(id: string, patch: Partial<MessageRecord>): Promise<void>;
   /** Remove one message (cancelling a queued one). Missing ids are ignored. */
   deleteMessage(id: string): Promise<void>;
+  listStickers(): Promise<CustomSticker[]>;
+  putSticker(sticker: CustomSticker): Promise<void>;
+  deleteSticker(id: string): Promise<void>;
   putFile(file: FileRecord): Promise<void>;
   getFile(id: string): Promise<FileRecord | undefined>;
   listFiles(conversationId: string): Promise<FileRecord[]>;

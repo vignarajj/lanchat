@@ -10,6 +10,7 @@ import { IdbChatStorage } from "./idb-storage.ts";
 import type {
   ChatStorage,
   Conversation,
+  CustomSticker,
   FileRecord,
   GroupRecord,
   MessageRecord,
@@ -25,8 +26,10 @@ import { GroupManager } from "./groups.ts";
 import { GroupFileManager } from "./group-files.ts";
 import { StatusManager } from "./status.ts";
 import { DataControls, downloadJSON } from "./data-controls.ts";
-import { loadProfile, saveProfile, updateProfile, type Profile } from "./profile.ts";
+import { loadProfile, randomId, saveProfile, updateProfile, type Profile } from "./profile.ts";
 import { RoomAnnouncements, type Announcement } from "./room-announce.ts";
+import { MAX_CUSTOM_STICKERS, makeStickerData } from "./stickers.ts";
+import type { Sticker } from "./wire.ts";
 
 export { PROTOCOL_VERSION, RECONNECT_WINDOW_MS } from "./signaling.ts";
 export type {
@@ -80,6 +83,8 @@ export class LanChatSession {
   controls: DataControls | null = null;
   announcements: RoomAnnouncements | null = null;
   roomState: RoomControlsState = NO_CONTROLS;
+  /** The person's custom stickers (kept across rooms, like the profile). */
+  stickers: CustomSticker[] = [];
 
   phase: SignalingState = "idle";
   /** Signaling URL of the current room (also where the certificate is served). */
@@ -428,6 +433,57 @@ export class LanChatSession {
 
   clearAnnouncement(): boolean {
     return this.announcements?.clear() ?? false;
+  }
+
+  async loadStickers(): Promise<void> {
+    await this.init();
+    if (!this.storage) return;
+    try {
+      this.stickers = await this.storage.listStickers();
+    } catch (error) {
+      this.storageError("listStickers", error);
+    }
+    this.emit();
+  }
+
+  /** Make a custom sticker from a photo and keep it in this browser. */
+  async addSticker(file: Blob): Promise<CustomSticker> {
+    await this.init();
+    if (!this.storage) throw new Error("Local storage is unavailable.");
+    if (this.stickers.length >= MAX_CUSTOM_STICKERS) {
+      throw new Error(`You can keep ${MAX_CUSTOM_STICKERS} stickers. Delete one first.`);
+    }
+    const data = await makeStickerData(file);
+    const existing = this.stickers.find((s) => s.data === data);
+    if (existing) return existing;
+    const sticker: CustomSticker = { id: randomId(), data, createdAt: Date.now() };
+    try {
+      await this.storage.putSticker(sticker);
+    } catch (error) {
+      this.storageError("putSticker", error);
+      throw new Error("Could not save the sticker.");
+    }
+    this.stickers = [...this.stickers, sticker];
+    this.emit();
+    return sticker;
+  }
+
+  async deleteSticker(id: string): Promise<void> {
+    if (!this.storage) return;
+    try {
+      await this.storage.deleteSticker(id);
+    } catch (error) {
+      this.storageError("deleteSticker", error);
+      return;
+    }
+    this.stickers = this.stickers.filter((s) => s.id !== id);
+    this.emit();
+  }
+
+  /** Send a sticker to a direct chat or a group. */
+  async sendSticker(conversationId: string, sticker: Sticker): Promise<void> {
+    if (conversationId.startsWith("grp:")) await this.groupManager?.sendSticker(conversationId, sticker);
+    else await this.messenger?.sendSticker(conversationId, sticker);
   }
 
   peerIdForProfile(profileId: string): string | undefined {

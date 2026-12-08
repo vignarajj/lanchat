@@ -185,6 +185,26 @@ describe("GroupManager", () => {
     }
   }, 20_000);
 
+  it("relays stickers from a member through the host to everyone", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Stickers", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    const custom = { pack: "custom", id: "mine-1", data: "data:image/png;base64,iVBORw0KGgo=" };
+    const fromMember = await peers[1]!.groups.sendSticker(group.id, custom);
+    const fromHost = await peers[0]!.groups.sendSticker(group.id, { pack: "faces", id: "happy" });
+    await waitFor(() =>
+      peers.every((peer) => peer.groups.getMessages(group.id).filter((m) => m.sticker).length === 2),
+    );
+    for (const peer of peers) {
+      const byId = new Map(peer.groups.getMessages(group.id).map((m) => [m.id, m]));
+      expect(byId.get(fromMember.id)?.sticker).toEqual(custom);
+      expect(byId.get(fromHost.id)?.sticker).toEqual({ pack: "faces", id: "happy" });
+      expect(byId.get(fromMember.id)?.text).toBe("");
+    }
+    expect(peers[2]!.groups.getGroup(group.id)?.lastPreview).toBe("Sticker");
+    await expect(peers[1]!.groups.sendSticker(group.id, { pack: "custom", id: "x" })).rejects.toThrow("invalid sticker");
+  });
+
   it("tracks per-recipient delivery, never host-only delivery", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Receipts", ["profile-1", "profile-2"]);

@@ -19,7 +19,7 @@ frames for a different conversation.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. |
+| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,sticker?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). |
 | ack | `{v,kind:'ack',room,conversationId,sender,id,ts,ackId}` | Sent only after the receiver's durable write. `ackId` is the message id. Duplicate messages are re-acked. |
 | typing | `{v,kind:'typing',room,conversationId,sender,id,ts,typing}` | Ephemeral; throttled to one frame per 1.5 s and expires after ~4 s. Never persisted. |
 
@@ -73,7 +73,7 @@ forged membership are dropped.
 | Frame | Purpose |
 |---|---|
 | group-invite | Host → member: immutable membership snapshot (3–5), name, host id, created time. |
-| group-msg | Author → host → members: text, author `seq`, host `relaySeq`. Retries reuse both. |
+| group-msg | Author → host → members: text (or `sticker`), author `seq`, host `relaySeq`. Retries reuse both; the host relays the sticker unchanged. |
 | group-ack | Recipient → host → author: `ackId`, `recipientId`, `relaySeq`. Host receipt is not delivery to everyone. |
 | group-typing | Ephemeral, host-relayed, never persisted. |
 | group-system | Host-generated `created` / `member-left` / `group-ended`, host `relaySeq`. |
@@ -135,6 +135,23 @@ channel opens later. A receiver keeps it only when the frame arrives on the
 owner's own channel and `sender` is the current owner's profile id (from the
 signaling `room` frame). It is dropped when ownership passes to someone else.
 Nothing is stored.
+
+## Stickers
+
+`sticker` is optional on `msg` and `group-msg` and is validated on receipt;
+a frame with an invalid sticker is dropped.
+
+- Built-in: `{pack, id}`. `pack` is 1–32 chars `[a-z0-9-]`, `id` 1–64 chars
+  `[A-Za-z0-9_-]`, and there is no image data. The artwork ships in the app
+  (`faces`, `notes`); an unknown pack or id shows a plain "Sticker" tile.
+- Custom: `{pack:'custom', id, data}`. `data` is a base64 PNG, JPEG or WebP
+  data URL of at most 48,000 characters (SVG is refused). It is shown
+  through `<img>`, which the CSP already allows for `data:` images.
+
+Custom stickers are made on the sender's device (centre square, at most
+256 px) and kept in the IndexedDB `stickers` store (schema v5), at most 60
+per browser. Clearing chat history keeps this library, and the export does
+not include it (exported messages keep their own sticker).
 
 ## Signaling addition (optional)
 

@@ -26,6 +26,7 @@ not an edit here.
 | 0.5 | 1. QR join | ROADMAP_0.5 | Done — automated + browser check | Yes (171 tests) | Yes (README, OPERATOR_RUNBOOK §3) | bcd2b9a | Invite QR for `/?room=CODE`, certificate QR (`/lanchat.crt`), LAN address for localhost pages |
 | 0.5 | 2. Room controls | ROADMAP_0.5 | Done — automated + browser check | Yes (199 tests) | Yes (protocol-events.md, payload-events.md, README, OPERATOR_RUNBOOK §7) | phase 2 commit | Owner + 30 s grace handover, lock, hashed passcode with attempt limit, remove (4003), pinned announcement over DataChannels |
 | 0.5 | 3. Offline delivery | ROADMAP_0.5 | Done — automated + browser check | Yes (208 tests) | Yes (payload-events.md, README, OPERATOR_RUNBOOK §7) | phase 3 commit | Direct text queued on the sender (`queued` state), flushed in order on the person's hello in any room, survives reload, cancellable, max 100 per person |
+| 0.5 | 4. Emojis and stickers | ROADMAP_0.5 | Done — automated + browser check | Yes (221 tests) | Yes (payload-events.md, README) | phase 4 commit | Emoji picker (search, recents), 2 original SVG sticker packs, custom stickers from photos (≤48,000-char data URL, IndexedDB v5), optional `sticker` on msg/group-msg, large emoji-only messages |
 
 ## Device / fleet facts (measured 3 Dec 2026)
 

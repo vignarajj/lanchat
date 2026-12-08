@@ -6,6 +6,7 @@ import type { LanChatDB } from "./db.ts";
 import type {
   ChatStorage,
   Conversation,
+  CustomSticker,
   ExportData,
   FileMetadata,
   FileRecord,
@@ -90,6 +91,19 @@ export class IdbChatStorage implements ChatStorage {
 
   async deleteMessage(id: string): Promise<void> {
     await this.db.delete("messages", id);
+  }
+
+  async listStickers(): Promise<CustomSticker[]> {
+    const all = await this.db.getAll("stickers");
+    return all.sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async putSticker(sticker: CustomSticker): Promise<void> {
+    await this.db.put("stickers", sticker);
+  }
+
+  async deleteSticker(id: string): Promise<void> {
+    await this.db.delete("stickers", id);
   }
 
   async putFile(file: FileRecord): Promise<void> {

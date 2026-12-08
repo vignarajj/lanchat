@@ -16,6 +16,8 @@
     type RoomControlsState,
     type Announcement,
   } from "./lib/session.ts";
+  import type { CustomSticker } from "./lib/storage.ts";
+  import type { Sticker } from "./lib/wire.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
@@ -83,6 +85,7 @@
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
+  let customStickers = $state<CustomSticker[]>([]);
   /** postedAt of the announcement the person closed; a newer one shows again. */
   let dismissedAnnouncement = $state<number | null>(null);
   let showStatusComposer = $state(false);
@@ -173,6 +176,7 @@
   function sync(): void {
     const wasInRoom = view.self !== null;
     view = snapshot();
+    customStickers = session.stickers;
     if (wasInRoom && view.self === null) resetRoomUi();
     if (!hasChosenName) hasChosenName = profileSaved();
     profile = session.profile;
@@ -225,6 +229,7 @@
     applyTheme(themePref);
     void session
       .init()
+      .then(() => session.loadStickers())
       .then(sync)
       .catch((error) => {
         notice = `Local storage unavailable: ${error instanceof Error ? error.message : String(error)}`;
@@ -331,6 +336,26 @@
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
+    sync();
+  }
+
+  async function sendSticker(sticker: Sticker): Promise<void> {
+    if (!activeId) return;
+    try {
+      await session.sendSticker(activeId, sticker);
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+    sync();
+  }
+
+  async function addSticker(file: File): Promise<void> {
+    await session.addSticker(file); // errors show in the picker
+    sync();
+  }
+
+  async function deleteSticker(id: string): Promise<void> {
+    await session.deleteSticker(id);
     sync();
   }
 
@@ -726,6 +751,10 @@
                   ondownload={downloadFile}
                   onclear={askClearConversation}
                   onexport={exportConversation}
+                  stickers={customStickers}
+                  onsticker={sendSticker}
+                  onaddsticker={addSticker}
+                  ondeletesticker={deleteSticker}
                 />
               {:else}
                 <div class="grid flex-1 place-items-center p-8 text-center">

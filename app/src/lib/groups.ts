@@ -19,8 +19,10 @@ import { byMessageOrder } from "./idb-storage.ts";
 import {
   decodeFrame,
   encodeFrame,
+  parseSticker,
   validText,
   type Frame,
+  type Sticker,
   type GroupAckFrame,
   type GroupInviteFrame,
   type GroupMessageFrame,
@@ -60,7 +62,8 @@ export interface GroupManagerOptions {
 const GROUP_NAME_MAX = 48;
 const PREVIEW_MAX = 120;
 
-function preview(text: string): string {
+function preview(text: string, sticker?: Sticker): string {
+  if (sticker) return "Sticker";
   return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text;
 }
 
@@ -319,11 +322,21 @@ export class GroupManager {
     return receipts;
   }
 
-  async sendText(groupId: string, text: string): Promise<MessageRecord> {
+  /** Send a sticker to the group: a message with empty text. */
+  sendSticker(groupId: string, sticker: Sticker): Promise<MessageRecord> {
+    return this.sendText(groupId, "", sticker);
+  }
+
+  async sendText(groupId: string, text: string, sticker?: Sticker): Promise<MessageRecord> {
     const group = this.groups.get(groupId);
     if (!group) throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
-    if (text.trim().length === 0) throw new Error("message is empty");
+    if (sticker !== undefined) {
+      const clean = parseSticker(sticker);
+      if (!clean) throw new Error("invalid sticker");
+      sticker = clean;
+      text = "";
+    } else if (text.trim().length === 0) throw new Error("message is empty");
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
     const host = group.hostId === this.profile.id;
     if (!host && !this.transport.peerIdForProfile(group.hostId)) throw new Error("host is offline");
@@ -339,9 +352,10 @@ export class GroupManager {
       text,
       state: "pending",
       receipts: this.receiptsFor(group),
+      ...(sticker ? { sticker } : {}),
     };
     group.lastMessageAt = now;
-    group.lastPreview = preview(text);
+    group.lastPreview = preview(text, sticker);
     this.upsertMessage(message);
     this.emitChange();
 
@@ -362,6 +376,7 @@ export class GroupManager {
         seq: message.seq,
         relaySeq: message.relaySeq,
         text,
+        ...(sticker ? { sticker } : {}),
       });
       this.emitChange();
       return message;
@@ -379,6 +394,7 @@ export class GroupManager {
       seq: message.seq,
       relaySeq: 0,
       text,
+      ...(sticker ? { sticker } : {}),
     });
     if (!sent) {
       message.state = "failed";
@@ -438,6 +454,7 @@ export class GroupManager {
           seq: message.seq,
           relaySeq: message.relaySeq ?? 0,
           text: message.text,
+          ...(message.sticker ? { sticker: message.sticker } : {}),
         });
       } else {
         const sent = this.sendToProfile(group.hostId, {
@@ -452,6 +469,7 @@ export class GroupManager {
           seq: message.seq,
           relaySeq: 0,
           text: message.text,
+          ...(message.sticker ? { sticker: message.sticker } : {}),
         });
         if (!sent) {
           message.state = "failed";
@@ -573,11 +591,12 @@ export class GroupManager {
       text: frame.text,
       state: "delivered",
       ackedAt: now,
+      ...(frame.sticker ? { sticker: frame.sticker } : {}),
       receipts: this.receiptsFor(group),
     };
     if (message.receipts) delete message.receipts[frame.sender];
     group.lastMessageAt = now;
-    group.lastPreview = preview(frame.text);
+    group.lastPreview = preview(frame.text, frame.sticker);
     group.unread = this.active === group.id ? 0 : group.unread + 1;
     this.upsertMessage(message);
     void this.saveMessage(message, group).then((ok) => {
@@ -620,6 +639,7 @@ export class GroupManager {
       seq: message.seq,
       relaySeq: message.relaySeq ?? 0,
       text: message.text,
+      ...(message.sticker ? { sticker: message.sticker } : {}),
     };
     for (const member of group.members) {
       if (member.profileId === this.profile.id || member.profileId === authorId) continue;
@@ -703,9 +723,10 @@ export class GroupManager {
       text: frame.text,
       state: "delivered",
       ackedAt: now,
+      ...(frame.sticker ? { sticker: frame.sticker } : {}),
     };
     group.lastMessageAt = now;
-    group.lastPreview = preview(frame.text);
+    group.lastPreview = preview(frame.text, frame.sticker);
     group.unread = this.active === group.id ? 0 : group.unread + 1;
     this.upsertMessage(message);
     void this.saveMessage(message, group).then((ok) => {

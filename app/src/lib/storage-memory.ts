@@ -5,6 +5,7 @@
 import type {
   ChatStorage,
   Conversation,
+  CustomSticker,
   ExportData,
   FileMetadata,
   FileRecord,
@@ -111,6 +112,23 @@ export class MemoryChatStorage implements ChatStorage {
   async deleteMessage(id: string): Promise<void> {
     this.guard("deleteMessage");
     this.messages.delete(id);
+  }
+
+  readonly stickers = new Map<string, CustomSticker>();
+
+  async listStickers(): Promise<CustomSticker[]> {
+    this.guard("listStickers");
+    return [...this.stickers.values()].map(clone).sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async putSticker(sticker: CustomSticker): Promise<void> {
+    this.guard("putSticker", sticker);
+    this.stickers.set(sticker.id, clone(sticker));
+  }
+
+  async deleteSticker(id: string): Promise<void> {
+    this.guard("deleteSticker");
+    this.stickers.delete(id);
   }
 
   async putFile(file: FileRecord): Promise<void> {

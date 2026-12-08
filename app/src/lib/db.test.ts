@@ -51,7 +51,7 @@ describe("IndexedDB schema", () => {
     const db = await openLanChatDB({ name: uniqueName() });
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses", "stickers"]);
     const tx = db.transaction("messages", "readonly");
     expect([...tx.store.indexNames].sort()).toEqual(["byConversation", "byConversationSeq"]);
     await tx.done;
@@ -75,10 +75,42 @@ describe("IndexedDB schema", () => {
 
     const db = await openLanChatDB({ name });
     openDbs.push(db);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses", "stickers"]);
     const storage = new IdbChatStorage(db);
     expect((await storage.getConversation("dm:a|b"))?.nick).toBe("Peer");
     expect((await storage.listMessages("dm:a|b")).map((m) => m.id)).toEqual(["m1"]);
+  });
+
+  it("upgrades a v4 database to v5 with a stickers store and keeps statuses", async () => {
+    // Build a genuine v4 database, then open it with the current code.
+    const fresh = uniqueName();
+    const old = await openDB(fresh, 4, {
+      upgrade(db) {
+        db.createObjectStore("conversations", { keyPath: "id" });
+        db.createObjectStore("messages", { keyPath: "id" }).createIndex("byConversation", "conversationId");
+        db.createObjectStore("files", { keyPath: "id" });
+        db.createObjectStore("groups", { keyPath: "id" });
+        db.createObjectStore("statuses", { keyPath: "authorId" });
+      },
+    });
+    await old.put("statuses", { authorId: "a", expiresAt: 1 });
+    old.close();
+    const db = await openLanChatDB({ name: fresh });
+    openDbs.push(db);
+    expect(db.version).toBe(5);
+    expect(await db.get("statuses", "a")).toMatchObject({ authorId: "a" });
+    const storage = new IdbChatStorage(db);
+    await storage.putSticker({ id: "s2", data: "data:image/png;base64,BB==", createdAt: 2 });
+    await storage.putSticker({ id: "s1", data: "data:image/png;base64,AA==", createdAt: 1 });
+    expect((await storage.listStickers()).map((s) => s.id)).toEqual(["s1", "s2"]);
+    await storage.deleteSticker("s1");
+    expect((await storage.listStickers()).map((s) => s.id)).toEqual(["s2"]);
+    // Clearing chat history keeps the person's stickers, like the profile.
+    await storage.clearAll();
+    expect(await storage.listStickers()).toHaveLength(1);
+    await storage.saveOutgoing(message("q1", "dm:a|b", 0), conversation("dm:a|b"));
+    await storage.deleteMessage("q1");
+    expect(await storage.getMessage("q1")).toBeUndefined();
   });
 
   it("surfaces a blocked upgrade instead of silently resetting", async () => {
