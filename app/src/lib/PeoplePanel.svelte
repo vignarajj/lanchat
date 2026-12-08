@@ -5,7 +5,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
 
-  let { peers, selfId, room, channelStates, profiles, copied, oncopy, onmessage, onnewgroup }: {
+  let { peers, selfId, room, channelStates, profiles, copied, oncopy, oninvite, onmessage, onnewgroup }: {
     peers: PeerInfo[];
     selfId: string;
     room: string;
@@ -13,6 +13,7 @@
     profiles: Record<string, RemotePeer>;
     copied: boolean;
     oncopy: () => void;
+    oninvite: () => void;
     onmessage: (peerId: string) => void;
     onnewgroup: () => void;
   } = $props();
@@ -39,20 +40,28 @@
     </button>
   </div>
 
-  <button
-    class="mt-5 flex w-full items-center gap-4 rounded-card border border-line bg-surface-1 p-4 text-left transition hover:border-line-strong"
-    onclick={oncopy}
-    aria-label={`Copy room code ${room}`}
-  >
+  <div class="mt-5 flex items-center gap-4 rounded-card border border-line bg-surface-1 p-4">
     <span class="chip size-12 text-hue-cyan"><Icon name="wifi" size={24} /></span>
     <span class="min-w-0 flex-1">
       <span class="block text-xs text-ink-dim">Invite people on this network with the room code</span>
       <span class="mt-0.5 block font-mono text-2xl font-semibold tracking-[0.3em]">{room}</span>
     </span>
-    <span class="flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold {copied ? 'text-hue-green' : ''}">
-      <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
+    <span class="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+      <button
+        class="flex items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3 {copied ? 'text-hue-green' : ''}"
+        onclick={oncopy}
+        aria-label={`Copy room code ${room}`}
+      >
+        <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
+      </button>
+      <button
+        class="flex items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3"
+        onclick={oninvite}
+      >
+        <span class="text-hue-cyan"><Icon name="qr" size={14} /></span> QR code
+      </button>
     </span>
-  </button>
+  </div>
 
   <ul class="mt-5 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-1">
     {#each others as peer (peer.id)}

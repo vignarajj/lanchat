@@ -31,6 +31,7 @@
   import Logo from "./lib/Logo.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import FileOfferCard from "./lib/FileOfferCard.svelte";
+  import InviteDialog from "./lib/InviteDialog.svelte";
 
   const session = new LanChatSession({
     events: {
@@ -75,6 +76,7 @@
   let themePref = $state<ThemePref>(loadTheme());
   let notice = $state("");
   let showGroupCreate = $state(false);
+  let showInvite = $state(false);
   let showStatusComposer = $state(false);
   let statusViewer = $state<string | null>(null);
   let confirm = $state<null | { title: string; body: string; label: string; action: () => Promise<void> }>(null);
@@ -261,6 +263,7 @@
 
   async function leave(): Promise<void> {
     await session.leave();
+    showInvite = false;
     activeId = null;
     mobileChat = false;
     tab = "chats";
@@ -527,6 +530,12 @@
           <p class="mt-1 text-xs text-ink-dim">
             {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
           </p>
+          <button
+            class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3"
+            onclick={() => (showInvite = true)}
+          >
+            <span class="text-hue-cyan"><Icon name="qr" size={14} /></span> Invite with QR code
+          </button>
         </div>
         <div class="flex items-center gap-3 rounded-2xl px-1.5 py-1">
           <Avatar avatar={profile.avatar} nick={profile.nick} seed={profile.id} px={36} />
@@ -553,6 +562,9 @@
           <Logo px={30} />
           <span class="flex-1 font-semibold tracking-tight">LAN Chat</span>
           {@render roomPill(true)}
+          <button class="chip size-9 text-hue-cyan" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
+            <Icon name="qr" size={18} />
+          </button>
           <button class="chip size-9 text-hue-rose" onclick={askLeave} aria-label="Leave room" title="Leave room">
             <Icon name="logout" size={18} />
           </button>
@@ -700,6 +712,7 @@
               {profiles}
               {copied}
               oncopy={copyRoom}
+              oninvite={() => (showInvite = true)}
               onmessage={openPeer}
               onnewgroup={() => (showGroupCreate = true)}
             />
@@ -778,6 +791,15 @@
     statuses={statuses}
     startAuthorId={statusViewer}
     onclose={() => (statusViewer = null)}
+  />
+{/if}
+
+{#if showInvite && view.room}
+  <InviteDialog
+    room={view.room}
+    origin={location.origin}
+    serverUrl={session.serverUrl}
+    onclose={() => (showInvite = false)}
   />
 {/if}
 

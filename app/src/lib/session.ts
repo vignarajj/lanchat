@@ -68,6 +68,8 @@ export class LanChatSession {
   controls: DataControls | null = null;
 
   phase: SignalingState = "idle";
+  /** Signaling URL of the current room (also where the certificate is served). */
+  serverUrl = "";
   stateDetail = "";
   self: { id: string; nick: string } | null = null;
   room = "";
@@ -512,6 +514,7 @@ export class LanChatSession {
     this.error = null;
     this.taken = "";
     this.log = [];
+    this.serverUrl = url;
     this.profile = updateProfile(this.profile, { nick });
     saveProfile(this.profile);
     this.room = roomCode;

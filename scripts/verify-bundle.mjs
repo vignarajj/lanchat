@@ -57,6 +57,14 @@ await check("spa-fallback", async () => {
   if (!(await res.text()).includes("<div id=\"app\">")) throw new Error("not the app shell");
 });
 
+await check("certificate", async () => {
+  const res = await fetch(`${base}/lanchat.crt`);
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  const body = await res.text();
+  if (!body.startsWith("-----BEGIN CERTIFICATE-----")) throw new Error("not a PEM certificate");
+  if (body.includes("PRIVATE KEY")) throw new Error("key material served");
+});
+
 await check("traversal", async () => {
   const res = await fetch(`${base}/../package.json`);
   if (![400, 404].includes(res.status)) throw new Error(`status ${res.status}`);

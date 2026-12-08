@@ -4,6 +4,7 @@
   // bundled app already knows it (same origin).
   import { untrack } from "svelte";
   import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
+  import { roomFromSearch } from "./invite.ts";
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
@@ -32,9 +33,17 @@
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
   let url = $state(defaultUrl);
-  let code = $state("");
+  // An invite link (QR code) carries the room code: fill it in, but still
+  // let the person check their name and press Join themselves.
+  const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
+  let code = $state(invited ?? "");
   let nick = $state(untrack(() => initialNick));
   let created = $state(false);
+  let nickInput = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    if (invited && nickInput && nick.trim().length === 0) nickInput.focus();
+  });
 
   const ERROR_TEXT: Record<string, string> = {
     "version-mismatch": "This page is out of date. Reload to get the latest version.",
@@ -118,6 +127,7 @@
       <div class="space-y-1.5">
         <label class="text-sm font-medium" for="nick">Your name</label>
         <input
+          bind:this={nickInput}
           id="nick"
           class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
           bind:value={nick}
@@ -150,7 +160,11 @@
           aria-describedby="code-help"
         />
         <p id="code-help" class="text-xs text-ink-dim">
-          {created ? "New room. Share this code with people on your network." : "Enter a code someone shared, or make a new one."}
+          {created
+            ? "New room. Share this code with people on your network."
+            : invited && cleanCode === invited
+              ? "You were invited to this room. Check your name, then join."
+              : "Enter a code someone shared, or make a new one."}
         </p>
       </div>
 

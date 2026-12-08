@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer as createHttps, type Server as HttpsServer } from "node:https";
+import { networkInterfaces } from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import path from "node:path";
@@ -165,6 +166,66 @@ export function serveStatic(rootDir: string = staticRoot) {
   };
 }
 
+/** Public path of the server certificate, for installing trust on a new device. */
+export const CERT_PATH = "/lanchat.crt";
+
+/**
+ * Path that lists the server's LAN IPv4 addresses. A browser on the server
+ * machine often opens the app as https://localhost, which a phone cannot
+ * reach; the invite dialog swaps in one of these addresses instead.
+ */
+export const LAN_ADDRESSES_PATH = "/lan-addresses";
+
+/** Non-internal IPv4 addresses of this machine, in interface order. */
+export function hostLanAddresses(): string[] {
+  const out: string[] = [];
+  for (const list of Object.values(networkInterfaces())) {
+    for (const iface of list ?? []) {
+      if (iface.family === "IPv4" && !iface.internal && !out.includes(iface.address)) out.push(iface.address);
+    }
+  }
+  return out;
+}
+
+function isCertificateRequest(req: IncomingMessage): boolean {
+  const pathname = (req.url ?? "/").split("?")[0];
+  return pathname === CERT_PATH && (req.method === "GET" || req.method === "HEAD");
+}
+
+/**
+ * Serves the server's own certificate: the public half that every TLS client
+ * already receives in the handshake, never the private key. Phones install it
+ * to trust the pilot server (docs/OPERATOR_RUNBOOK.md, device setup). Sent as
+ * an attachment so the browser hands it to the OS certificate installer.
+ */
+export function sendCertificate(res: ServerResponse, cert: Buffer): void {
+  const body = publicCertificates(cert);
+  if (!body) {
+    res.writeHead(404, SECURITY_HEADERS).end("no certificate");
+    return;
+  }
+  res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    "content-type": "application/x-x509-ca-cert",
+    "content-disposition": 'attachment; filename="lanchat.crt"',
+    "cache-control": "no-cache",
+    "content-length": body.length,
+  });
+  res.end(res.req.method === "HEAD" ? undefined : body);
+}
+
+const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+?-----END CERTIFICATE-----/g;
+
+/**
+ * Only the CERTIFICATE blocks of a PEM file. An operator may point CERT_DIR
+ * at a combined PEM that also holds the private key; that block must never
+ * leave the server, so anything that is not a certificate is dropped.
+ */
+export function publicCertificates(pem: Buffer): Buffer | null {
+  const blocks = pem.toString("utf8").match(PEM_CERTIFICATE);
+  return blocks ? Buffer.from(`${blocks.join("\n")}\n`, "utf8") : null;
+}
+
 export interface ServerOptions {
   /** PEM material produced by scripts/gen-certs.sh. */
   key: Buffer;
@@ -183,6 +244,8 @@ export interface ServerOptions {
   allowedOrigins?: string[];
   /** Open sockets per remote address; defaults to MAX_CONNECTIONS_PER_IP. */
   maxConnectionsPerIp?: number;
+  /** LAN addresses reported to the invite dialog; tests inject fixed ones. */
+  lanAddresses?: () => string[];
 }
 
 export interface RunningServer {
@@ -195,10 +258,31 @@ let nextPeerId = 0;
 
 export function startServer(store: RoomStore, options: ServerOptions): Promise<RunningServer> {
   return new Promise((resolve, reject) => {
+    const staticHandler = options.staticHandler ?? serveStatic();
     const httpsServer = createHttps({
       key: options.key,
       cert: options.cert,
-    }, options.staticHandler ?? serveStatic());
+    }, (req, res) => {
+      if (isCertificateRequest(req)) {
+        sendCertificate(res, options.cert);
+        return;
+      }
+      if ((req.url ?? "/").split("?")[0] === LAN_ADDRESSES_PATH && req.method === "GET") {
+        // The Vite dev page is cross-origin to this server: allow exactly the
+        // origins the signaling socket allows, nothing wider.
+        const origin = req.headers.origin;
+        const cors = origin && originAllowed(req) ? { "access-control-allow-origin": origin, vary: "origin" } : {};
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          ...cors,
+          "content-type": "application/json",
+          "cache-control": "no-store",
+        });
+        res.end(JSON.stringify({ addresses: (options.lanAddresses ?? hostLanAddresses)() }));
+        return;
+      }
+      staticHandler(req, res);
+    });
 
     // noServer: we own the upgrade so the per-IP cap can refuse a handshake
     // before ws accepts it. maxPayload closes oversized frames with 1009.

@@ -85,6 +85,9 @@ upgrade/rollback and known limits.
 ## Room lifecycle
 
 - joining a room stakes a 6-char code; first joiner creates it in memory
+- invite with a QR code: `/?room=CODE` opens the app with the code filled in;
+  a second QR code downloads the server certificate (`/lanchat.crt`) for a
+  new device
 - roster updates broadcast on join, leave, takeover, and sweep
 - a duplicate-tab join with the same nick or persistent profile id **takes
   over** that seat (old socket gets `session-taken`); the new tab continues

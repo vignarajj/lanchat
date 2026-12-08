@@ -12,7 +12,8 @@ import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
-import { serveStatic, startServer, type RunningServer } from "../src/index.ts";
+import { CERT_PATH, hostLanAddresses, publicCertificates, serveStatic, startServer, type RunningServer } from "../src/index.ts";
+import { request as httpsRequest } from "node:https";
 import {
   FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
@@ -472,3 +473,99 @@ function captureResponse(): CapturedResponse {
     },
   }) as unknown as CapturedResponse;
 }
+
+describe("certificate download", () => {
+  function get(pathname: string, method = "GET"): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
+    return new Promise((resolve, reject) => {
+      const req = httpsRequest(
+        { host: SIGNAL_WS_HOST, port: server.port, path: pathname, method, rejectUnauthorized: false },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => (body += chunk));
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  it("serves the public certificate as an attachment, never the key", async () => {
+    const res = await get(CERT_PATH);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toBe("application/x-x509-ca-cert");
+    expect(res.headers["content-disposition"]).toContain('filename="lanchat.crt"');
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.body).toBe(`${readFileSync(path.join(scratch, "cert.pem"), "utf8").trim()}\n`);
+    expect(res.body).not.toContain("PRIVATE KEY");
+    const head = await get(CERT_PATH, "HEAD");
+    expect(head.status).toBe(200);
+    expect(head.body).toBe("");
+  });
+
+  it("strips key blocks from a combined PEM", () => {
+    const cert = readFileSync(path.join(scratch, "cert.pem"), "utf8");
+    const key = readFileSync(path.join(scratch, "key.pem"), "utf8");
+    const out = publicCertificates(Buffer.from(`${key}\n${cert}`))!.toString("utf8");
+    expect(out).toBe(`${cert.trim()}\n`);
+    expect(out).not.toContain("PRIVATE KEY");
+    expect(publicCertificates(Buffer.from(key))).toBeNull();
+  });
+
+  it("leaves other paths to the static handler", async () => {
+    const res = await get("/lanchat.crt.bak");
+    expect(res.status).not.toBe(200);
+  });
+});
+
+describe("LAN addresses for invites", () => {
+  it("lists the server's LAN IPv4 addresses, with CORS only for allowed origins", async () => {
+    const local = await startServer(new RoomStore(), {
+      key: readFileSync(path.join(scratch, "key.pem")),
+      cert: readFileSync(path.join(scratch, "cert.pem")),
+      allowedOrigins: ["https://app.example"],
+      lanAddresses: () => ["192.168.1.20", "10.0.0.5"],
+    });
+    try {
+      const fetchJson = (origin?: string) =>
+        new Promise<{ status: number; acao: string | undefined; body: string }>((resolve, reject) => {
+          const req = httpsRequest(
+            {
+              host: SIGNAL_WS_HOST,
+              port: local.port,
+              path: "/lan-addresses",
+              rejectUnauthorized: false,
+              headers: origin ? { origin } : {},
+            },
+            (res) => {
+              let body = "";
+              res.on("data", (c) => (body += c));
+              res.on("end", () =>
+                resolve({ status: res.statusCode ?? 0, acao: res.headers["access-control-allow-origin"] as string | undefined, body }),
+              );
+            },
+          );
+          req.on("error", reject);
+          req.end();
+        });
+      const allowed = await fetchJson("https://app.example");
+      expect(allowed.status).toBe(200);
+      expect(JSON.parse(allowed.body)).toEqual({ addresses: ["192.168.1.20", "10.0.0.5"] });
+      expect(allowed.acao).toBe("https://app.example");
+      const other = await fetchJson("https://evil.example");
+      expect(other.acao).toBeUndefined();
+      const same = await fetchJson();
+      expect(same.acao).toBeUndefined();
+    } finally {
+      await local.stop();
+    }
+  });
+
+  it("reports only non-internal IPv4 addresses of this machine", () => {
+    for (const address of hostLanAddresses()) {
+      expect(address).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
+      expect(address.startsWith("127.")).toBe(false);
+    }
+  });
+});

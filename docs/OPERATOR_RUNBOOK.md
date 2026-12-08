@@ -61,6 +61,15 @@ rejection.
   with SANs for localhost and current LAN IPv4 addresses.
 - Install `certs/cert.pem` as a trusted CA on every pilot device. See
   `docs/PHASE_0_RUNBOOK.md` for macOS, Android, iOS, Windows and Linux steps.
+- The server also serves the certificate at `/lanchat.crt` (the public
+  certificate blocks only, never the key). In the app, Invite with QR code →
+  New device? shows a QR code for it plus the Android and iPhone steps. The
+  first download shows a browser warning, because the device does not trust
+  the server yet.
+- `/lan-addresses` lists the server's LAN IPv4 addresses. When the app is
+  opened as `https://localhost`, the invite dialog uses one of them, so the QR
+  code points somewhere a phone can reach. Keep every LAN address in the
+  certificate's SAN (`scripts/gen-certs.sh` does this).
 - Open the HTTPS port (default 8443) in the host firewall. Do not expose the
   service to the internet.
 - If a device cannot establish trust, stop: the pilot baseline is not met.
