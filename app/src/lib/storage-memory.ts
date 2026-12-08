@@ -4,6 +4,7 @@
 
 import type {
   ChatStorage,
+  ExpiryResult,
   Conversation,
   CustomSticker,
   ExportData,
@@ -13,7 +14,15 @@ import type {
   MessageRecord,
   StatusRecord,
 } from "./storage.ts";
-import { byMessageOrder, fileMetadata } from "./idb-storage.ts";
+import {
+  ACTIVE_FILE_STATES,
+  EXPIRY_RECHECK_MS,
+  byMessageOrder,
+  exportableFile,
+  exportableMessage,
+  fileMetadata,
+  tombstone,
+} from "./idb-storage.ts";
 
 function clone<T>(value: T): T {
   if (value === undefined) return value;
@@ -238,10 +247,10 @@ export class MemoryChatStorage implements ChatStorage {
       (g) => scope.type === "all" || g.id === scope.conversationId,
     );
     const messages = [...this.messages.values()].filter(
-      (m) => scope.type === "all" || m.conversationId === scope.conversationId,
+      (m) => (scope.type === "all" || m.conversationId === scope.conversationId) && exportableMessage(m),
     );
     const files: FileMetadata[] = [...this.files.values()]
-      .filter((f) => scope.type === "all" || f.conversationId === scope.conversationId)
+      .filter((f) => (scope.type === "all" || f.conversationId === scope.conversationId) && exportableFile(f))
       .map(fileMetadata);
     return clone({
       app: "lanchat",
@@ -253,5 +262,35 @@ export class MemoryChatStorage implements ChatStorage {
       messages: messages.sort(byMessageOrder),
       files,
     });
+  }
+
+  async expire(now: number): Promise<ExpiryResult> {
+    this.guard("expire");
+    const result: ExpiryResult = { messages: [], files: [] };
+    for (const message of [...this.messages.values()]) {
+      if (message.expiresAt === undefined || message.expiresAt > now) continue;
+      const gone = tombstone(message);
+      this.messages.set(gone.id, gone);
+      result.messages.push(clone(gone));
+    }
+    for (const file of [...this.files.values()]) {
+      if (file.expiresAt === undefined || file.expiresAt > now) continue;
+      if (ACTIVE_FILE_STATES.has(file.state)) {
+        this.files.set(file.id, { ...file, expiresAt: now + EXPIRY_RECHECK_MS });
+      } else {
+        this.files.delete(file.id);
+        result.files.push({ id: file.id, conversationId: file.conversationId });
+      }
+    }
+    return result;
+  }
+
+  async nextExpiry(): Promise<number | undefined> {
+    this.guard("nextExpiry");
+    let next: number | undefined;
+    for (const record of [...this.messages.values(), ...this.files.values()]) {
+      if (record.expiresAt !== undefined && (next === undefined || record.expiresAt < next)) next = record.expiresAt;
+    }
+    return next;
   }
 }

@@ -52,9 +52,88 @@ describe("IndexedDB schema", () => {
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
     expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses", "stickers"]);
-    const tx = db.transaction("messages", "readonly");
-    expect([...tx.store.indexNames].sort()).toEqual(["byConversation", "byConversationSeq"]);
+    const tx = db.transaction(["messages", "files"], "readonly");
+    expect([...tx.objectStore("messages").indexNames].sort()).toEqual(["byConversation", "byConversationSeq", "byExpiry"]);
+    expect([...tx.objectStore("files").indexNames].sort()).toEqual(["byConversation", "byExpiry"]);
     await tx.done;
+  });
+
+  it("upgrades a v5 database to v6 with expiry indexes and keeps records", async () => {
+    const name = uniqueName();
+    const old = await openDB(name, 5, {
+      upgrade(db) {
+        db.createObjectStore("conversations", { keyPath: "id" });
+        const messages = db.createObjectStore("messages", { keyPath: "id" });
+        messages.createIndex("byConversation", "conversationId");
+        db.createObjectStore("files", { keyPath: "id" }).createIndex("byConversation", "conversationId");
+        db.createObjectStore("groups", { keyPath: "id" });
+        db.createObjectStore("statuses", { keyPath: "authorId" });
+        db.createObjectStore("stickers", { keyPath: "id" });
+      },
+    });
+    await old.put("messages", message("m1", "dm:a|b", 0));
+    old.close();
+    const db = await openLanChatDB({ name });
+    openDbs.push(db);
+    expect(db.version).toBe(6);
+    const storage = new IdbChatStorage(db);
+    expect((await storage.getMessage("m1"))?.text).toBe("message 0");
+    // Old records have no expiry and are never swept.
+    expect(await storage.nextExpiry()).toBeUndefined();
+    expect(await storage.expire(Number.MAX_SAFE_INTEGER)).toEqual({ messages: [], files: [] });
+  });
+
+  it("sweeps due disappearing messages and files, and never exports them", async () => {
+    const db = await openLanChatDB({ name: uniqueName() });
+    openDbs.push(db);
+    const storage = new IdbChatStorage(db);
+    const id = "dm:a|b";
+    await storage.putConversation(conversation(id));
+    await storage.saveOutgoing(message("keep", id, 0), conversation(id));
+    await storage.saveOutgoing(
+      { ...message("soon", id, 1), ttl: 300_000, expiresAt: 1_000, sticker: { pack: "faces", id: "smile" } },
+      conversation(id),
+    );
+    await storage.saveOutgoing({ ...message("later", id, 2), ttl: 300_000, expiresAt: 5_000 }, conversation(id));
+    await storage.saveOutgoing({ ...message("waiting", id, 3), ttl: 300_000, state: "queued" }, conversation(id));
+    const file = (fid: string, state: FileRecord["state"], expiresAt: number): FileRecord => ({
+      id: fid,
+      conversationId: id,
+      direction: "in",
+      name: `${fid}.txt`,
+      size: 1,
+      type: "text/plain",
+      sha256: "0".repeat(64),
+      chunkSize: 1,
+      totalChunks: 1,
+      state,
+      progress: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      ttl: 300_000,
+      expiresAt,
+    });
+    await storage.putFile(file("done", "complete", 1_500));
+    await storage.putFile(file("moving", "receiving", 1_500));
+    await storage.putFile({ ...file("plain", "complete", 0), ttl: undefined, expiresAt: undefined });
+
+    expect(await storage.nextExpiry()).toBe(1_000);
+    const exported = await storage.exportData();
+    expect(exported.messages.map((m) => m.id)).toEqual(["keep"]);
+    expect(exported.files.map((f) => f.id)).toEqual(["plain"]);
+
+    const swept = await storage.expire(2_000);
+    expect(swept.messages.map((m) => m.id)).toEqual(["soon"]);
+    expect(swept.files).toEqual([{ id: "done", conversationId: id }]);
+    const gone = await storage.getMessage("soon");
+    expect(gone).toMatchObject({ id: "soon", seq: 1, text: "", expired: true });
+    expect(gone?.sticker).toBeUndefined();
+    expect(gone?.expiresAt).toBeUndefined();
+    expect(await storage.getFile("done")).toBeUndefined();
+    // A transfer still moving is checked again a minute later, not deleted.
+    expect((await storage.getFile("moving"))?.expiresAt).toBe(62_000);
+    expect(await storage.nextExpiry()).toBe(5_000);
+    expect((await storage.exportData()).messages.map((m) => m.id)).toEqual(["keep"]);
   });
 
   it("upgrades a v1 database additively and keeps existing records", async () => {
@@ -97,7 +176,7 @@ describe("IndexedDB schema", () => {
     old.close();
     const db = await openLanChatDB({ name: fresh });
     openDbs.push(db);
-    expect(db.version).toBe(5);
+    expect(db.version).toBe(DB_VERSION);
     expect(await db.get("statuses", "a")).toMatchObject({ authorId: "a" });
     const storage = new IdbChatStorage(db);
     await storage.putSticker({ id: "s2", data: "data:image/png;base64,BB==", createdAt: 2 });

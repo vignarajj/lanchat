@@ -98,6 +98,39 @@ export const LINK_SITE_MAX = 80;
 /** Longest card picture data URL, in characters (same budget as stickers). */
 export const LINK_IMAGE_MAX = STICKER_DATA_MAX;
 
+/**
+ * Disappearing-message timers for direct chats (0.5), in milliseconds:
+ * 5 minutes, 1 hour, 24 hours, 7 days. 0 means off.
+ */
+export const DISAPPEAR_CHOICES = [300_000, 3_600_000, 86_400_000, 604_800_000] as const;
+
+export function validTtl(value: unknown): value is number {
+  return typeof value === "number" && (DISAPPEAR_CHOICES as readonly number[]).includes(value);
+}
+
+/** Short label for a timer setting. */
+export function disappearLabel(ms: number): string {
+  switch (ms) {
+    case 300_000:
+      return "5 minutes";
+    case 3_600_000:
+      return "1 hour";
+    case 86_400_000:
+      return "24 hours";
+    case 604_800_000:
+      return "7 days";
+    default:
+      return "off";
+  }
+}
+
+/** A timer setting: off (0) or one of the choices. */
+export function validTimer(value: unknown): value is number {
+  return value === 0 || validTtl(value);
+}
+
+const TIMER_VERSION_MAX = 1_000_000_000;
+
 function optionalText(value: unknown, max: number): string | undefined | null {
   if (value === undefined) return undefined;
   if (typeof value !== "string") return null;
@@ -143,6 +176,15 @@ export interface MessageFrame extends EnvelopeBase {
   text: string;
   sticker?: Sticker;
   link?: LinkCard;
+  /** Disappearing message: deleted this long after delivery (0.5). */
+  ttl?: number;
+  /**
+   * Timer notice: the sender set the chat's timer to this value (0 = off).
+   * Text is empty and the frame carries no sticker, link or ttl.
+   */
+  timer?: number;
+  /** Version of the timer setting; the higher one wins, ties by sender id. */
+  timerVersion?: number;
 }
 
 export interface AckFrame extends EnvelopeBase {
@@ -163,6 +205,8 @@ export interface FileOfferFrame extends EnvelopeBase {
   sha256: string;
   chunkSize: number;
   totalChunks: number;
+  /** Disappearing file: deleted this long after it completes (0.5). */
+  ttl?: number;
 }
 
 export interface FileAcceptFrame extends EnvelopeBase {
@@ -497,6 +541,16 @@ export function decodeFrame(data: string): Frame | null {
       if (sticker === null) return null;
       const link = optionalLink(o);
       if (link === null) return null;
+      if (o.ttl !== undefined && !validTtl(o.ttl)) return null;
+      const notice = o.timer !== undefined;
+      if (notice) {
+        if (!validTimer(o.timer)) return null;
+        const version = o.timerVersion;
+        if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1 || version > TIMER_VERSION_MAX) {
+          return null;
+        }
+        if (o.text !== "" || sticker || link || o.ttl !== undefined) return null;
+      } else if (o.timerVersion !== undefined) return null;
       const frame = { ...o } as unknown as MessageFrame;
       if (sticker) frame.sticker = sticker;
       else delete frame.sticker;
@@ -514,6 +568,7 @@ export function decodeFrame(data: string): Frame | null {
       if (!validSha256(o.sha256)) return null;
       const offer = o as unknown as FileOfferFrame;
       if (!validOfferShape(offer)) return null;
+      if (offer.ttl !== undefined && !validTtl(offer.ttl)) return null;
       return { ...offer, name: sanitizeFileName(offer.name), fileType: safeFileType(offer.fileType) };
     }
     case "file-accept":

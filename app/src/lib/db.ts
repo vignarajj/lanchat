@@ -6,6 +6,8 @@
 // metadata readable if a blob is later removed.
 // v3: groups. v4: statuses.
 // v5: stickers — the person's custom stickers (0.5 phase 4).
+// v6: byExpiry indexes on messages and files for disappearing messages
+// (0.5 phase 7). Only records with `expiresAt` are indexed.
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type {
@@ -18,7 +20,7 @@ import type {
 } from "./storage.ts";
 
 export const DB_NAME = "lanchat";
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 export interface LanChatDB extends DBSchema {
   conversations: {
@@ -29,12 +31,12 @@ export interface LanChatDB extends DBSchema {
   messages: {
     key: string;
     value: MessageRecord;
-    indexes: { byConversation: string; byConversationSeq: [string, number] };
+    indexes: { byConversation: string; byConversationSeq: [string, number]; byExpiry: number };
   };
   files: {
     key: string;
     value: FileRecord;
-    indexes: { byConversation: string };
+    indexes: { byConversation: string; byExpiry: number };
   };
   groups: {
     key: string;
@@ -61,7 +63,7 @@ export interface OpenDbOptions {
 
 export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase<LanChatDB>> {
   return openDB<LanChatDB>(options.name ?? DB_NAME, DB_VERSION, {
-    upgrade(db, oldVersion) {
+    upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         const conversations = db.createObjectStore("conversations", { keyPath: "id" });
         conversations.createIndex("byUpdatedAt", "updatedAt");
@@ -84,6 +86,13 @@ export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase
       }
       if (oldVersion < 5) {
         db.createObjectStore("stickers", { keyPath: "id" });
+      }
+      if (oldVersion < 6) {
+        for (const name of ["messages", "files"] as const) {
+          if (!db.objectStoreNames.contains(name)) continue;
+          const store = transaction.objectStore(name);
+          if (!store.indexNames.contains("byExpiry")) store.createIndex("byExpiry", "expiresAt");
+        }
       }
     },
     blocked(currentVersion, blockedVersion) {

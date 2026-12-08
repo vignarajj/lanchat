@@ -19,7 +19,7 @@ frames for a different conversation.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,sticker?,link?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). |
+| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,sticker?,link?,ttl?,timer?,timerVersion?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). `ttl`, `timer` and `timerVersion` are for disappearing messages (see Disappearing messages). |
 | ack | `{v,kind:'ack',room,conversationId,sender,id,ts,ackId}` | Sent only after the receiver's durable write. `ackId` is the message id. Duplicate messages are re-acked. |
 | typing | `{v,kind:'typing',room,conversationId,sender,id,ts,typing}` | Ephemeral; throttled to one frame per 1.5 s and expires after ~4 s. Never persisted. |
 
@@ -41,7 +41,7 @@ messages and files are not queued.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| file-offer | `{…,id:transferId,name,size,fileType,sha256,chunkSize,totalChunks}` | ≤25 MiB, chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. |
+| file-offer | `{…,id:transferId,name,size,fileType,sha256,chunkSize,totalChunks,ttl?}` | ≤25 MiB, chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
 | file-accept | `{…,id:transferId}` | Receiver consent. |
 | file-decline | `{…,id:transferId,reason}` | Receiver declines, is busy, or cannot store. |
 | file-cancel | `{…,id:transferId,reason}` | Either side cancels; partial data is dropped. |
@@ -152,6 +152,35 @@ Custom stickers are made on the sender's device (centre square, at most
 256 px) and kept in the IndexedDB `stickers` store (schema v5), at most 60
 per browser. Clearing chat history keeps this library, and the export does
 not include it (exported messages keep their own sticker).
+
+## Disappearing messages
+
+Direct chats only; group frames never carry these fields. Timers are in
+milliseconds: 300000 (5 minutes), 3600000 (1 hour), 86400000 (24 hours) or
+604800000 (7 days). Any other value drops the frame.
+
+- **Timer notice**: a `msg` with `timer` (one of the values above, or 0 for
+  off), `timerVersion` (integer ≥1), empty `text` and no `sticker`, `link` or
+  `ttl`. It is stored, queued while the other person is offline, retried
+  and acknowledged like any message. A device applies it only if its
+  `timerVersion` is higher than the chat's current one, or equal with a
+  larger sender profile id. A notice that loses is acknowledged but not
+  shown, so both devices settle on the same setting and show the same last
+  notice. Notices do not count as unread and are kept in exports.
+- **`ttl` on `msg`**: the timer in force when the message was written. The
+  receiver honours it whatever its own setting. The countdown starts at
+  delivery: on receipt for the receiver, when the ack arrives for the
+  sender. A message still waiting (queued) does not count down.
+- **`ttl` on `file-offer`**: both copies count down from when the transfer
+  ends; an offer that never completes counts down from the offer.
+
+Each device stores the deadline as `expiresAt` (IndexedDB schema v6 indexes
+it on messages and files) and removes due records at start-up and when the
+next deadline passes, using its own clock. A removed message leaves a
+tombstone (id, order, state only), so a late resend of the same id is
+acknowledged but not shown again. Files are deleted outright; one still
+being transferred is checked again a minute later. Export leaves out
+disappearing messages, their tombstones and disappearing files.
 
 ## Link cards
 

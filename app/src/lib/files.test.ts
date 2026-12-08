@@ -68,9 +68,11 @@ interface Harness {
   setBufferedA: (value: number) => void;
   releaseDrainA: () => void;
   onBinaryA: (fn: () => void) => void;
+  expiries: number[];
 }
 
-function fileHarness(options: { stallMs?: number; maxMessageSize?: number } = {}): Harness {
+function fileHarness(options: { stallMs?: number; maxMessageSize?: number; ttlA?: number } = {}): Harness {
+  const expiries: number[] = [];
   const sa = new MemoryChatStorage();
   const sb = new MemoryChatStorage();
   const sentA: (string | ArrayBuffer)[] = [];
@@ -93,6 +95,8 @@ function fileHarness(options: { stallMs?: number; maxMessageSize?: number } = {}
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convA ? "pB" : undefined),
     peerProfileId: (peerId) => (peerId === "pB" ? bob.id : undefined),
+    ttlFor: () => options.ttlA,
+    events: { onExpiry: (at) => expiries.push(at) },
     transport: {
       isOpen: (peerId) => peerId === "pB",
       send: (peerId, data) => {
@@ -123,6 +127,7 @@ function fileHarness(options: { stallMs?: number; maxMessageSize?: number } = {}
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convB ? "pA" : undefined),
     peerProfileId: (peerId) => (peerId === "pA" ? alice.id : undefined),
+    events: { onExpiry: (at) => expiries.push(at) },
     transport: {
       isOpen: (peerId) => peerId === "pA",
       send: (peerId, data) => {
@@ -155,6 +160,7 @@ function fileHarness(options: { stallMs?: number; maxMessageSize?: number } = {}
       resolve?.();
     },
     onBinaryA: (fn) => { binaryHook = fn; },
+    expiries,
   };
 }
 
@@ -215,6 +221,33 @@ describe("FileTransferManager", () => {
       await waitFor(() => h.a.record(record.id)?.state === "complete");
       await expectStoredBytes(h.sb, record.id, bytes);
     }
+  });
+
+  it("marks files in a disappearing chat and restarts their countdown at completion", async () => {
+    const plain = fileHarness();
+    const kept = await plain.a.sendFile(plain.convA, "pB", new TestFile("kept.txt", pattern(3)));
+    await waitFor(() => plain.b.record(kept.id)?.state === "waiting");
+    expect(plain.b.record(kept.id)?.ttl).toBeUndefined();
+    expect(plain.expiries).toEqual([]);
+
+    const h = fileHarness({ ttlA: 300_000 });
+    const started = Date.now();
+    const record = await h.a.sendFile(h.convA, "pB", new TestFile("secret.txt", pattern(5)));
+    const offer = h.sentA.map((d) => (typeof d === "string" ? decodeFrame(d) : null)).find((f) => f?.kind === "file-offer");
+    expect(offer).toMatchObject({ ttl: 300_000 });
+    expect(record.ttl).toBe(300_000);
+    expect(record.expiresAt).toBeGreaterThanOrEqual(started + 300_000);
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    expect(h.b.record(record.id)?.ttl).toBe(300_000);
+    await new Promise((r) => setTimeout(r, 20));
+    await h.b.accept(record.id);
+    await waitFor(() => h.a.record(record.id)?.state === "complete");
+    const stored = await h.sb.getFile(record.id);
+    // Both copies count down from completion, which is later than the offer.
+    expect(stored?.expiresAt).toBeGreaterThan(record.createdAt + 300_000);
+    await waitFor(() => h.sa.files.get(record.id)?.expiresAt === h.a.record(record.id)?.expiresAt);
+    expect(h.a.record(record.id)?.expiresAt).toBeGreaterThan(record.createdAt + 300_000);
+    expect(h.expiries.length).toBe(4); // offer and completion, on each side
   });
 
   it("transfers chunk-boundary and 25 MiB files with matching integrity", async () => {

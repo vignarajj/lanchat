@@ -7,6 +7,9 @@
 // - strict chunk order/count/length + whole-file SHA-256 before completion
 // - receiver persists the blob before acknowledging completion; storage
 //   failure withholds the success acknowledgment
+// - in a chat with a disappearing-message timer (0.5) the offer carries
+//   `ttl`; both copies are deleted that long after the transfer completes
+//   (or after the offer, if it never completes)
 
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
@@ -28,6 +31,7 @@ import {
   sha256Hex,
   validOfferShape,
   validSha256,
+  validTtl,
   type FileOfferFrame,
 } from "./wire.ts";
 
@@ -58,6 +62,8 @@ export interface FileManagerEvents {
   onComplete?: (file: FileRecord) => void;
   onStorageError?: (operation: string, error: unknown) => void;
   onNotice?: (text: string) => void;
+  /** A disappearing file is due at this local time. */
+  onExpiry?: (at: number) => void;
 }
 
 export interface FileManagerOptions {
@@ -69,6 +75,8 @@ export interface FileManagerOptions {
   peerForConversation: (conversationId: string) => string | undefined;
   /** Persistent profile id announced by a connected peer. */
   peerProfileId: (peerId: string) => string | undefined;
+  /** The chat's disappearing-message timer in ms (0 or undefined = off). */
+  ttlFor?: (conversationId: string) => number | undefined;
   events?: FileManagerEvents;
   now?: () => number;
   stallMs?: number;
@@ -103,6 +111,7 @@ export class FileTransferManager {
   private readonly transport: FileTransport;
   private readonly peerForConversation: (conversationId: string) => string | undefined;
   private readonly peerProfileId: (peerId: string) => string | undefined;
+  private readonly ttlFor: (conversationId: string) => number | undefined;
   private readonly events: FileManagerEvents;
   private readonly now: () => number;
   private readonly stallMs: number;
@@ -125,6 +134,7 @@ export class FileTransferManager {
     this.transport = options.transport;
     this.peerForConversation = options.peerForConversation;
     this.peerProfileId = options.peerProfileId;
+    this.ttlFor = options.ttlFor ?? (() => undefined);
     this.events = options.events ?? {};
     this.now = options.now ?? (() => Date.now());
     this.stallMs = options.stallMs ?? TRANSFER_STALL_MS;
@@ -171,6 +181,8 @@ export class FileTransferManager {
     }
 
     const now = this.now();
+    const chatTtl = this.ttlFor(conversationId);
+    const ttl = validTtl(chatTtl) ? chatTtl : undefined;
     const record: FileRecord = {
       id: randomId(),
       conversationId,
@@ -185,6 +197,7 @@ export class FileTransferManager {
       progress: 0,
       createdAt: now,
       updatedAt: now,
+      ...(ttl ? { ttl, expiresAt: now + ttl } : {}),
     };
     try {
       await this.storage.putFile(record);
@@ -220,12 +233,14 @@ export class FileTransferManager {
       sha256,
       chunkSize,
       totalChunks,
+      ...(ttl ? { ttl } : {}),
     };
     if (!this.transport.send(peerId, encodeFrame(offer))) {
       await this.failOutgoing(outgoing, "disconnected");
       return record;
     }
     this.armOfferTimer(record.id);
+    if (record.expiresAt !== undefined) this.events.onExpiry?.(record.expiresAt);
     this.emitChange();
     return record;
   }
@@ -617,6 +632,7 @@ export class FileTransferManager {
           outgoing.record.error = frame.error || "receiver failed";
         }
         outgoing.record.updatedAt = this.now();
+        this.restartExpiry(outgoing.record);
         void this.persistFile(outgoing.record).then(() => this.events.onComplete?.(outgoing.record));
         this.releaseOutgoing(frame.id);
         this.emitChange();
@@ -651,6 +667,7 @@ export class FileTransferManager {
       progress: 0,
       createdAt: now,
       updatedAt: now,
+      ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
     };
     try {
       await this.storage.putFile(record);
@@ -669,6 +686,7 @@ export class FileTransferManager {
     // Reserve the single incoming slot while the consent prompt is open.
     this.activeIncoming = record.id;
     this.armOfferTimer(record.id);
+    if (record.expiresAt !== undefined) this.events.onExpiry?.(record.expiresAt);
     this.events.onOffer?.(record, peerId);
     this.emitChange();
   }
@@ -772,6 +790,7 @@ export class FileTransferManager {
     record.blob = blob;
     record.error = undefined;
     record.updatedAt = this.now();
+    this.restartExpiry(record);
     try {
       // Durable receiver copy first — only then acknowledge completion.
       await this.storage.putFile(record);
@@ -815,6 +834,13 @@ export class FileTransferManager {
       | { v: 1; kind: "file-complete"; room: string; conversationId: string; sender: string; id: string; ts: number; ok: boolean; error: string },
   ): void {
     this.transport.send(peerId, encodeFrame(frame));
+  }
+
+  /** A disappearing file's countdown starts again when the transfer ends. */
+  private restartExpiry(record: FileRecord): void {
+    if (!record.ttl) return;
+    record.expiresAt = this.now() + record.ttl;
+    this.events.onExpiry?.(record.expiresAt);
   }
 
   private async persistFile(record: FileRecord): Promise<void> {

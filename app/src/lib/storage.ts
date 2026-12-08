@@ -24,6 +24,12 @@ export interface Conversation {
   lastPreview: string;
   unread: number;
   draft: string;
+  /** Disappearing-message timer for new messages, in ms; 0 or absent = off (0.5). */
+  disappearAfter?: number;
+  /** Version of the timer setting (see the `timer` notice on messages). */
+  timerVersion?: number;
+  /** Profile id of whoever made the current timer setting. */
+  timerBy?: string;
 }
 
 export interface MessageRecord {
@@ -51,6 +57,18 @@ export interface MessageRecord {
   sticker?: Sticker;
   /** Link preview card from the sender (0.5). */
   link?: LinkCard;
+  /** Disappearing message: lifetime after delivery, in ms (0.5). */
+  ttl?: number;
+  /** Local time it is deleted; set at delivery. Indexed (schema v6). */
+  expiresAt?: number;
+  /**
+   * The message disappeared: only id, order and state are kept so a resend
+   * of the same id is not shown again. Never displayed or exported.
+   */
+  expired?: boolean;
+  /** Timer notice: the chat's timer was set to this (0 = off). */
+  timer?: number;
+  timerVersion?: number;
 }
 
 /** A custom sticker the person made from a photo (0.5). */
@@ -145,6 +163,10 @@ export interface FileRecord {
     string,
     "pending" | "accepted" | "declined" | "complete" | "failed"
   >;
+  /** Disappearing file: lifetime after it completes, in ms (0.5). */
+  ttl?: number;
+  /** Local time it is deleted. Indexed (schema v6). */
+  expiresAt?: number;
 }
 
 export interface FileMetadata extends Omit<FileRecord, "blob"> {
@@ -160,8 +182,16 @@ export interface ExportData {
   conversations: Conversation[];
   groups: GroupRecord[];
   messages: MessageRecord[];
-  /** Metadata only — never file bytes, never statuses. */
+  /** Metadata only — never file bytes, never statuses. Disappearing messages and files are left out. */
   files: FileMetadata[];
+}
+
+/** What one expiry sweep removed. */
+export interface ExpiryResult {
+  /** Messages turned into tombstones. */
+  messages: MessageRecord[];
+  /** Deleted file ids. */
+  files: { id: string; conversationId: string }[];
 }
 
 export interface ChatStorage {
@@ -199,5 +229,12 @@ export interface ChatStorage {
   deleteStatus(authorId: string): Promise<void>;
   clearConversation(id: string): Promise<void>;
   clearAll(): Promise<void>;
+  /**
+   * Remove what is due at `now`: messages become tombstones, files are
+   * deleted. A file still being transferred is checked again a minute later.
+   */
+  expire(now: number): Promise<ExpiryResult>;
+  /** Earliest pending expiry time, if any. */
+  nextExpiry(): Promise<number | undefined>;
   exportData(scope?: { type: "all" } | { type: "chat"; conversationId: string }): Promise<ExportData>;
 }

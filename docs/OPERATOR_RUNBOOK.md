@@ -89,6 +89,10 @@ rejection.
   peers already received. It cannot revoke screenshots or exported files.
 - Statuses expire locally after 24 hours; closed apps cannot guarantee exact
   deletion time, and saved copies cannot be revoked.
+- Disappearing messages and files are deleted by each device when due while
+  the app is open, otherwise the next time it is opened. They are left out
+  of exports. Saved files, screenshots and copies made before deletion
+  cannot be revoked.
 
 ## 5. Upgrade and rollback
 
@@ -106,7 +110,7 @@ Rollback:
 
 - Restore the previous bundle **and** its matching protocol/schema together.
 - Never downgrade to a build that cannot read the current IndexedDB schema
-  (v4 at this release). If no compatible rollback exists, use a forward fix.
+  (v6 from 0.5; 0.4.0 used v4). If no compatible rollback exists, use a forward fix.
 - Active rooms are lost on restart by design; clients show the bounded
   reconnect window and then manual retry.
 - Rehearse with a copied disposable profile before touching a pilot profile.
@@ -196,6 +200,8 @@ in another app.
   sender's own browser: both people must be online in a room at the same
   time for it to arrive. There is no cross-device sync, read receipts, host
   migration, background delivery or push notifications.
+- Disappearing messages are deleted by the other person's app, on its own
+  clock; a modified app could keep them. They are for direct chats only.
 - Groups require the creator/host browser to remain connected. The host can
   read group content.
 - Files are capped at 25 MiB; statuses at 1 MiB after compression. Group

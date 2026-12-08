@@ -14,6 +14,15 @@
 // in. A connection lost before the ack, or a reload, puts unacknowledged
 // messages back in the queue: resending is safe because receivers dedupe by
 // id and re-ack. Queued messages can be cancelled. Groups are not queued.
+//
+// Disappearing messages (0.5 phase 7): each direct chat has a timer. A
+// change is sent as a timer notice (a msg with `timer` and `timerVersion`,
+// queued and acknowledged like text); the higher version wins and a tie goes
+// to the larger profile id, so both sides settle on the same setting.
+// Messages written while a timer is on carry it as `ttl`. The countdown
+// starts at delivery: on receipt for the receiver, on the ack for the
+// sender. Due messages become tombstones (see storage `expire`), swept at
+// start-up and by a timer set for the next expiry.
 
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
@@ -25,7 +34,10 @@ import {
   encodeFrame,
   parseLinkCard,
   parseSticker,
+  disappearLabel,
   validText,
+  validTimer,
+  validTtl,
   type AckFrame,
   type LinkCard,
   type Sticker,
@@ -53,6 +65,8 @@ export interface MessengerEvents {
   onPeerGone?: (peer: RemotePeer) => void;
   onStorageError?: (operation: string, error: unknown) => void;
   onNotice?: (text: string) => void;
+  /** Disappearing messages or files were removed. */
+  onExpired?: () => void;
 }
 
 export interface MessengerOptions {
@@ -75,6 +89,19 @@ function preview(text: string, sticker?: Sticker): string {
   if (sticker) return "Sticker";
   return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text;
 }
+
+export function timerNoticeText(timer: number): string {
+  return timer === 0 ? "Disappearing messages off" : `Disappearing messages: ${disappearLabel(timer)}`;
+}
+
+function previewOf(message: MessageRecord): string {
+  if (message.expired) return "";
+  if (message.timer !== undefined) return timerNoticeText(message.timer);
+  return preview(message.text, message.sticker);
+}
+
+/** Longest single setTimeout delay. */
+const TIMEOUT_MAX = 2 ** 31 - 1;
 
 export class Messenger {
   readonly storage: ChatStorage;
@@ -99,6 +126,9 @@ export class Messenger {
   private active: string | null = null;
   /** Queued messages whose durable write has not finished: not sendable yet. */
   private persisting = new Set<string>();
+  private sweepTimer: ReturnType<typeof setTimeout> | null = null;
+  private sweepAt = Number.POSITIVE_INFINITY;
+  private disposed = false;
 
   constructor(options: MessengerOptions) {
     this.storage = options.storage;
@@ -129,6 +159,8 @@ export class Messenger {
       }
       this.messages.set(conversation.id, messages);
     }
+    // Anything that came due while the app was closed goes before it is shown.
+    await this.sweep();
     this.emitChange();
   }
 
@@ -142,8 +174,9 @@ export class Messenger {
     return this.conversations.get(id);
   }
 
+  /** Messages to show: disappeared ones are left out. */
   getMessages(conversationId: string): MessageRecord[] {
-    return [...(this.messages.get(conversationId) ?? [])].sort(byMessageOrder);
+    return (this.messages.get(conversationId) ?? []).filter((m) => !m.expired).sort(byMessageOrder);
   }
 
   getPeer(peerId: string): RemotePeer | undefined {
@@ -269,6 +302,7 @@ export class Messenger {
     }
 
     const now = this.now();
+    const ttl = validTtl(conversation.disappearAfter) ? conversation.disappearAfter : undefined;
     const message: MessageRecord = {
       id: randomId(),
       conversationId,
@@ -280,6 +314,7 @@ export class Messenger {
       state: online ? "pending" : "queued",
       ...(sticker ? { sticker } : {}),
       ...(link ? { link } : {}),
+      ...(ttl ? { ttl } : {}),
     };
     const updatedConversation: Conversation = {
       ...conversation,
@@ -287,6 +322,61 @@ export class Messenger {
       lastMessageAt: now,
       lastPreview: preview(text, sticker),
     };
+    return this.dispatch(conversationId, message, updatedConversation);
+  }
+
+  /** The chat's disappearing-message timer, in ms (0 = off). */
+  timerFor(conversationId: string): number {
+    const value = this.conversations.get(conversationId)?.disappearAfter;
+    return validTtl(value) ? value : 0;
+  }
+
+  /**
+   * Set the disappearing-message timer for a direct chat (0 = off) and tell
+   * the other person with a timer notice. Queued like text when they are
+   * offline. Returns the notice, or undefined if nothing changed.
+   */
+  async setTimer(conversationId: string, after: number): Promise<MessageRecord | undefined> {
+    if (!validTimer(after)) throw new Error("unsupported timer");
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation) throw new Error("unknown conversation");
+    if (this.timerFor(conversationId) === after) return undefined;
+    const online = this.isPeerOnline(conversationId);
+    if (!online && this.queuedCount(conversationId) >= QUEUE_MAX_PER_CHAT) {
+      throw new Error(`${QUEUE_MAX_PER_CHAT} messages are already waiting for ${conversation.nick}`);
+    }
+    const now = this.now();
+    const timerVersion = (conversation.timerVersion ?? 0) + 1;
+    const message: MessageRecord = {
+      id: randomId(),
+      conversationId,
+      direction: "out",
+      senderId: this.profile.id,
+      seq: this.nextSeq(conversationId),
+      ts: now,
+      text: "",
+      state: online ? "pending" : "queued",
+      timer: after,
+      timerVersion,
+    };
+    const updatedConversation: Conversation = {
+      ...conversation,
+      disappearAfter: after,
+      timerVersion,
+      timerBy: this.profile.id,
+      updatedAt: now,
+      lastMessageAt: now,
+      lastPreview: timerNoticeText(after),
+    };
+    return this.dispatch(conversationId, message, updatedConversation);
+  }
+
+  /** Store a new outgoing message, then send it or leave it queued. */
+  private async dispatch(
+    conversationId: string,
+    message: MessageRecord,
+    updatedConversation: Conversation,
+  ): Promise<MessageRecord> {
     this.upsertMessage(message);
     this.conversations.set(conversationId, updatedConversation);
     const generation = this.globalGeneration + this.generation(conversationId);
@@ -347,6 +437,8 @@ export class Messenger {
       text: message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
+      ...(message.ttl ? { ttl: message.ttl } : {}),
+      ...(message.timer !== undefined ? { timer: message.timer, timerVersion: message.timerVersion } : {}),
     };
     const sent = peerId !== undefined && this.transport.isOpen(peerId) && this.transport.send(peerId, encodeFrame(frame));
     void this.markSent(message, sent);
@@ -379,20 +471,73 @@ export class Messenger {
     } catch (error) {
       this.events.onStorageError?.("deleteMessage", error);
     }
-    const conversation = this.conversations.get(conversationId);
-    if (conversation) {
-      const last = [...list].sort(byMessageOrder).at(-1);
-      const lastPreview = last ? preview(last.text, last.sticker) : "";
-      if (conversation.lastPreview !== lastPreview) {
-        const updated = { ...conversation, lastPreview };
-        this.conversations.set(conversationId, updated);
-        await this.storage.patchConversation(conversationId, { lastPreview }).catch((error: unknown) => {
-          this.events.onStorageError?.("patchConversation", error);
-        });
-      }
-    }
+    await this.refreshPreview(conversationId);
     this.emitChange();
     return true;
+  }
+
+  /** Point the chat list preview at the last message still shown. */
+  private async refreshPreview(conversationId: string): Promise<void> {
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation) return;
+    const last = (this.messages.get(conversationId) ?? []).filter((m) => !m.expired).sort(byMessageOrder).at(-1);
+    const lastPreview = last ? previewOf(last) : "";
+    if (conversation.lastPreview === lastPreview) return;
+    this.conversations.set(conversationId, { ...conversation, lastPreview });
+    await this.storage.patchConversation(conversationId, { lastPreview }).catch((error: unknown) => {
+      this.events.onStorageError?.("patchConversation", error);
+    });
+  }
+
+  /**
+   * Remove disappearing messages and files that are due, then set a timer
+   * for the next one. Safe to call at any time.
+   */
+  async sweep(): Promise<void> {
+    if (this.disposed) return;
+    let result;
+    try {
+      result = await this.storage.expire(this.now());
+    } catch (error) {
+      this.events.onStorageError?.("expire", error);
+      this.scheduleSweep(this.now() + 60_000);
+      return;
+    }
+    const touched = new Set<string>();
+    for (const gone of result.messages) {
+      const list = this.messages.get(gone.conversationId);
+      if (!list) continue;
+      const index = list.findIndex((m) => m.id === gone.id);
+      if (index >= 0) list[index] = gone;
+      touched.add(gone.conversationId);
+    }
+    for (const conversationId of touched) await this.refreshPreview(conversationId);
+    if (result.messages.length > 0 || result.files.length > 0) {
+      this.events.onExpired?.();
+      this.emitChange();
+    }
+    let next: number | undefined;
+    try {
+      next = await this.storage.nextExpiry();
+    } catch (error) {
+      this.events.onStorageError?.("nextExpiry", error);
+      next = this.now() + 60_000;
+    }
+    this.scheduleSweep(next);
+  }
+
+  /** Make sure a sweep runs by `at` (local time). */
+  scheduleSweep(at: number | undefined): void {
+    if (at === undefined || this.disposed) return;
+    if (this.sweepTimer && at >= this.sweepAt) return;
+    if (this.sweepTimer) clearTimeout(this.sweepTimer);
+    this.sweepAt = at;
+    const delay = Math.min(Math.max(at - this.now(), 0) + 25, TIMEOUT_MAX);
+    this.sweepTimer = setTimeout(() => {
+      this.sweepTimer = null;
+      this.sweepAt = Number.POSITIVE_INFINITY;
+      void this.sweep();
+    }, delay);
   }
 
   private async markSent(message: MessageRecord, sent: boolean): Promise<void> {
@@ -603,7 +748,12 @@ export class Messenger {
     const duplicate = list.find((m) => m.id === frame.id);
     if (duplicate) {
       // Idempotent: re-ack so a lost ack can complete the sender's retry.
+      // A disappeared message stays gone: its tombstone keeps the id.
       this.sendAck(peer.peerId, conversationId, frame.id);
+      return;
+    }
+    if (frame.timer !== undefined) {
+      await this.handleTimer(peer, frame);
       return;
     }
     const now = this.now();
@@ -645,6 +795,8 @@ export class Messenger {
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
       ...(frame.link ? { link: frame.link } : {}),
+      // The countdown starts now, at delivery.
+      ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
     };
     try {
       // Durable write first; acknowledgment only after it succeeds.
@@ -657,7 +809,76 @@ export class Messenger {
     this.conversations.set(conversationId, conversation);
     this.upsertMessage(message);
     this.sendAck(peer.peerId, conversationId, frame.id);
+    this.scheduleSweep(message.expiresAt);
     this.events.onMessage?.(message, conversation);
+    this.emitChange();
+  }
+
+  /**
+   * A timer notice from the other person. Applied when its version is
+   * newer (ties: larger profile id), so both sides end on the same setting.
+   * One that loses is acknowledged but not shown.
+   */
+  private async handleTimer(peer: RemotePeer, frame: MessageFrame): Promise<void> {
+    const conversationId = frame.conversationId;
+    const timer = frame.timer ?? 0;
+    const version = frame.timerVersion ?? 0;
+    const existing = this.conversations.get(conversationId);
+    const currentVersion = existing?.timerVersion ?? 0;
+    const wins = version > currentVersion || (version === currentVersion && frame.sender > (existing?.timerBy ?? ""));
+    if (!wins) {
+      this.sendAck(peer.peerId, conversationId, frame.id);
+      return;
+    }
+    const now = this.now();
+    const settings = { disappearAfter: timer, timerVersion: version, timerBy: frame.sender };
+    const conversation: Conversation = existing
+      ? {
+          ...existing,
+          ...settings,
+          nick: peer.nick,
+          avatar: peer.avatar,
+          room: this.room,
+          updatedAt: now,
+          lastMessageAt: now,
+          lastPreview: timerNoticeText(timer),
+        }
+      : {
+          id: conversationId,
+          peerId: peer.profileId,
+          nick: peer.nick,
+          avatar: peer.avatar,
+          room: this.room,
+          createdAt: now,
+          updatedAt: now,
+          lastMessageAt: now,
+          lastPreview: timerNoticeText(timer),
+          unread: 0,
+          draft: "",
+          ...settings,
+        };
+    const message: MessageRecord = {
+      id: frame.id,
+      conversationId,
+      direction: "in",
+      senderId: peer.profileId,
+      seq: frame.seq,
+      ts: now,
+      text: "",
+      state: "delivered",
+      ackedAt: now,
+      timer,
+      timerVersion: version,
+    };
+    try {
+      await this.storage.saveIncoming(message, conversation);
+    } catch (error) {
+      this.events.onStorageError?.("saveIncoming", error);
+      return;
+    }
+    this.conversations.set(conversationId, conversation);
+    this.upsertMessage(message);
+    this.sendAck(peer.peerId, conversationId, frame.id);
     this.emitChange();
   }
 
@@ -682,12 +903,16 @@ export class Messenger {
     found.message.state = "delivered";
     found.message.error = undefined;
     found.message.ackedAt = this.now();
+    // A disappearing message starts its countdown at delivery.
+    if (found.message.ttl) found.message.expiresAt = found.message.ackedAt + found.message.ttl;
     this.clearAckTimer(found.message.id);
     await this.persistPatch(found.message.id, {
       state: "delivered",
       error: undefined,
       ackedAt: found.message.ackedAt,
+      ...(found.message.expiresAt !== undefined ? { expiresAt: found.message.expiresAt } : {}),
     });
+    this.scheduleSweep(found.message.expiresAt);
     this.emitChange();
     void peer;
   }
@@ -779,6 +1004,9 @@ export class Messenger {
   }
 
   dispose(): void {
+    this.disposed = true;
+    if (this.sweepTimer) clearTimeout(this.sweepTimer);
+    this.sweepTimer = null;
     for (const id of this.ackTimers.keys()) this.clearAckTimer(id);
     for (const timer of this.typingTimers.values()) clearTimeout(timer);
     this.typingTimers.clear();

@@ -351,6 +351,16 @@
     sync();
   }
 
+  async function setTimer(after: number): Promise<void> {
+    if (!activeId) return;
+    try {
+      await session.setDisappearing(activeId, after);
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+    sync();
+  }
+
   async function addSticker(file: File): Promise<void> {
     await session.addSticker(file); // errors show in the picker
     sync();
@@ -758,6 +768,7 @@
                   onsticker={sendSticker}
                   onaddsticker={addSticker}
                   ondeletesticker={deleteSticker}
+                  ontimer={setTimer}
                 />
               {:else}
                 <div class="grid flex-1 place-items-center p-8 text-center">

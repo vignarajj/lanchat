@@ -67,7 +67,7 @@ upgrade/rollback and known limits.
 
 ## Direct chat and files (Phases 2–3)
 
-- Local history/profile/files/statuses/stickers live in IndexedDB (schema v5); small
+- Local history/profile/files/statuses/stickers live in IndexedDB (schema v6); small
   identity and theme preferences live in localStorage. No server-side history.
 - Delivery: `queued → pending → sent → delivered`, or `failed` with manual
   retry. `delivered` requires the receiver's ack after its durable write. No
@@ -95,6 +95,10 @@ upgrade/rollback and known limits.
   it fetches the page for the sender; otherwise the card shows just the site
   and link. Receivers never fetch anything, and links in messages open in a
   new tab. `LINK_PREVIEWS=off` stops the server making any outside request.
+- Disappearing messages (direct chats): off, 5 minutes, 1 hour, 24 hours or
+  7 days, set per chat from the timer button. Both people see a notice when
+  it changes. Messages and files are deleted that long after delivery on
+  both devices, and are never exported.
 - Groups: 3–5 peers including the creator host; host relays text/files with
   per-recipient delivery and consent. Host loss ends the group; no migration.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct

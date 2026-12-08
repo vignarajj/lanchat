@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
-  import type { LinkCard, Sticker } from "./wire.ts";
+  import { DISAPPEAR_CHOICES, disappearLabel, type LinkCard, type Sticker } from "./wire.ts";
   import { firstLink, linkify, plainCard } from "./links.ts";
   import LinkCardView from "./LinkCardView.svelte";
   import { emojiOnlyCount } from "./emoji.ts";
@@ -43,6 +43,7 @@
     onsticker,
     onaddsticker,
     ondeletesticker,
+    ontimer,
   }: {
     conversation: Conversation;
     messages: MessageRecord[];
@@ -76,7 +77,59 @@
     onsticker: (sticker: Sticker) => void;
     onaddsticker: (file: File) => Promise<void>;
     ondeletesticker: (id: string) => void;
+    /** Set the direct chat's disappearing-message timer in ms (0 = off). */
+    ontimer?: (after: number) => void;
   } = $props();
+
+  const timer = $derived(group ? 0 : (conversation.disappearAfter ?? 0));
+  let timerOpen = $state(false);
+  let timerButton = $state<HTMLButtonElement | null>(null);
+  let timerMenu = $state<HTMLDivElement | null>(null);
+
+  function closeTimer(focus = true): void {
+    timerOpen = false;
+    if (focus) timerButton?.focus({ preventScroll: true });
+  }
+
+  function chooseTimer(after: number): void {
+    closeTimer();
+    if (after !== timer) ontimer?.(after);
+  }
+
+  function openTimer(): void {
+    timerOpen = !timerOpen;
+    if (timerOpen) queueMicrotask(() => timerMenu?.querySelector<HTMLButtonElement>("[aria-checked=true]")?.focus());
+  }
+
+  function timerKey(event: KeyboardEvent): void {
+    if (!timerOpen) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeTimer();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const options = [...(timerMenu?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]") ?? [])];
+    const index = options.indexOf(document.activeElement as HTMLButtonElement);
+    const next = (index + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+    event.preventDefault();
+    options[next]?.focus();
+  }
+
+  function outsideTimer(event: MouseEvent): void {
+    if (!timerOpen) return;
+    const target = event.target as Node;
+    if (timerMenu?.contains(target) || timerButton?.contains(target)) return;
+    closeTimer(false);
+  }
+
+  /** The line shown for a timer notice. */
+  function timerNotice(message: MessageRecord): string {
+    const who = message.direction === "out" ? "You" : conversation.nick;
+    return message.timer
+      ? `${who} set disappearing messages to ${disappearLabel(message.timer)}`
+      : `${who} turned off disappearing messages`;
+  }
 
   let pickerOpen = $state(false);
   let pickerButton = $state<HTMLButtonElement | null>(null);
@@ -340,6 +393,8 @@
   }
 </script>
 
+<svelte:window onkeydown={timerKey} onclick={outsideTimer} />
+
 <section class="flex h-full min-h-0 min-w-0 flex-col">
   <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
@@ -382,6 +437,45 @@
         {/if}
       </div>
     </div>
+    {#if !group}
+      <div class="relative">
+        <button
+          bind:this={timerButton}
+          class="chip size-9 transition hover:brightness-125 {timer ? 'text-hue-violet' : 'text-ink-dim'}"
+          onclick={openTimer}
+          title={timer ? `Disappearing messages: ${disappearLabel(timer)}` : "Disappearing messages: off"}
+          aria-label="Disappearing messages"
+          aria-haspopup="menu"
+          aria-expanded={timerOpen}
+        >
+          <Icon name="timer" size={18} />
+        </button>
+        {#if timerOpen}
+          <div
+            bind:this={timerMenu}
+            role="menu"
+            aria-label="Disappearing messages"
+            tabindex="-1"
+            class="absolute top-11 right-0 z-30 w-60 rounded-2xl border border-line bg-surface-1 p-1.5 shadow-xl"
+          >
+            <p class="px-2.5 pt-1.5 pb-2 text-xs text-ink-dim">
+              New messages and files disappear this long after delivery, on both devices.
+            </p>
+            {#each [0, ...DISAPPEAR_CHOICES] as choice (choice)}
+              <button
+                role="menuitemradio"
+                aria-checked={choice === timer}
+                class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2"
+                onclick={() => chooseTimer(choice)}
+              >
+                <span class="first-letter:uppercase">{disappearLabel(choice)}</span>
+                {#if choice === timer}<Icon name="check" size={16} stroke={2.4} />{/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
     <button
       class="chip size-9 text-hue-blue transition hover:brightness-125"
       onclick={onexport}
@@ -400,6 +494,13 @@
     </button>
   </header>
 
+  {#if timer}
+    <p class="flex items-center justify-center gap-1.5 border-b border-line bg-surface-1 px-3 py-1.5 text-center text-xs text-ink-dim">
+      <Icon name="timer" size={13} stroke={2.2} />
+      Messages disappear {disappearLabel(timer)} after delivery. They are not exported.
+    </p>
+  {/if}
+
   <div bind:this={scroller} class="flex-1 overflow-y-auto px-3 py-4 md:px-6" onscroll={scrolled}>
     {#each rows as row (row.item.key)}
       {@const item = row.item}
@@ -413,7 +514,12 @@
       {#if item.kind === "msg"}
         {@const message = item.message}
         {@const out = message.direction === "out"}
-        {#if message.system}
+        {#if message.timer !== undefined}
+          <p class="my-3 flex items-center justify-center gap-1.5 text-center text-xs text-ink-faint">
+            <Icon name="timer" size={12} stroke={2.2} />
+            {timerNotice(message)}{#if out && message.state === "queued"} · waiting for {conversation.nick}{/if}
+          </p>
+        {:else if message.system}
           <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
         {:else}
           {@const bigEmoji = message.sticker ? 0 : emojiOnlyCount(message.text)}
@@ -452,6 +558,11 @@
                 {/if}
               {/if}
               <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+                {#if message.ttl}
+                  <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
+                    <Icon name="timer" size={11} stroke={2.2} />
+                  </span>
+                {/if}
                 <span>{clock(message.ts)}</span>
                 {#if out}
                   <span title={messageState(message)} class={message.state === "failed" ? "text-hue-rose" : ""}>
@@ -502,6 +613,7 @@
                     : 'text-ink-dim'}">
                   {fileState(file)}
                   {#if file.groupRecipients}<span> · {recipientSummary(file)}</span>{/if}
+                  {#if file.ttl}<span class="text-ink-dim"> · disappears {disappearLabel(file.ttl)} after delivery</span>{/if}
                 </div>
               </div>
             </div>

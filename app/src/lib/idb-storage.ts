@@ -4,6 +4,7 @@
 import type { IDBPDatabase } from "idb";
 import type { LanChatDB } from "./db.ts";
 import type {
+  ExpiryResult,
   ChatStorage,
   Conversation,
   CustomSticker,
@@ -21,6 +22,36 @@ function byRecency(a: Conversation, b: Conversation): number {
 
 export function byMessageOrder(a: MessageRecord, b: MessageRecord): number {
   return a.ts - b.ts || a.seq - b.seq || a.id.localeCompare(b.id);
+}
+
+/** File states that are still moving; such a file is not deleted mid-transfer. */
+export const ACTIVE_FILE_STATES = new Set<FileRecord["state"]>(["offering", "waiting", "sending", "receiving"]);
+/** How long an expiry sweep waits before checking an active file again. */
+export const EXPIRY_RECHECK_MS = 60_000;
+
+/** What is left of a message after it disappears. */
+export function tombstone(message: MessageRecord): MessageRecord {
+  return {
+    id: message.id,
+    conversationId: message.conversationId,
+    direction: message.direction,
+    senderId: message.senderId,
+    seq: message.seq,
+    ts: message.ts,
+    text: "",
+    state: message.state,
+    ...(message.ackedAt !== undefined ? { ackedAt: message.ackedAt } : {}),
+    expired: true,
+  };
+}
+
+/** Disappearing messages, their tombstones and disappearing files are never exported. */
+export function exportableMessage(message: MessageRecord): boolean {
+  return !message.expired && message.ttl === undefined;
+}
+
+export function exportableFile(file: FileRecord): boolean {
+  return file.ttl === undefined;
 }
 
 export function fileMetadata(file: FileRecord): FileMetadata {
@@ -226,9 +257,41 @@ export class IdbChatStorage implements ChatStorage {
       scope,
       conversations: conversations.sort(byRecency),
       groups,
-      messages: messages.sort(byMessageOrder),
-      files: files.map(fileMetadata),
+      messages: messages.filter(exportableMessage).sort(byMessageOrder),
+      files: files.filter(exportableFile).map(fileMetadata),
     };
+  }
+
+  async expire(now: number): Promise<ExpiryResult> {
+    const tx = this.db.transaction(["messages", "files"], "readwrite");
+    const range = IDBKeyRange.upperBound(now);
+    const result: ExpiryResult = { messages: [], files: [] };
+    const messages = tx.objectStore("messages");
+    for (const message of await messages.index("byExpiry").getAll(range)) {
+      const gone = tombstone(message);
+      await messages.put(gone);
+      result.messages.push(gone);
+    }
+    const files = tx.objectStore("files");
+    for (const file of await files.index("byExpiry").getAll(range)) {
+      if (ACTIVE_FILE_STATES.has(file.state)) {
+        await files.put({ ...file, expiresAt: now + EXPIRY_RECHECK_MS });
+      } else {
+        await files.delete(file.id);
+        result.files.push({ id: file.id, conversationId: file.conversationId });
+      }
+    }
+    await tx.done;
+    return result;
+  }
+
+  async nextExpiry(): Promise<number | undefined> {
+    const tx = this.db.transaction(["messages", "files"], "readonly");
+    const first = await tx.objectStore("messages").index("byExpiry").openKeyCursor();
+    const firstFile = await tx.objectStore("files").index("byExpiry").openKeyCursor();
+    const times = [first?.key, firstFile?.key].filter((t): t is number => typeof t === "number");
+    await tx.done;
+    return times.length ? Math.min(...times) : undefined;
   }
 
   }

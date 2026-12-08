@@ -25,6 +25,7 @@
     check: '<path d="M5 12.5 9.5 17 19 7.5"/>',
     checks: '<path d="M1.5 12.5 6 17l9.5-9.5M11.5 15.5 13 17l9.5-9.5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M10 2.5h4M18.5 6.5l1.5-1.5"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/>',

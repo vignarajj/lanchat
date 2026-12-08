@@ -151,6 +151,13 @@ export class LanChatSession {
         } catch {
           // Best-effort only; the storage caveat is documented in the UI.
         }
+        // Disappearing messages that came due while the app was closed are
+        // removed before anything is shown, even before joining a room.
+        try {
+          await this.storage.expire(Date.now());
+        } catch (error) {
+          this.storageError("expire", error);
+        }
         } catch (error) {
           this.dbReady = null;
           this.storageError("openDB", error);
@@ -256,6 +263,7 @@ export class LanChatSession {
         },
         onStorageError: (op, error) => this.storageError(op, error),
         onNotice: (text) => this.notice(text),
+        onExpired: () => this.emit(),
       },
     });
     this.files = new FileTransferManager({
@@ -271,8 +279,10 @@ export class LanChatSession {
       },
       peerForConversation: (conversationId) => this.messenger?.peerIdForConversation(conversationId),
       peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
+      ttlFor: (conversationId) => this.messenger?.timerFor(conversationId),
       events: {
         onChange: () => this.emit(),
+        onExpiry: (at) => this.messenger?.scheduleSweep(at),
         onOffer: (file, peerId) => {
           this.offers = [file, ...this.offers.filter((f) => f.id !== file.id)];
           // The sender may have started with a file instead of a text: make
@@ -478,6 +488,12 @@ export class LanChatSession {
     }
     this.stickers = this.stickers.filter((s) => s.id !== id);
     this.emit();
+  }
+
+  /** Set a direct chat's disappearing-message timer (0 = off). */
+  async setDisappearing(conversationId: string, after: number): Promise<void> {
+    if (conversationId.startsWith("grp:")) throw new Error("disappearing messages are for direct chats");
+    await this.messenger?.setTimer(conversationId, after);
   }
 
   /** Send a sticker to a direct chat or a group. */
