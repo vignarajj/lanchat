@@ -6,7 +6,14 @@
 //   after its own durable write;
 // - ack timeout (10 s) marks failed; manual retry reuses the message id;
 // - duplicate ids are idempotent and re-acknowledged;
-// - no read receipts, no offline outbox, no automatic resend after reload.
+// - no read receipts.
+//
+// Offline delivery (0.5 phase 3): a message written while the other person
+// is offline is stored as "queued" and sent, in order and with its original
+// id, as soon as their identity handshake arrives in whatever room both are
+// in. A connection lost before the ack, or a reload, puts unacknowledged
+// messages back in the queue: resending is safe because receivers dedupe by
+// id and re-ack. Queued messages can be cancelled. Groups are not queued.
 
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
@@ -57,6 +64,8 @@ export interface MessengerOptions {
 }
 
 const PREVIEW_MAX = 120;
+/** Most messages that may wait for one person at a time. */
+export const QUEUE_MAX_PER_CHAT = 100;
 
 function preview(text: string): string {
   return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1)}…` : text;
@@ -83,6 +92,8 @@ export class Messenger {
   private generations = new Map<string, number>();
   private globalGeneration = 0;
   private active: string | null = null;
+  /** Queued messages whose durable write has not finished: not sendable yet. */
+  private persisting = new Set<string>();
 
   constructor(options: MessengerOptions) {
     this.storage = options.storage;
@@ -101,13 +112,14 @@ export class Messenger {
     for (const conversation of conversations) {
       this.conversations.set(conversation.id, conversation);
       const messages = await this.storage.listMessages(conversation.id);
-      // No offline outbox: anything unacknowledged at reload is shown as
-      // failed, never silently pending or delivered.
+      // Anything unacknowledged at reload goes back in the queue: it is sent
+      // again (same id) when the person is next connected, never shown as
+      // delivered without an ack.
       for (const message of messages) {
         if (message.direction === "out" && (message.state === "pending" || message.state === "sent")) {
-          message.state = "failed";
-          message.error = "interrupted";
-          await this.storage.patchMessage(message.id, { state: "failed", error: "interrupted" });
+          message.state = "queued";
+          message.error = undefined;
+          await this.storage.patchMessage(message.id, { state: "queued", error: undefined });
         }
       }
       this.messages.set(conversation.id, messages);
@@ -221,7 +233,10 @@ export class Messenger {
     if (text.trim().length === 0) throw new Error("message is empty");
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
     const peerId = this.profileToPeer.get(conversation.peerId);
-    if (!peerId || !this.transport.isOpen(peerId)) throw new Error("peer is offline");
+    const online = peerId !== undefined && this.transport.isOpen(peerId);
+    if (!online && this.queuedCount(conversationId) >= QUEUE_MAX_PER_CHAT) {
+      throw new Error(`${QUEUE_MAX_PER_CHAT} messages are already waiting for ${conversation.nick}`);
+    }
 
     const now = this.now();
     const message: MessageRecord = {
@@ -232,7 +247,7 @@ export class Messenger {
       seq: this.nextSeq(conversationId),
       ts: now,
       text,
-      state: "pending",
+      state: online ? "pending" : "queued",
     };
     const updatedConversation: Conversation = {
       ...conversation,
@@ -243,6 +258,7 @@ export class Messenger {
     this.upsertMessage(message);
     this.conversations.set(conversationId, updatedConversation);
     const generation = this.globalGeneration + this.generation(conversationId);
+    this.persisting.add(message.id);
     this.emitChange();
 
     try {
@@ -253,9 +269,40 @@ export class Messenger {
       this.events.onStorageError?.("saveOutgoing", error);
       this.emitChange();
       return message;
+    } finally {
+      this.persisting.delete(message.id);
     }
     if (generation !== this.globalGeneration + this.generation(conversationId)) return message;
+    // Online or not when it was written, whatever is queued for this person
+    // goes out now if they are connected, oldest first.
+    if (message.state === "queued") {
+      this.flushQueue(conversationId);
+      return message;
+    }
+    if (message.state !== "pending") return message;
+    this.sendFrame(conversationId, message);
+    return message;
+  }
 
+  private queuedCount(conversationId: string): number {
+    return (this.messages.get(conversationId) ?? []).filter((m) => m.direction === "out" && m.state === "queued").length;
+  }
+
+  /** Messages waiting for this person, oldest first. */
+  queued(conversationId: string): MessageRecord[] {
+    return (this.messages.get(conversationId) ?? [])
+      .filter((m) => m.direction === "out" && m.state === "queued")
+      .sort((a, b) => a.seq - b.seq);
+  }
+
+  /**
+   * Send a stored message, stamped for the current room. The state moves to
+   * "sent" (or "queued" again if the channel is gone) without awaiting
+   * anything first, so frames go out in the order of the calls.
+   */
+  private sendFrame(conversationId: string, message: MessageRecord): void {
+    const conversation = this.conversations.get(conversationId);
+    const peerId = conversation ? this.profileToPeer.get(conversation.peerId) : undefined;
     const frame: MessageFrame = {
       v: 1,
       kind: "msg",
@@ -265,18 +312,63 @@ export class Messenger {
       id: message.id,
       ts: message.ts,
       seq: message.seq,
-      text,
+      text: message.text,
     };
-    const sent = this.transport.send(peerId, encodeFrame(frame));
-    await this.markSent(message, sent ? undefined : "disconnected");
-    return message;
+    const sent = peerId !== undefined && this.transport.isOpen(peerId) && this.transport.send(peerId, encodeFrame(frame));
+    void this.markSent(message, sent);
   }
 
-  private async markSent(message: MessageRecord, failure?: string): Promise<void> {
-    if (failure) {
-      message.state = "failed";
-      message.error = failure;
-      await this.persistPatch(message.id, { state: "failed", error: failure });
+  /** Send everything queued for this conversation's person, if they are connected. */
+  flushQueue(conversationId: string): void {
+    const conversation = this.conversations.get(conversationId);
+    const peerId = conversation ? this.profileToPeer.get(conversation.peerId) : undefined;
+    if (!peerId || !this.transport.isOpen(peerId)) return;
+    for (const message of this.queued(conversationId)) {
+      if (this.persisting.has(message.id)) continue; // flushed when its write completes
+      message.state = "pending";
+      message.error = undefined;
+      this.sendFrame(conversationId, message);
+    }
+    this.emitChange();
+  }
+
+  /** Withdraw a message that is still waiting; it was never sent. */
+  async cancelQueued(messageId: string): Promise<boolean> {
+    const found = this.findMessage(messageId);
+    if (!found || found.message.direction !== "out" || found.message.state !== "queued") return false;
+    if (this.persisting.has(messageId)) return false;
+    const { conversationId } = found;
+    const list = (this.messages.get(conversationId) ?? []).filter((m) => m.id !== messageId);
+    this.messages.set(conversationId, list);
+    try {
+      await this.storage.deleteMessage(messageId);
+    } catch (error) {
+      this.events.onStorageError?.("deleteMessage", error);
+    }
+    const conversation = this.conversations.get(conversationId);
+    if (conversation) {
+      const last = [...list].sort(byMessageOrder).at(-1);
+      const lastPreview = last ? preview(last.text) : "";
+      if (conversation.lastPreview !== lastPreview) {
+        const updated = { ...conversation, lastPreview };
+        this.conversations.set(conversationId, updated);
+        await this.storage.patchConversation(conversationId, { lastPreview }).catch((error: unknown) => {
+          this.events.onStorageError?.("patchConversation", error);
+        });
+      }
+    }
+    this.emitChange();
+    return true;
+  }
+
+  private async markSent(message: MessageRecord, sent: boolean): Promise<void> {
+    if (!sent) {
+      // The channel went away under us: wait for the person to come back.
+      if (message.state === "pending") {
+        message.state = "queued";
+        message.error = undefined;
+        await this.persistPatch(message.id, { state: "queued", error: undefined });
+      }
       this.emitChange();
       return;
     }
@@ -290,46 +382,36 @@ export class Messenger {
     this.emitChange();
   }
 
-  /** Manual retry: same id and sequence, from zero assumptions. */
+  /**
+   * Manual retry of a failed message: same id and sequence. Sent now if the
+   * person is connected, otherwise queued for when they are.
+   */
   async retry(messageId: string): Promise<MessageRecord | undefined> {
     const found = this.findMessage(messageId);
     if (!found || found.message.direction !== "out" || found.message.state !== "failed") return undefined;
     const { message, conversationId } = found;
-    const conversation = this.conversations.get(conversationId);
-    const peerId = conversation ? this.profileToPeer.get(conversation.peerId) : undefined;
-    if (!conversation || !peerId || !this.transport.isOpen(peerId)) {
-      message.error = "disconnected";
-      this.emitChange();
-      return message;
-    }
-    message.state = "pending";
+    if (!this.conversations.has(conversationId)) return undefined;
+    const online = this.isPeerOnline(conversationId);
+    message.state = online ? "pending" : "queued";
     message.error = undefined;
     message.ts = this.now();
     const generation = this.globalGeneration + this.generation(conversationId);
+    this.persisting.add(message.id);
     this.emitChange();
     try {
-      await this.storage.patchMessage(message.id, { state: "pending", error: undefined, ts: message.ts });
+      await this.storage.patchMessage(message.id, { state: "queued", error: undefined, ts: message.ts });
     } catch (error) {
       message.state = "failed";
       message.error = "storage";
       this.events.onStorageError?.("patchMessage", error);
       this.emitChange();
       return message;
+    } finally {
+      this.persisting.delete(message.id);
     }
     if (generation !== this.globalGeneration + this.generation(conversationId)) return message;
-    const frame: MessageFrame = {
-      v: 1,
-      kind: "msg",
-      room: this.room,
-      conversationId,
-      sender: this.profile.id,
-      id: message.id,
-      ts: message.ts,
-      seq: message.seq,
-      text: message.text,
-    };
-    const sent = this.transport.send(peerId, encodeFrame(frame));
-    await this.markSent(message, sent ? undefined : "disconnected");
+    if (message.state === "queued") this.flushQueue(conversationId);
+    else if (message.state === "pending") this.sendFrame(conversationId, message);
     return message;
   }
 
@@ -476,6 +558,8 @@ export class Messenger {
       });
     }
     this.events.onPeerReady?.(peer);
+    // They are back: whatever waited for them goes out now, oldest first.
+    this.flushQueue(conversationId);
     this.emitChange();
   }
 
@@ -620,10 +704,11 @@ export class Messenger {
     const list = this.messages.get(conversationId) ?? [];
     for (const message of list) {
       if (message.direction === "out" && (message.state === "pending" || message.state === "sent")) {
-        message.state = "failed";
-        message.error = "disconnected";
+        // No ack yet: send it again (same id) when they are back.
+        message.state = "queued";
+        message.error = undefined;
         this.clearAckTimer(message.id);
-        void this.persistPatch(message.id, { state: "failed", error: "disconnected" });
+        void this.persistPatch(message.id, { state: "queued", error: undefined });
       }
     }
     this.events.onPeerGone?.(peer);

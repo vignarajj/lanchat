@@ -23,9 +23,19 @@ frames for a different conversation.
 | ack | `{v,kind:'ack',room,conversationId,sender,id,ts,ackId}` | Sent only after the receiver's durable write. `ackId` is the message id. Duplicate messages are re-acked. |
 | typing | `{v,kind:'typing',room,conversationId,sender,id,ts,typing}` | Ephemeral; throttled to one frame per 1.5 s and expires after ~4 s. Never persisted. |
 
-Delivery states are `pending → sent → delivered`, or `failed`. `delivered`
-requires the receiver ack. Ack timeout is 10 s; manual retry reuses the
-message id and sequence. There are no read receipts and no offline outbox.
+Delivery states are `queued → pending → sent → delivered`, or `failed`.
+`delivered` requires the receiver ack. Ack timeout is 10 s; manual retry
+reuses the message id and sequence. There are no read receipts.
+
+Offline delivery (0.5, direct chats only): a message written while the other
+person is offline is stored as `queued` on the sender's device. When that
+person's `hello` arrives, in any room, the sender sends everything queued
+for them, oldest first, with the original ids, stamped with the current
+room. A connection lost before the ack, or a reload, returns unacknowledged
+messages to `queued`; receivers dedupe by id and re-ack, so the resend is
+safe. At most 100 messages wait per person, and the sender can cancel a
+queued message. Nothing is stored on the server or on other peers. Group
+messages and files are not queued.
 
 ## Files
 

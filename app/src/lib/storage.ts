@@ -1,7 +1,11 @@
 // Storage contracts shared by the IndexedDB implementation, the in-memory
 // test implementation, and the messaging/file state machines.
 
-export type MessageState = "pending" | "sent" | "delivered" | "failed";
+/**
+ * `queued`: a direct message written while the other person was offline. It
+ * waits on this device and is sent when they are next connected (0.5).
+ */
+export type MessageState = "queued" | "pending" | "sent" | "delivered" | "failed";
 
 export interface Conversation {
   /** Stable across reconnects: derived from both persistent profile ids. */
@@ -160,6 +164,8 @@ export interface ChatStorage {
   getMessage(id: string): Promise<MessageRecord | undefined>;
   listMessages(conversationId: string): Promise<MessageRecord[]>;
   patchMessage(id: string, patch: Partial<MessageRecord>): Promise<void>;
+  /** Remove one message (cancelling a queued one). Missing ids are ignored. */
+  deleteMessage(id: string): Promise<void>;
   putFile(file: FileRecord): Promise<void>;
   getFile(id: string): Promise<FileRecord | undefined>;
   listFiles(conversationId: string): Promise<FileRecord[]>;

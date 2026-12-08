@@ -159,8 +159,10 @@ it.
   end with the room or a restart. Removal bars a browser profile, and a
   person who clears their browser data gets a new one; lock the room to keep
   newcomers out.
-- No offline delivery, cross-device sync, read receipts, host migration,
-  background delivery guarantee, or push notifications.
+- Offline delivery covers direct text messages only, and only from the
+  sender's own browser: both people must be online in a room at the same
+  time for it to arrive. There is no cross-device sync, read receipts, host
+  migration, background delivery or push notifications.
 - Groups require the creator/host browser to remain connected. The host can
   read group content.
 - Files are capped at 25 MiB; statuses at 1 MiB after compression. Group

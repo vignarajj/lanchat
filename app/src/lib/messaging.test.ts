@@ -255,18 +255,18 @@ describe("Messenger", () => {
     expect(h.sb.messages.size).toBe(0);
   });
 
-  it("marks in-flight messages failed when the peer disconnects", async () => {
+  it("queues in-flight messages again when the peer disconnects", async () => {
     const h = await harness({ ackTimeoutMs: 5_000 });
     h.setDropAcks(true);
     const message = await h.a.sendText(h.convA, "in flight");
     h.a.handlePeerClose("pB");
     const stored = h.a.getMessages(h.convA).find((m) => m.id === message.id);
-    expect(stored?.state).toBe("failed");
-    expect(stored?.error).toBe("disconnected");
-    expect((await h.sa.getMessage(message.id))?.state).toBe("failed");
+    expect(stored?.state).toBe("queued");
+    expect(stored?.error).toBeUndefined();
+    await waitFor(() => h.sa.messages.get(message.id)?.state === "queued");
   });
 
-  it("marks unacknowledged outgoing messages failed after a reload", async () => {
+  it("queues unacknowledged outgoing messages again after a reload", async () => {
     const h = await harness({ ackTimeoutMs: 5_000 });
     h.setDropAcks(true);
     const message = await h.a.sendText(h.convA, "in flight at reload");
@@ -279,9 +279,8 @@ describe("Messenger", () => {
     });
     await restored.init();
     const stored = restored.getMessages(h.convA).find((m) => m.id === message.id);
-    expect(stored?.state).toBe("failed");
-    expect(stored?.error).toBe("interrupted");
-    expect((await h.sa.getMessage(message.id))?.state).toBe("failed");
+    expect(stored?.state).toBe("queued");
+    expect((await h.sa.getMessage(message.id))?.state).toBe("queued");
   });
 
   it("rejects empty and oversized text before creating records", async () => {

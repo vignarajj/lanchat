@@ -88,6 +88,10 @@ export class IdbChatStorage implements ChatStorage {
     await tx.done;
   }
 
+  async deleteMessage(id: string): Promise<void> {
+    await this.db.delete("messages", id);
+  }
+
   async putFile(file: FileRecord): Promise<void> {
     await this.db.put("files", file);
   }

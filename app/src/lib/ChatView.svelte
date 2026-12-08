@@ -18,6 +18,7 @@
     onback,
     onsend,
     onretry,
+    oncancelqueued,
     ontyping,
     ondraft,
     onattach,
@@ -41,6 +42,8 @@
     onback: () => void;
     onsend: (text: string) => void;
     onretry: (messageId: string) => void;
+    /** Withdraw a direct message that is still waiting for the person. */
+    oncancelqueued: (messageId: string) => void;
     ontyping: () => void;
     ondraft: (text: string) => void;
     onattach: (file: File) => void;
@@ -113,8 +116,18 @@
   }
 
   function tick(message: MessageRecord): IconName {
-    return message.state === "delivered" ? "checks" : message.state === "sent" ? "check" : message.state === "pending" ? "clock" : "alert";
+    return message.state === "delivered"
+      ? "checks"
+      : message.state === "sent"
+        ? "check"
+        : message.state === "pending" || message.state === "queued"
+          ? "clock"
+          : "alert";
   }
+
+  // Direct messages to someone offline wait on this device (offline
+  // delivery); group messages and files still need the other side online.
+  const canWrite = $derived(online || !group);
 
   let text = $state(untrack(() => conversation.draft ?? ""));
   let currentConversation = untrack(() => conversation.id);
@@ -150,7 +163,7 @@
 
   function submit(): void {
     const value = text;
-    if (value.trim().length === 0 || !online) return;
+    if (value.trim().length === 0 || !canWrite) return;
     text = "";
     ondraft("");
     onsend(value);
@@ -201,6 +214,7 @@
       return `${delivered}/${entries.length} delivered`;
     }
     switch (message.state) {
+      case "queued": return `waiting for ${conversation.nick}`;
       case "pending": return "pending";
       case "sent": return "sent";
       case "delivered": return "delivered";
@@ -319,6 +333,18 @@
               </div>
             </div>
           </div>
+          {#if out && message.state === "queued"}
+            <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-ink-dim">
+              <Icon name="clock" size={12} stroke={2.2} /> Waiting for {conversation.nick}
+              <button
+                class="rounded-full px-1.5 py-0.5 font-semibold text-hue-rose hover:bg-hue-rose/10"
+                onclick={() => oncancelqueued(message.id)}
+                aria-label="Cancel this waiting message"
+              >
+                Cancel
+              </button>
+            </div>
+          {/if}
           {#if out && message.state === "failed"}
             <div class="mt-1 flex justify-end">
               <button
@@ -406,7 +432,12 @@
   <div class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
       <p class="mb-2 flex items-center gap-1.5 text-xs text-hue-amber">
-        <Icon name="info" size={14} /> {conversation.nick} is offline. Your draft is saved.
+        <Icon name="info" size={14} />
+        {#if group}
+          {conversation.nick} is offline. Your draft is saved.
+        {:else}
+          {conversation.nick} is offline. Messages wait on this device and go out when you are both online.
+        {/if}
       </p>
     {/if}
     <div class="flex items-end gap-2">
@@ -423,17 +454,17 @@
       <textarea
         bind:this={composer}
         class="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-line bg-surface-1 px-4 py-2.5 text-[15px] transition outline-none placeholder:text-ink-faint focus:border-ink-faint disabled:opacity-50"
-        placeholder={online ? "Message" : "Waiting for them to come online"}
+        placeholder={canWrite ? "Message" : "Waiting for them to come online"}
         aria-label="Message"
         rows="1"
-        disabled={!online}
+        disabled={!canWrite}
         bind:value={text}
         oninput={() => { ondraft(text); ontyping(); }}
         onkeydown={keydown}
       ></textarea>
       <button
         class="grid size-11 shrink-0 place-items-center rounded-full bg-solid-blue text-white transition hover:brightness-110 disabled:bg-surface-3 disabled:text-ink-faint"
-        disabled={!online || text.trim().length === 0}
+        disabled={!canWrite || text.trim().length === 0}
         onclick={submit}
         aria-label="Send message"
         title="Send (Enter)"

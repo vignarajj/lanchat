@@ -340,6 +340,11 @@
     sync();
   }
 
+  async function cancelQueued(messageId: string): Promise<void> {
+    await session.messenger?.cancelQueued(messageId);
+    sync();
+  }
+
   function saveDraft(text: string): void {
     const id = activeId;
     if (!id) return;
@@ -706,6 +711,7 @@
                   onback={() => (mobileChat = false)}
                   onsend={send}
                   onretry={retry}
+                  oncancelqueued={cancelQueued}
                   ontyping={() => {
                     if (!activeId) return;
                     if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);

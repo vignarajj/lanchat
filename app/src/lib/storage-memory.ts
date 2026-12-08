@@ -108,6 +108,11 @@ export class MemoryChatStorage implements ChatStorage {
     if (current) this.messages.set(id, { ...clone(current), ...clone(patch), id });
   }
 
+  async deleteMessage(id: string): Promise<void> {
+    this.guard("deleteMessage");
+    this.messages.delete(id);
+  }
+
   async putFile(file: FileRecord): Promise<void> {
     this.guard("putFile", file);
     this.files.set(file.id, clone(file));

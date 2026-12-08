@@ -69,9 +69,13 @@ upgrade/rollback and known limits.
 
 - Local history/profile/files/statuses live in IndexedDB (schema v4); small
   identity and theme preferences live in localStorage. No server-side history.
-- Delivery: `pending → sent → delivered`, or `failed` with manual retry.
-  `delivered` requires the receiver's ack after its durable write. No read
-  receipts, no offline outbox.
+- Delivery: `queued → pending → sent → delivered`, or `failed` with manual
+  retry. `delivered` requires the receiver's ack after its durable write. No
+  read receipts.
+- Offline delivery (direct chats): messages to someone offline wait on the
+  sender's device, survive a reload, and go out in order when both are next
+  online in any room. They can be cancelled while waiting. Groups and files
+  still need the other side online.
 - JSON export per chat or all chats includes messages and file metadata, not
   bytes or statuses. Clear history preserves profile/theme.
 - Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
