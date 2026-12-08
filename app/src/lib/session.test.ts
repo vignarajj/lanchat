@@ -250,3 +250,54 @@ describe("LanChatSession frame routing", () => {
     await session.leave();
   });
 });
+
+describe("LanChatSession room controls", () => {
+  it("tracks ownership and only sends control requests as the owner", async () => {
+    const { session, socket } = await joinedSession();
+    socket.push({ type: "room", owner: "p1", locked: false, passcode: false });
+    expect(session.isOwner).toBe(false);
+    session.setRoomLocked(true);
+    session.removeFromRoom("p1");
+    expect(socket.sent.filter((m) => m.type.startsWith("room-"))).toEqual([]);
+    socket.push({ type: "room", owner: "p2", locked: true, passcode: true });
+    expect(session.isOwner).toBe(true);
+    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true });
+    expect(session.ownerProfileId()).toBe("alice");
+    session.setRoomLocked(false);
+    session.setRoomPasscode("abcd");
+    session.removeFromRoom("p2"); // never ourselves
+    session.removeFromRoom("p1");
+    expect(socket.sent.filter((m) => m.type.startsWith("room-"))).toEqual([
+      { type: "room-lock", locked: false },
+      { type: "room-passcode", passcode: "abcd" },
+      { type: "room-remove", peer: "p1" },
+    ]);
+    await session.leave();
+    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false });
+  });
+
+  it("leaves the room and keeps the reason when the owner removes us", async () => {
+    const { session, socket } = await joinedSession();
+    socket.push({ type: "error", code: "removed", message: "the room owner removed you from this room" });
+    await flush();
+    expect(session.self).toBeNull();
+    expect(session.room).toBe("");
+    expect(session.messenger).toBeNull();
+    expect(session.error).toEqual({ code: "removed", message: "the room owner removed you from this room" });
+  });
+
+  it("sends a passcode with the join", async () => {
+    const sockets: FakeSocket[] = [];
+    const signaling = new SignalingClient(() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      queueMicrotask(() => socket.open());
+      return socket;
+    });
+    const session = new LanChatSession({ profile: alice, storage: new MemoryChatStorage(), signaling });
+    await session.join("wss://x", "ABC234", "Alice", "  letmein ");
+    await Promise.resolve();
+    expect(sockets[0]!.sent[0]).toMatchObject({ type: "join", passcode: "letmein" });
+    await session.leave();
+  });
+});

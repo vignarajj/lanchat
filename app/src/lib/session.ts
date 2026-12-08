@@ -26,6 +26,7 @@ import { GroupFileManager } from "./group-files.ts";
 import { StatusManager } from "./status.ts";
 import { DataControls, downloadJSON } from "./data-controls.ts";
 import { loadProfile, saveProfile, updateProfile, type Profile } from "./profile.ts";
+import { RoomAnnouncements, type Announcement } from "./room-announce.ts";
 
 export { PROTOCOL_VERSION, RECONNECT_WINDOW_MS } from "./signaling.ts";
 export type {
@@ -38,7 +39,18 @@ export type {
   GroupRecord,
   StatusRecord,
   RemotePeer,
+  Announcement,
 };
+
+/** Room controls state from the signaling server. */
+export interface RoomControlsState {
+  /** Session id of the owner, or null while the owner is away. */
+  owner: string | null;
+  locked: boolean;
+  passcode: boolean;
+}
+
+const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false };
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -66,6 +78,8 @@ export class LanChatSession {
   groupFiles: GroupFileManager | null = null;
   statusManager: StatusManager | null = null;
   controls: DataControls | null = null;
+  announcements: RoomAnnouncements | null = null;
+  roomState: RoomControlsState = NO_CONTROLS;
 
   phase: SignalingState = "idle";
   /** Signaling URL of the current room (also where the certificate is served). */
@@ -178,7 +192,25 @@ export class LanChatSession {
       if (msg.kind === "sdp") void pair?.handleDescription(msg.payload);
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
+    this.signaling.onRoom = (msg) => {
+      this.roomState = { owner: msg.owner, locked: msg.locked, passcode: msg.passcode };
+      this.announcements?.handleOwnerChange();
+      this.emit();
+    };
     this.signaling.onError = (code, message) => {
+      if (code === "removed") {
+        // The owner removed us: the room is over for this browser profile.
+        void this.leave().then(() => {
+          this.error = { code, message };
+          this.emit();
+        });
+        return;
+      }
+      if (code === "not-owner" || code === "bad-request") {
+        // A refused room-control request: tell the person, keep the session.
+        this.notice(code === "not-owner" ? "Only the room owner can change that." : "The room server refused that change.");
+        return;
+      }
       this.error = { code, message };
       this.emit();
     };
@@ -208,6 +240,10 @@ export class LanChatSession {
         onPeerReady: (peer) => {
           this.groupManager?.handlePeerOpen(peer.profileId);
           this.statusManager?.requestFrom(peer.profileId);
+          this.announcements?.handlePeerReady(peer.peerId);
+          // The owner's identity may only now be known.
+          this.announcements?.handleOwnerChange();
+          this.emit();
         },
         onPeerGone: (peer) => {
           this.groupManager?.handlePeerClose(peer.profileId);
@@ -333,6 +369,18 @@ export class LanChatSession {
         onNotice: (text) => this.notice(text),
       },
     });
+    this.announcements = new RoomAnnouncements({
+      room,
+      profileId: this.profile.id,
+      transport: {
+        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        send: (peerId, data) => this.sendOnChannel(peerId, data),
+        peers: () => this.peers.filter((p) => p.id !== this.self?.id).map((p) => p.id),
+        peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
+      },
+      ownerProfileId: () => this.ownerProfileId(),
+      onChange: () => this.emit(),
+    });
     this.controls = new DataControls(
       this.storage,
       this.messenger,
@@ -347,6 +395,39 @@ export class LanChatSession {
     ]).then(() => undefined).catch((error) => {
       this.storageError("init", error);
     });
+  }
+
+  /** True when this session owns the room. */
+  get isOwner(): boolean {
+    return this.self !== null && this.roomState.owner === this.self.id;
+  }
+
+  /** Profile id of the room owner, once their identity handshake is in. */
+  ownerProfileId(): string | undefined {
+    const owner = this.roomState.owner;
+    if (owner === null) return undefined;
+    if (owner === this.self?.id) return this.profile.id;
+    return this.messenger?.getPeer(owner)?.profileId;
+  }
+
+  setRoomLocked(locked: boolean): void {
+    if (this.isOwner) this.signaling.setRoomLocked(locked);
+  }
+
+  setRoomPasscode(passcode: string | null): void {
+    if (this.isOwner) this.signaling.setRoomPasscode(passcode);
+  }
+
+  removeFromRoom(peerId: string): void {
+    if (this.isOwner && peerId !== this.self?.id) this.signaling.removeFromRoom(peerId);
+  }
+
+  postAnnouncement(text: string): boolean {
+    return this.announcements?.post(text) ?? false;
+  }
+
+  clearAnnouncement(): boolean {
+    return this.announcements?.clear() ?? false;
   }
 
   peerIdForProfile(profileId: string): string | undefined {
@@ -453,6 +534,7 @@ export class LanChatSession {
             files?.receive(id, data);
             groupFiles?.receive(id, data);
             statuses?.receive(id, data);
+            this.announcements?.receive(id, data);
           });
         },
         onLog: (line) => {
@@ -509,7 +591,7 @@ export class LanChatSession {
     this.restartAttempts.delete(peerId);
   }
 
-  async join(url: string, roomCode: string, nick: string): Promise<void> {
+  async join(url: string, roomCode: string, nick: string, passcode?: string): Promise<void> {
     await this.init();
     this.error = null;
     this.taken = "";
@@ -539,8 +621,10 @@ export class LanChatSession {
       this.statusManager.room = roomCode;
       this.statusManager.profile = this.profile;
     }
+    if (this.announcements) this.announcements.room = roomCode;
     await this.roomReady;
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id);
+    const code = passcode?.trim();
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined);
     this.emit();
   }
 
@@ -562,6 +646,8 @@ export class LanChatSession {
     this.groupFiles = null;
     this.statusManager = null;
     this.controls = null;
+    this.announcements = null;
+    this.roomState = NO_CONTROLS;
     this.peers = [];
     this.channelStates = {};
     this.self = null;

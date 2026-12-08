@@ -10,6 +10,7 @@
 // No framework imports — the state machine is unit-testable headless.
 
 import {
+  FATAL_JOIN_ERRORS,
   PROTOCOL_VERSION,
   ROOM_CODE_LENGTH,
   codeAlphabet,
@@ -68,6 +69,8 @@ export interface SignalingEvents {
   onJoined?: (msg: Extract<ServerMessage, { type: "joined" }>) => void;
   onPeers?: (msg: Extract<ServerMessage, { type: "peers" }>) => void;
   onRelay?: (msg: Extract<ServerMessage, { type: "relay" }>) => void;
+  /** Room controls state: owner peer id, lock, whether a passcode is set. */
+  onRoom?: (msg: Extract<ServerMessage, { type: "room" }>) => void;
   onError?: (code: string, message: string) => void;
   /** Duplicate-tab takeover: the CURRENT client was evicted; do not reconnect. */
   onTaken?: (message: string) => void;
@@ -109,6 +112,7 @@ export class SignalingClient {
       onJoined: events.onJoined,
       onPeers: events.onPeers,
       onRelay: events.onRelay,
+      onRoom: events.onRoom,
       onError: events.onError,
       onTaken: events.onTaken,
     };
@@ -124,6 +128,8 @@ export class SignalingClient {
   set onPeers(fn: SignalingEvents["onPeers"]) { this.handlers.onPeers = fn; }
   get onRelay() { return this.handlers.onRelay; }
   set onRelay(fn: SignalingEvents["onRelay"]) { this.handlers.onRelay = fn; }
+  get onRoom() { return this.handlers.onRoom; }
+  set onRoom(fn: SignalingEvents["onRoom"]) { this.handlers.onRoom = fn; }
   get onError() { return this.handlers.onError; }
   set onError(fn: SignalingEvents["onError"]) { this.handlers.onError = fn; }
   get onTaken() { return this.handlers.onTaken; }
@@ -152,11 +158,12 @@ export class SignalingClient {
     this.handlers.onState?.(next, detail);
   }
 
-  connect(url: string, room: string, nick: string, profileId?: string): void {
+  connect(url: string, room: string, nick: string, profileId?: string, passcode?: string): void {
     this.url = url;
     this.room = room;
     this.nick = nick;
     this.profileId = profileId;
+    this.passcode = passcode;
     this.stopped = false;
     this.attempt = 0;
     this.setState("connecting");
@@ -167,10 +174,12 @@ export class SignalingClient {
   private room = "";
   private nick = "";
   private profileId: string | undefined;
+  /** Sent with every join of this session; members are let back in without it anyway. */
+  private passcode: string | undefined;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -200,6 +209,21 @@ export class SignalingClient {
     this.send({ type: "relay", to, kind, payload });
   }
 
+  /** Owner only; the server answers a non-owner with a "not-owner" error. */
+  setRoomLocked(locked: boolean): void {
+    this.send({ type: "room-lock", locked });
+  }
+
+  /** Owner only; null clears the passcode. */
+  setRoomPasscode(passcode: string | null): void {
+    this.send({ type: "room-passcode", passcode });
+  }
+
+  /** Owner only: drop `peer` from the room and bar that profile from rejoining. */
+  removeFromRoom(peer: string): void {
+    this.send({ type: "room-remove", peer });
+  }
+
   private open(): void {
     const socket = this.socketFactory(this.url);
     this.socket = socket;
@@ -211,6 +235,7 @@ export class SignalingClient {
           nick: this.nick,
           pv: PROTOCOL_VERSION,
           ...(this.profileId !== undefined ? { pid: this.profileId } : {}),
+          ...(this.passcode !== undefined ? { passcode: this.passcode } : {}),
         }),
       );
     });
@@ -237,6 +262,9 @@ export class SignalingClient {
         case "relay":
           this.handlers.onRelay?.(msg);
           break;
+        case "room":
+          this.handlers.onRoom?.(msg);
+          break;
         case "session-taken":
           this.handlers.onTaken?.(msg.message);
           // Losing the seat is terminal for this tab: "dead", not "idle".
@@ -245,7 +273,7 @@ export class SignalingClient {
           break;
         case "error":
           // fatal join problems stop the machine; transient ones just surface
-          if (['room-full', "room-capacity", "bad-code", "version-mismatch"].includes(msg.code)) {
+          if ((FATAL_JOIN_ERRORS as readonly string[]).includes(msg.code)) {
             this.handlers.onError?.(msg.code, msg.message);
             this.stop();
           } else {

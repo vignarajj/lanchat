@@ -22,6 +22,8 @@ export interface JoinMessage {
    * Older clients omit it; the server falls back to nick-based takeover.
    */
   pid?: string;
+  /** Room passcode, needed only by a first-time joiner of a room that has one. */
+  passcode?: string;
 }
 
 export interface LeaveMessage {
@@ -36,7 +38,31 @@ export interface RelayMessage {
   payload: unknown;
 }
 
-export type ClientMessage = JoinMessage | LeaveMessage | RelayMessage;
+/** Room owner only: stop or allow joins by people who were never in the room. */
+export interface RoomLockMessage {
+  type: "room-lock";
+  locked: boolean;
+}
+
+/** Room owner only: require a passcode from new joiners, or clear it (null). */
+export interface RoomPasscodeMessage {
+  type: "room-passcode";
+  passcode: string | null;
+}
+
+/** Room owner only: remove a peer; that profile cannot rejoin while the room exists. */
+export interface RoomRemoveMessage {
+  type: "room-remove";
+  peer: string;
+}
+
+export type ClientMessage =
+  | JoinMessage
+  | LeaveMessage
+  | RelayMessage
+  | RoomLockMessage
+  | RoomPasscodeMessage
+  | RoomRemoveMessage;
 
 export interface JoinedMessage extends PeerInfo {
   type: "joined";
@@ -70,12 +96,26 @@ export interface SessionTakenMessage {
   message: string;
 }
 
+/**
+ * Room controls state, sent after every join and on every change. `owner` is
+ * the owner's peer id while they are connected, else null (ownership is then
+ * held for OWNER_GRACE_MS before passing to the longest-present member).
+ */
+export interface RoomStateMessage {
+  type: "room";
+  owner: string | null;
+  locked: boolean;
+  /** True when new joiners need a passcode. The passcode itself is never sent. */
+  passcode: boolean;
+}
+
 export type ServerMessage =
   | JoinedMessage
   | PeersMessage
   | RelayForward
   | ErrorMessage
-  | SessionTakenMessage;
+  | SessionTakenMessage
+  | RoomStateMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
 export const PROTOCOL_VERSION = 1;
@@ -115,6 +155,37 @@ export const MAX_FRAME_BYTES = 64 * 1024;
  */
 export const MAX_CONNECTIONS_PER_IP = 16;
 
+/** Room passcode bounds (characters, after trimming). */
+export const PASSCODE_MIN = 4;
+export const PASSCODE_MAX = 32;
+/** Wrong passcodes allowed per address and room inside PASSCODE_WINDOW_MS. */
+export const PASSCODE_ATTEMPTS = 5;
+export const PASSCODE_WINDOW_MS = 60_000;
+/**
+ * How long a disconnected owner keeps ownership. Matches the client's
+ * reconnect window, so a Wi-Fi blip does not hand the room to someone else.
+ */
+export const OWNER_GRACE_MS = 30_000;
+
+/** Join errors that end the attempt; the client must not auto-retry them. */
+export const FATAL_JOIN_ERRORS = [
+  "room-full",
+  "room-capacity",
+  "bad-code",
+  "version-mismatch",
+  "room-locked",
+  "passcode-required",
+  "passcode-wrong",
+  "passcode-locked-out",
+  "removed",
+] as const;
+
+export function validPasscode(passcode: unknown): passcode is string {
+  if (typeof passcode !== "string") return false;
+  const length = [...passcode.trim()].length;
+  return length >= PASSCODE_MIN && length <= PASSCODE_MAX && !/[\u0000-\u001f\u007f]/.test(passcode);
+}
+
 export function codeAlphabet(): string {
   return CODE_ALPHABET;
 }
@@ -152,13 +223,32 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       ) {
         return null;
       }
+      if (join.passcode !== undefined && (typeof join.passcode !== "string" || join.passcode.length > 128)) {
+        return null;
+      }
       return {
         type: "join",
         room: join.room,
         nick: join.nick.trim(),
         pv: join.pv,
         ...(join.pid !== undefined ? { pid: join.pid } : {}),
+        ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
       };
+    }
+    case "room-lock": {
+      const lock = msg as RoomLockMessage;
+      if (typeof lock.locked !== "boolean") return null;
+      return { type: "room-lock", locked: lock.locked };
+    }
+    case "room-passcode": {
+      const set = msg as RoomPasscodeMessage;
+      if (set.passcode !== null && !validPasscode(set.passcode)) return null;
+      return { type: "room-passcode", passcode: set.passcode === null ? null : set.passcode.trim() };
+    }
+    case "room-remove": {
+      const remove = msg as RoomRemoveMessage;
+      if (typeof remove.peer !== "string" || remove.peer.length === 0 || remove.peer.length > 64) return null;
+      return { type: "room-remove", peer: remove.peer };
     }
     case "leave":
       return { type: "leave" };

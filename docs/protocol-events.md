@@ -20,8 +20,11 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| join | `{type:'join', room, nick, pv, pid?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars |
+| join | `{type:'join', room, nick, pv, pid?, passcode?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars) |
 | leave | `{type:'leave'}` | drops the peer from its room |
+| room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
+| room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
+| room-remove | `{type:'room-remove', peer}` | owner only; `peer` is a session id from the roster |
 | relay | `{type:'relay', to, kind:'sdp'\|'ice', payload}` | routed to `to` only if both peers share the room |
 
 ## Server → client
@@ -33,6 +36,7 @@ documented separately in `payload-events.md`.
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
 | session-taken | `{type:'session-taken', message}` | this client was evicted by a duplicate-tab join |
+| room | `{type:'room', owner, locked, passcode}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set |
 
 ## Error codes
 
@@ -46,6 +50,14 @@ documented separately in `payload-events.md`.
 | bad-code | room code malformed | join rejected |
 | unknown-peer | relay target not in the sender's room | error only |
 | closed | sender is not in a room | error only |
+| room-locked | the room is locked and this profile has never been in it | join rejected |
+| passcode-required | the room has a passcode and the join carried none | join rejected |
+| passcode-wrong | the passcode does not match | join rejected; counts towards the limit |
+| passcode-locked-out | 5 wrong passcodes from this address in 60 s | join rejected until the window passes |
+| removed | the owner removed this profile from the room | sent to the removed peer, whose socket closes (4003); a later join is rejected |
+| not-owner | a control message from someone who is not the owner | error only |
+| not-in-room | a control message from a socket that is not in a room | error only |
+| bad-request | a control message with an invalid value | error only |
 | throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
@@ -63,3 +75,28 @@ documented separately in `payload-events.md`.
 - **Rooms are in-memory:** a server restart loses every room. Clients see it
   as a transport loss and hit the ≤30s bounded reconnect window, ending in the
   manual-retry (room-lost) state per plan §9.
+
+## Room controls (0.5)
+
+Additive to v1: older clients never send the control messages and ignore the
+`room` frame.
+
+- **Owner:** the profile that created the room (`pid`, or the nick for
+  clients without one). If the owner's last connection goes, ownership waits
+  30 s for them to come back, then passes to the longest-present live member.
+- **Members:** every profile that has joined. Members may always rejoin, so a
+  reconnect never fails on a lock or passcode.
+- **Lock:** newcomers get `room-locked`.
+- **Passcode:** newcomers must send it in `join`. The server keeps only a
+  SHA-256 hash, compares in constant time and never sends it back. Five wrong
+  tries from one address within 60 s lock that address out for the rest of
+  the window.
+- **Remove:** the target gets `removed`, its socket closes with 4003, and its
+  profile cannot rejoin while the room exists. The owner cannot remove
+  themselves. Someone who clears their browser data gets a new profile id, so
+  removal is a social control on a trusted LAN, not a security boundary; the
+  lock is the stronger control.
+- **Lifetime:** controls live in memory with the room. When the last peer
+  leaves, the room and its controls are gone; the next joiner starts afresh.
+- **Announcement:** the owner's pinned notice is a DataChannel payload
+  (`room-announce`, see `payload-events.md`), not a signaling message.

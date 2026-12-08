@@ -197,6 +197,63 @@ describe("SignalingClient", () => {
     expect(relayFrom).toBe("p2:op2:sdp");
   });
 
+  it("sends the passcode with every join and keeps it for retries", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1", "profile-1", "open-sesame");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[0]!.sent[0]).toMatchObject({ type: "join", pid: "profile-1", passcode: "open-sesame" });
+    client.stop();
+    client.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[1]!.sent[0]).toMatchObject({ passcode: "open-sesame" });
+  });
+
+  it("stops on room-control join refusals and reports each one", async () => {
+    for (const code of ["room-locked", "passcode-required", "passcode-wrong", "passcode-locked-out", "removed"]) {
+      const { client, sockets } = makeClient();
+      const errors: string[] = [];
+      client.onError = (c) => errors.push(c);
+      client.connect("wss://x", "ABC234", "op1");
+      sockets[0]!.push({ type: "error", code, message: code });
+      await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS + 10);
+      expect(errors).toEqual([code]);
+      expect(sockets).toHaveLength(1);
+      expect(client.getState().state).toBe("idle");
+    }
+  });
+
+  it("keeps the session on a refused control request", () => {
+    const { client, sockets } = makeClient();
+    const errors: string[] = [];
+    client.onError = (c) => errors.push(c);
+    client.connect("wss://x", "ABC234", "op1");
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.push({ type: "error", code: "not-owner", message: "only the room owner can do that" });
+    expect(errors).toEqual(["not-owner"]);
+    expect(client.getState().state).toBe("online");
+    expect(sockets[0]!.closed).toBe(false);
+  });
+
+  it("routes room state and sends the owner's control messages", async () => {
+    const { client, sockets } = makeClient();
+    const states: unknown[] = [];
+    client.onRoom = (msg) => states.push(msg);
+    client.connect("wss://x", "ABC234", "op1");
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "room", owner: "p1", locked: true, passcode: false });
+    expect(states).toEqual([{ type: "room", owner: "p1", locked: true, passcode: false }]);
+    client.setRoomLocked(false);
+    client.setRoomPasscode("abcd");
+    client.setRoomPasscode(null);
+    client.removeFromRoom("p2");
+    expect(sockets[0]!.sent.slice(1)).toEqual([
+      { type: "room-lock", locked: false },
+      { type: "room-passcode", passcode: "abcd" },
+      { type: "room-passcode", passcode: null },
+      { type: "room-remove", peer: "p2" },
+    ]);
+  });
+
   it("manual retry re-arms a dead client", () => {
     const { client, sockets } = makeClient({ failOpen: true });
     client.connect("wss://x", "ABC234", "op1");

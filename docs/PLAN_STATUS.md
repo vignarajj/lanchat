@@ -23,6 +23,8 @@ not an edit here.
 | 5 | Photo statuses (24h) | P5 | **Done — device acceptance PASS** | Yes (114 unit + Mac/Pixel) | Yes (PHASE_5_REPORT.md, payload-events.md) | e8dc8a3 | Publish/replace/late-join/expiry cleanup; 1 MiB compression; room-scoped direct fanout; schema v4 |
 | 6 | Qualify, package, pilot, rollback rehearsal | P6 | **Pilot candidate — release authorization pending** | Yes (114 unit + audits + 30m soak) | Yes (PHASE_6_REPORT.md, OPERATOR_RUNBOOK.md, RELEASE_READINESS.md) | e8dc8a3 | Offline bundle + health; responsive/a11y PASS; 30m soak PASS; copied-profile rollback PASS; licenses/network audit clean |
 | 6+ | Post-candidate fixes, hardening, CI | — | Done — automated only; device re-check pending | Yes (156 tests, CI green) | Yes (RELEASE_NOTES.md, RELEASE_READINESS.md, payload-events.md, protocol-events.md) | 4a68574 | Redesign; direct file routing restored; peer-pair recovery; transfer pacing; frame/socket caps + CSP; group-file relay flow control; throttle counts windows. Not re-run on Mac + Pixel |
+| 0.5 | 1. QR join | ROADMAP_0.5 | Done — automated + browser check | Yes (171 tests) | Yes (README, OPERATOR_RUNBOOK §3) | bcd2b9a | Invite QR for `/?room=CODE`, certificate QR (`/lanchat.crt`), LAN address for localhost pages |
+| 0.5 | 2. Room controls | ROADMAP_0.5 | Done — automated + browser check | Yes (199 tests) | Yes (protocol-events.md, payload-events.md, README, OPERATOR_RUNBOOK §7) | phase 2 commit | Owner + 30 s grace handover, lock, hashed passcode with attempt limit, remove (4003), pinned announcement over DataChannels |
 
 ## Device / fleet facts (measured 3 Dec 2026)
 

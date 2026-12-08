@@ -328,10 +328,16 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       }
     };
 
+    /** Room controls state goes to every live peer whenever it may have changed. */
+    const broadcastState = (room: Room): void => {
+      broadcast(room, { type: "room", ...store.state(room) });
+    };
+
     const leaveRoom = (id: string): void => {
       const removed = store.remove(id);
       if (removed?.changed) {
         broadcast(removed.room, { type: "peers", peers: store.liveRoster(removed.room) });
+        broadcastState(removed.room);
       }
     };
 
@@ -414,7 +420,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             socket.close(4009, "version-mismatch");
             return;
           }
-          const result = store.join(parsed.room, id, parsed.nick, parsed.pid);
+          const result = store.join(parsed.room, id, parsed.nick, parsed.pid, {
+            ...(parsed.passcode !== undefined ? { passcode: parsed.passcode } : {}),
+            address: req.socket.remoteAddress ?? "",
+          });
           if (!result.ok) {
             send(client, { type: "error", code: result.code, message: result.message });
             return;
@@ -436,11 +445,44 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             peers: result.peers,
             serverTime: nowMs(),
           });
-          broadcast(store.roomOf(parsed.room)!, { type: "peers", peers: result.peers }, id);
+          const joinedRoom = store.roomOf(parsed.room)!;
+          broadcast(joinedRoom, { type: "peers", peers: result.peers }, id);
+          broadcastState(joinedRoom);
           return;
         }
         if (parsed.type === "leave") {
           leaveRoom(id);
+          return;
+        }
+        if (parsed.type === "room-lock" || parsed.type === "room-passcode") {
+          const outcome =
+            parsed.type === "room-lock"
+              ? store.setLocked(id, parsed.locked)
+              : store.setPasscode(id, parsed.passcode);
+          if (!outcome.ok) {
+            send(client, { type: "error", code: outcome.code, message: outcome.message });
+            return;
+          }
+          broadcastState(outcome.room);
+          return;
+        }
+        if (parsed.type === "room-remove") {
+          const outcome = store.removePeer(id, parsed.peer);
+          if (!outcome.ok) {
+            send(client, { type: "error", code: outcome.code, message: outcome.message });
+            return;
+          }
+          const target = clients.get(parsed.peer);
+          if (target) {
+            send(target, {
+              type: "error",
+              code: "removed",
+              message: "the room owner removed you from this room",
+            });
+            target.socket.close(4003, "removed");
+          }
+          broadcast(outcome.room, { type: "peers", peers: store.liveRoster(outcome.room) });
+          broadcastState(outcome.room);
           return;
         }
         // relay: connection setup only (sdp / ice)
@@ -496,6 +538,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         const live = store.roomOf(room.code);
         if (live) {
           broadcast(live, { type: "peers", peers: store.liveRoster(live) });
+          broadcastState(live);
         }
       }
     }, sweepMs);

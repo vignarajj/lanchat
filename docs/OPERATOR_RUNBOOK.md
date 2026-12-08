@@ -155,6 +155,10 @@ it.
 
 - Trusted LAN pilot only; nicknames are self-asserted, not authenticated
   identities.
+- Room controls (owner, lock, passcode, remove) are held in server memory and
+  end with the room or a restart. Removal bars a browser profile, and a
+  person who clears their browser data gets a new one; lock the room to keep
+  newcomers out.
 - No offline delivery, cross-device sync, read receipts, host migration,
   background delivery guarantee, or push notifications.
 - Groups require the creator/host browser to remain connected. The host can

@@ -28,7 +28,7 @@
     storageWarning?: string;
     themePref: ThemePref;
     ontheme: (pref: ThemePref) => void;
-    onjoin: (url: string, room: string, nick: string) => void;
+    onjoin: (url: string, room: string, nick: string, passcode?: string) => void;
   } = $props();
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
@@ -40,6 +40,24 @@
   let nick = $state(untrack(() => initialNick));
   let created = $state(false);
   let nickInput = $state<HTMLInputElement | null>(null);
+  let passcode = $state("");
+  let passcodeInput = $state<HTMLInputElement | null>(null);
+  // The room asked for a passcode: keep the field until the person joins.
+  let passcodeAsked = $state(false);
+  const PASSCODE_CODES = ["passcode-required", "passcode-wrong", "passcode-locked-out"];
+
+  // Keyed on the code (a string), so a re-render of the same error does not
+  // disturb what the person is typing.
+  const errorCode = $derived(error?.code ?? "");
+  $effect(() => {
+    if (!PASSCODE_CODES.includes(errorCode)) return;
+    passcodeAsked = true;
+    untrack(() => passcodeInput?.select());
+  });
+  $effect(() => {
+    // The field has just appeared: put the cursor in it.
+    passcodeInput?.focus();
+  });
 
   $effect(() => {
     if (invited && nickInput && nick.trim().length === 0) nickInput.focus();
@@ -52,11 +70,18 @@
     "bad-code": "Room codes are exactly 6 letters or digits.",
     throttled: "Too many requests. Wait a moment and try again.",
     "session-taken": "You opened this room in another tab.",
+    "room-locked": "The room owner has locked this room. Ask them to unlock it.",
+    "passcode-required": "This room needs a passcode. Ask the room owner for it.",
+    "passcode-wrong": "That passcode is not right. Check it and try again.",
+    "passcode-locked-out": "Too many wrong passcodes. Wait a minute, then try again.",
+    removed: "The room owner removed you from this room.",
   };
 
   const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
-  const ready = $derived(cleanCode.length === 6 && nick.trim().length > 0 && !busy);
+  const ready = $derived(
+    cleanCode.length === 6 && nick.trim().length > 0 && !busy && (!passcodeAsked || passcode.trim().length > 0),
+  );
 
   function generate(): void {
     code = newRoomCode();
@@ -66,7 +91,7 @@
   function submit(e: SubmitEvent): void {
     e.preventDefault();
     if (!ready) return;
-    onjoin(url.trim(), cleanCode, nick.trim());
+    onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
   }
 
   const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
@@ -152,7 +177,11 @@
           id="code"
           class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] uppercase transition outline-none placeholder:tracking-[0.35em] placeholder:text-ink-faint focus:border-ink"
           bind:value={code}
-          oninput={() => (created = false)}
+          oninput={() => {
+            created = false;
+            passcodeAsked = false;
+            passcode = "";
+          }}
           maxlength="6"
           placeholder="ABC234"
           spellcheck="false"
@@ -167,6 +196,23 @@
               : "Enter a code someone shared, or make a new one."}
         </p>
       </div>
+
+      {#if passcodeAsked}
+        <div class="space-y-1.5">
+          <label class="text-sm font-medium" for="passcode">Room passcode</label>
+          <input
+            bind:this={passcodeInput}
+            id="passcode"
+            type="password"
+            class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
+            bind:value={passcode}
+            maxlength="32"
+            placeholder="From the room owner"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+      {/if}
 
       <button
         type="submit"

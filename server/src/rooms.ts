@@ -3,20 +3,53 @@
 // Rooms are signaling boundaries only: the store tracks roster membership and
 // routes relay frames. Nothing here is persisted; a server restart loses every
 // room, which the plan accepts (local browser history is authoritative).
-
+//
+// Room controls (0.5 phase 2) live here too, because the server is the only
+// place that can enforce them: the creator owns the room, the owner can lock
+// it, require a passcode from new joiners, and remove a member. A removed
+// profile cannot rejoin while the room exists.
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { PeerInfo } from "./protocol.ts";
-import { MAX_ROOMS, ROOM_MAX_PEERS, generateRoomCode, validRoomCode } from "./protocol.ts";
+import {
+  MAX_ROOMS,
+  OWNER_GRACE_MS,
+  PASSCODE_ATTEMPTS,
+  PASSCODE_WINDOW_MS,
+  ROOM_MAX_PEERS,
+  generateRoomCode,
+  validPasscode,
+  validRoomCode,
+} from "./protocol.ts";
 
 export interface RoomPeer extends PeerInfo {
   /** Persistent browser-profile id, when the client supplied one. */
   pid?: string;
   /** Set to null once the socket closes; dead peers are swept. */
   alive: boolean;
+  /** Store-clock time of this join: the longest-present member inherits ownership. */
+  joinedAt: number;
 }
 
 export interface Room {
   code: string;
   peers: Map<string, RoomPeer>;
+  /** Identity key (see identityKey) of the owner; the creator by default. */
+  ownerKey?: string;
+  /** Set while the owner is disconnected; ownership passes after OWNER_GRACE_MS. */
+  ownerLeftAt?: number;
+  locked: boolean;
+  /** SHA-256 of the passcode; the passcode itself is never stored or sent. */
+  passcodeHash?: Buffer;
+  /** Identity keys that have joined: they may rejoin a locked or passcode room. */
+  members: Set<string>;
+  /** Identity keys the owner removed. */
+  removed: Set<string>;
+}
+
+export interface RoomState {
+  owner: string | null;
+  locked: boolean;
+  passcode: boolean;
 }
 
 export type JoinResult =
@@ -32,8 +65,27 @@ export type JoinResult =
 
 export type RouteResult = "delivered" | "unknown-peer" | "closed";
 
+export type ControlResult =
+  | { ok: true; room: Room }
+  | { ok: false; code: "not-in-room" | "not-owner" | "unknown-peer" | "bad-request"; message: string };
+
+/**
+ * Identity used by room controls. The persistent profile id when the client
+ * sent one (every current client does); older clients fall back to the nick,
+ * which is what their duplicate-tab takeover already keys on.
+ */
+function identityKey(nick: string, pid?: string): string {
+  return pid !== undefined ? `pid:${pid}` : `nick:${nick}`;
+}
+
+function hashPasscode(passcode: string): Buffer {
+  return createHash("sha256").update(passcode.trim(), "utf8").digest();
+}
+
 export class RoomStore {
   private rooms = new Map<string, Room>();
+  /** Wrong-passcode times per `${room}|${address}`, for the attempt limit. */
+  private passcodeFailures = new Map<string, number[]>();
 
   constructor(
     private readonly now: () => number = () => Date.now(),
@@ -43,22 +95,52 @@ export class RoomStore {
   /**
    * Join an existing room by code. Codes are minted out of band (the creator
    * reads one off the spike page), so there is deliberately no
-   * "create empty room" here — the first peer always creates it.
+   * "create empty room" here — the first peer always creates it and owns it.
    *
    * Duplicate-tab policy (plan §9 1.2): a second join with the same nick
    * evicts the older session instead of failing — the newer tab wins, the
    * evicted socket is closed by the server layer.
+   *
+   * Room controls: a removed identity is refused. Someone who has never been
+   * in the room is refused while it is locked, and needs the passcode when one
+   * is set. Members may always come back, so a reconnect never fails on them.
    */
-  join(code: string, id: string, nick: string, pid?: string): JoinResult {
+  join(
+    code: string,
+    id: string,
+    nick: string,
+    pid?: string,
+    options: { passcode?: string; address?: string } = {},
+  ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
     }
+    const key = identityKey(nick, pid);
     let room = this.rooms.get(code);
-    if (!room) {
+    if (room && room.peers.size === 0) {
+      // Everyone left and the sweep has not run yet: the room is gone, so its
+      // controls must not outlive it. The next joiner starts it afresh.
+      this.forget(room.code);
+      room = undefined;
+    }
+    if (room) {
+      if (room.removed.has(key)) {
+        return { ok: false, code: "removed", message: "the room owner removed you from this room" };
+      }
+      if (!room.members.has(key)) {
+        if (room.locked) {
+          return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
+        }
+        if (room.passcodeHash) {
+          const denied = this.checkPasscode(room, options.passcode, options.address ?? "");
+          if (denied) return denied;
+        }
+      }
+    } else {
       if (this.rooms.size >= MAX_ROOMS) {
         return { ok: false, code: "room-capacity", message: "too many active rooms" };
       }
-      room = { code, peers: new Map() };
+      room = { code, peers: new Map(), ownerKey: key, locked: false, members: new Set(), removed: new Set() };
       this.rooms.set(code, room);
     }
     let evictedId: string | undefined;
@@ -73,11 +155,37 @@ export class RoomStore {
     if (room.peers.size >= ROOM_MAX_PEERS) {
       return { ok: false, code: "room-full", message: "room already has 5 peers" };
     }
-    room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true });
+    room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
+    room.members.add(key);
+    if (room.ownerKey === key) room.ownerLeftAt = undefined;
     const roster: PeerInfo[] = this.liveRoster(room);
     return evictedId
       ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
       : { ok: true, self: { id, nick }, peers: roster, changed: true };
+  }
+
+  private checkPasscode(
+    room: Room,
+    passcode: string | undefined,
+    address: string,
+  ): Extract<JoinResult, { ok: false }> | null {
+    const failureKey = `${room.code}|${address}`;
+    const now = this.now();
+    const recent = (this.passcodeFailures.get(failureKey) ?? []).filter((t) => now - t < PASSCODE_WINDOW_MS);
+    if (recent.length >= PASSCODE_ATTEMPTS) {
+      this.passcodeFailures.set(failureKey, recent);
+      return { ok: false, code: "passcode-locked-out", message: "too many wrong passcodes; wait a minute" };
+    }
+    if (passcode === undefined || passcode.trim().length === 0) {
+      return { ok: false, code: "passcode-required", message: "this room needs a passcode" };
+    }
+    if (!timingSafeEqual(hashPasscode(passcode), room.passcodeHash!)) {
+      recent.push(now);
+      this.passcodeFailures.set(failureKey, recent);
+      return { ok: false, code: "passcode-wrong", message: "wrong passcode" };
+    }
+    this.passcodeFailures.delete(failureKey);
+    return null;
   }
 
   remove(id: string): { room: Room; changed: boolean } | null {
@@ -85,10 +193,18 @@ export class RoomStore {
       const peer = room.peers.get(id);
       if (peer) {
         room.peers.delete(id);
+        this.noteOwnerLeft(room, peer);
         return { room, changed: true };
       }
     }
     return null;
+  }
+
+  /** Start the owner's grace period when their last connection goes. */
+  private noteOwnerLeft(room: Room, peer: RoomPeer): void {
+    if (room.ownerKey !== identityKey(peer.nick, peer.pid)) return;
+    if (this.ownerPeer(room)) return; // another tab of the owner is still here
+    room.ownerLeftAt ??= this.now();
   }
 
   find(id: string): { room: Room; peer: RoomPeer } | null {
@@ -117,24 +233,111 @@ export class RoomStore {
     return this.rooms.get(code);
   }
 
-  /** Drop dead peers and rooms with no live members. Call on a timer. */
+  private ownerPeer(room: Room): RoomPeer | undefined {
+    for (const peer of room.peers.values()) {
+      if (peer.alive && identityKey(peer.nick, peer.pid) === room.ownerKey) return peer;
+    }
+    return undefined;
+  }
+
+  /** Controls state for the room, as broadcast to its peers. */
+  state(room: Room): RoomState {
+    return {
+      owner: this.ownerPeer(room)?.id ?? null,
+      locked: room.locked,
+      passcode: room.passcodeHash !== undefined,
+    };
+  }
+
+  /** The room `id` is in, if `id` is a live peer there and its owner. */
+  private ownedBy(id: string): ControlResult {
+    const hit = this.find(id);
+    if (!hit) return { ok: false, code: "not-in-room", message: "you are not in a room" };
+    if (this.ownerPeer(hit.room)?.id !== id) {
+      return { ok: false, code: "not-owner", message: "only the room owner can do that" };
+    }
+    return { ok: true, room: hit.room };
+  }
+
+  setLocked(id: string, locked: boolean): ControlResult {
+    const owned = this.ownedBy(id);
+    if (owned.ok) owned.room.locked = locked;
+    return owned;
+  }
+
+  setPasscode(id: string, passcode: string | null): ControlResult {
+    if (passcode !== null && !validPasscode(passcode)) {
+      return { ok: false, code: "bad-request", message: "passcode must be 4–32 characters" };
+    }
+    const owned = this.ownedBy(id);
+    if (owned.ok) owned.room.passcodeHash = passcode === null ? undefined : hashPasscode(passcode);
+    return owned;
+  }
+
+  /**
+   * Owner removes `targetId`. The target's identity is barred from rejoining
+   * while the room exists; the server layer closes the target's socket.
+   */
+  removePeer(id: string, targetId: string): ControlResult {
+    const owned = this.ownedBy(id);
+    if (!owned.ok) return owned;
+    const target = owned.room.peers.get(targetId);
+    if (!target || !target.alive || targetId === id) {
+      return { ok: false, code: "unknown-peer", message: "no such peer" };
+    }
+    const key = identityKey(target.nick, target.pid);
+    if (key === owned.room.ownerKey) return { ok: false, code: "unknown-peer", message: "no such peer" };
+    owned.room.removed.add(key);
+    owned.room.members.delete(key);
+    owned.room.peers.delete(targetId);
+    return owned;
+  }
+
+  /**
+   * Drop dead peers and rooms with no live members, and hand ownership on
+   * once a departed owner's grace period is over. Call on a timer. Returns
+   * the rooms whose roster or controls state changed.
+   */
   sweep(): Room[] {
     const changed: Room[] = [];
+    const now = this.now();
     for (const room of this.rooms.values()) {
       let dropped = false;
       for (const peer of room.peers.values()) {
         if (!peer.alive) {
           room.peers.delete(peer.id);
+          this.noteOwnerLeft(room, peer);
           dropped = true;
         }
       }
-      if (room.peers.size === 0) {
-        this.rooms.delete(room.code);
+      if (room.peers.size === 0) this.forget(room.code);
+      let transferred = false;
+      if (
+        this.rooms.has(room.code) &&
+        room.ownerLeftAt !== undefined &&
+        now - room.ownerLeftAt >= OWNER_GRACE_MS &&
+        !this.ownerPeer(room)
+      ) {
+        const heir = [...room.peers.values()]
+          .filter((p) => p.alive)
+          .sort((a, b) => a.joinedAt - b.joinedAt)[0];
+        if (heir) {
+          room.ownerKey = identityKey(heir.nick, heir.pid);
+          room.ownerLeftAt = undefined;
+          transferred = true;
+        }
       }
-      if (dropped && this.rooms.has(room.code)) changed.push(room);
-      else if (dropped) changed.push({ code: room.code, peers: new Map() });
+      if ((dropped || transferred) && this.rooms.has(room.code)) changed.push(room);
+      else if (dropped) changed.push({ code: room.code, peers: new Map(), locked: false, members: new Set(), removed: new Set() });
     }
     return changed;
+  }
+
+  private forget(code: string): void {
+    this.rooms.delete(code);
+    for (const key of this.passcodeFailures.keys()) {
+      if (key.startsWith(`${code}|`)) this.passcodeFailures.delete(key);
+    }
   }
 
   /** Rooms are ephemeral; expose count for heartbeat/health endpoints. */

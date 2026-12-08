@@ -13,6 +13,8 @@
     type RemotePeer,
     type StatusRecord,
     type SignalingState,
+    type RoomControlsState,
+    type Announcement,
   } from "./lib/session.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
@@ -54,12 +56,16 @@
     storageWarning: string;
     offers: FileRecord[];
     log: string[];
+    roomState: RoomControlsState;
+    announcement: Announcement | null;
   };
 
   let view = $state<View>(snapshot());
   let profile = $state(session.profile);
   // A never-saved profile has a generated placeholder nick: ask for a name.
-  const hasChosenName = profileSaved();
+  // Joining saves it, so re-read after a sync (leaving, or being removed,
+  // brings the join form back with the name filled in).
+  let hasChosenName = $state(profileSaved());
   let conversations = $state<Conversation[]>([]);
   let groups = $state<GroupRecord[]>([]);
   let statuses = $state<StatusRecord[]>([]);
@@ -77,6 +83,8 @@
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
+  /** postedAt of the announcement the person closed; a newer one shows again. */
+  let dismissedAnnouncement = $state<number | null>(null);
   let showStatusComposer = $state(false);
   let statusViewer = $state<string | null>(null);
   let confirm = $state<null | { title: string; body: string; label: string; action: () => Promise<void> }>(null);
@@ -144,11 +152,29 @@
       storageWarning: session.storageWarning,
       offers: session.offers,
       log: session.log,
+      roomState: session.roomState,
+      announcement: session.announcements?.current ?? null,
     };
   }
 
+  /** Room-scoped UI goes away with the room (leaving, or being removed by the owner). */
+  function resetRoomUi(): void {
+    showInvite = false;
+    showGroupCreate = false;
+    showStatusComposer = false;
+    statusViewer = null;
+    confirm = null;
+    activeId = null;
+    mobileChat = false;
+    tab = "chats";
+    dismissedAnnouncement = null;
+  }
+
   function sync(): void {
+    const wasInRoom = view.self !== null;
     view = snapshot();
+    if (wasInRoom && view.self === null) resetRoomUi();
+    if (!hasChosenName) hasChosenName = profileSaved();
     profile = session.profile;
     conversations = session.messenger?.listConversations() ?? [];
     groups = session.groupManager?.listGroups() ?? [];
@@ -219,13 +245,22 @@
     };
   });
 
-  async function join(url: string, room: string, nick: string): Promise<void> {
+  async function join(url: string, room: string, nick: string, passcode?: string): Promise<void> {
     try {
-      await session.join(url, room, nick);
+      await session.join(url, room, nick, passcode);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
     sync();
+  }
+
+  function askRemove(peerId: string, nick: string): void {
+    confirm = {
+      title: `Remove ${nick} from the room?`,
+      body: "They leave the room now and cannot rejoin it with this browser. Your chats with them stay in this browser.",
+      label: "Remove",
+      action: async () => session.removeFromRoom(peerId),
+    };
   }
 
   function askLeave(): void {
@@ -263,10 +298,6 @@
 
   async function leave(): Promise<void> {
     await session.leave();
-    showInvite = false;
-    activeId = null;
-    mobileChat = false;
-    tab = "chats";
     sync();
   }
 
@@ -522,7 +553,19 @@
             title="Copy room code"
             aria-label={`Copy room code ${view.room}`}
           >
-            <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
+            <span class="flex items-center gap-1.5">
+              <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
+              {#if view.roomState.locked || view.roomState.passcode}
+                <span
+                  class={view.roomState.locked ? "text-hue-rose" : "text-hue-amber"}
+                  title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
+                  aria-label={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
+                  role="img"
+                >
+                  <Icon name="lock" size={14} />
+                </span>
+              {/if}
+            </span>
             <span class="chip size-7 {copied ? 'text-hue-green' : 'text-hue-blue'}">
               <Icon name={copied ? "check" : "copy"} size={15} />
             </span>
@@ -560,7 +603,7 @@
       {#if !(tab === "chats" && mobileChat)}
         <header class="flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
           <Logo px={30} />
-          <span class="flex-1 font-semibold tracking-tight">LAN Chat</span>
+          <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">LAN Chat</span>
           {@render roomPill(true)}
           <button class="chip size-9 text-hue-cyan" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
             <Icon name="qr" size={18} />
@@ -598,6 +641,24 @@
               <Icon name="retry" size={14} /> {view.taken ? "Use here" : "Retry"}
             </button>
           {/if}
+        </div>
+      {/if}
+
+      {#if view.announcement && dismissedAnnouncement !== view.announcement.postedAt}
+        <div
+          class="mx-3 mt-3 flex animate-rise items-start gap-3 rounded-2xl border border-hue-blue/30 bg-hue-blue/10 px-4 py-2.5 text-sm md:mx-6"
+          role="status"
+          aria-label="Room announcement"
+        >
+          <span class="mt-0.5 text-hue-blue"><Icon name="megaphone" size={18} /></span>
+          <span class="max-h-24 min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap">{view.announcement.text}</span>
+          <button
+            class="grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim transition hover:bg-surface-2 hover:text-ink"
+            aria-label="Hide announcement"
+            onclick={() => (dismissedAnnouncement = view.announcement?.postedAt ?? null)}
+          >
+            <Icon name="x" size={15} />
+          </button>
         </div>
       {/if}
 
@@ -715,6 +776,13 @@
               oninvite={() => (showInvite = true)}
               onmessage={openPeer}
               onnewgroup={() => (showGroupCreate = true)}
+              roomState={view.roomState}
+              announcement={view.announcement}
+              onlock={(locked) => session.setRoomLocked(locked)}
+              onpasscode={(passcode) => session.setRoomPasscode(passcode)}
+              onannounce={(text) => session.postAnnouncement(text)}
+              onclearannounce={() => session.clearAnnouncement()}
+              onremove={askRemove}
             />
           </div>
         {:else}

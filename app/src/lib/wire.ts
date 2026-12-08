@@ -247,6 +247,20 @@ export interface StatusRequestFrame extends EnvelopeBase {
 
 export type StatusFrame = StatusOfferFrame | StatusEndFrame | StatusRequestFrame;
 
+/** Longest room announcement, in characters (code points). */
+export const ANNOUNCEMENT_MAX = 500;
+
+/**
+ * The room owner's pinned announcement. An empty text clears it. Receivers
+ * accept it only from the current owner's profile (room-announce.ts).
+ */
+export interface RoomAnnounceFrame extends EnvelopeBase {
+  kind: "room-announce";
+  conversationId: "";
+  text: string;
+  postedAt: number;
+}
+
 export type Envelope =
   | MessageFrame
   | AckFrame
@@ -258,7 +272,8 @@ export type Envelope =
   | FileEndFrame
   | FileCompleteFrame
   | GroupFrame
-  | StatusFrame;
+  | StatusFrame
+  | RoomAnnounceFrame;
 
 export type Frame = HelloFrame | Envelope;
 
@@ -494,6 +509,21 @@ export function decodeFrame(data: string): Frame | null {
     case "status-request":
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       return o as unknown as StatusRequestFrame;
+    case "room-announce":
+      if (o.conversationId !== "") return null;
+      if (typeof o.text !== "string" || [...o.text].length > ANNOUNCEMENT_MAX) return null;
+      if (typeof o.postedAt !== "number" || !Number.isFinite(o.postedAt)) return null;
+      return {
+        v: 1,
+        kind: "room-announce",
+        room: o.room as string,
+        sender: o.sender as string,
+        id: o.id as string,
+        ts: o.ts as number,
+        conversationId: "",
+        text: o.text.trim(),
+        postedAt: o.postedAt,
+      };
     default:
       return null;
   }

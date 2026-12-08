@@ -47,7 +47,9 @@ function connect(headers?: Record<string, string>, port = server.port): Promise<
   let open = true;
   socket.on("message", (data) => {
     const msg = JSON.parse(data.toString()) as Record<string, unknown>;
-    const idx = inbox.length === 0 ? waiters.findIndex((w) => !w.type || w.type === msg["type"]) : -1;
+    // A typed waiter takes its message even when other, unread messages (such
+    // as the "room" state broadcasts) are queued ahead of it.
+    const idx = waiters.findIndex((w) => (w.type ? w.type === msg["type"] : inbox.length === 0));
     if (msg["type"] === "joined") selfId = msg["id"] as string;
     if (idx >= 0) waiters.splice(idx, 1)[0]!.resolve(msg);
     else inbox.push(msg);
@@ -330,6 +332,70 @@ describe("signaling", () => {
     const after = await alpha.next<{ peers: { id: string; nick: string }[] }>("peers");
     expect(after.peers).toHaveLength(1);
     await alpha.close();
+  });
+});
+
+describe("room controls", () => {
+  const joinAs = (code: string, nick: string, pid: string, passcode?: string) => ({
+    ...join(code, nick),
+    pid,
+    ...(passcode !== undefined ? { passcode } : {}),
+  });
+
+  it("tells every peer who owns the room and what changed", async () => {
+    const a = await connect();
+    const b = await connect();
+    a.send(joinAs("CTRL01", "alice", "pid-ctrl-a"));
+    await a.next("joined");
+    expect(await a.next("room")).toEqual({ type: "room", owner: a.id(), locked: false, passcode: false });
+    b.send(joinAs("CTRL01", "bob", "pid-ctrl-b"));
+    await b.next("joined");
+    expect(await b.next("room")).toMatchObject({ owner: a.id() });
+    await a.next("room");
+    a.send({ type: "room-lock", locked: true });
+    expect(await b.next("room")).toMatchObject({ locked: true });
+    expect(await a.next("room")).toMatchObject({ locked: true });
+    b.send({ type: "room-lock", locked: false });
+    expect(await b.next("error")).toMatchObject({ code: "not-owner" });
+    const c = await connect();
+    c.send(joinAs("CTRL01", "carol", "pid-ctrl-c"));
+    expect(await c.next("error")).toMatchObject({ code: "room-locked" });
+    await Promise.all([a.close(), b.close(), c.close()]);
+  });
+
+  it("admits a newcomer only with the passcode", async () => {
+    const a = await connect();
+    a.send(joinAs("CTRL02", "alice", "pid-pass-a"));
+    await a.next("joined");
+    a.send({ type: "room-passcode", passcode: "letmein" });
+    await roundTrip(a);
+    const b = await connect();
+    b.send(joinAs("CTRL02", "bob", "pid-pass-b"));
+    expect(await b.next("error")).toMatchObject({ code: "passcode-required" });
+    b.send(joinAs("CTRL02", "bob", "pid-pass-b", "wrong!"));
+    expect(await b.next("error")).toMatchObject({ code: "passcode-wrong" });
+    b.send(joinAs("CTRL02", "bob", "pid-pass-b", "letmein"));
+    expect(await b.next("joined")).toMatchObject({ nick: "bob" });
+    expect(await b.next("room")).toMatchObject({ passcode: true });
+    await Promise.all([a.close(), b.close()]);
+  });
+
+  it("closes a removed peer with 4003 and keeps them out", async () => {
+    const a = await connect();
+    const b = await connect();
+    a.send(joinAs("CTRL03", "alice", "pid-rm-a"));
+    await a.next("joined");
+    b.send(joinAs("CTRL03", "bob", "pid-rm-b"));
+    await b.next("joined");
+    await a.next("peers");
+    a.send({ type: "room-remove", peer: b.id() });
+    expect(await b.next("error")).toMatchObject({ code: "removed" });
+    expect(await b.closed()).toBe(4003);
+    expect((await a.next<{ peers: unknown[] }>("peers")).peers).toEqual([{ id: a.id(), nick: "alice" }]);
+    const again = await connect();
+    again.send(joinAs("CTRL03", "bob", "pid-rm-b"));
+    expect(await again.next("error")).toMatchObject({ code: "removed" });
+    await Promise.all([a.close(), again.close()]);
   });
 });
 

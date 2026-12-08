@@ -114,6 +114,18 @@ status per author is stored; a newer post replaces the old one. Expiry is
 24 h from publish, with a 5-minute clock-skew tolerance and a 1 MiB
 compressed-size cap.
 
+## Room announcement
+
+| Frame | Shape | Notes |
+|---|---|---|
+| room-announce | `{v,kind:'room-announce',room,sender,id,ts,conversationId:'',text,postedAt}` | The room owner's pinned notice, at most 500 characters; an empty `text` clears it. |
+
+The owner sends it to every connected peer and again to each peer whose
+channel opens later. A receiver keeps it only when the frame arrives on the
+owner's own channel and `sender` is the current owner's profile id (from the
+signaling `room` frame). It is dropped when ownership passes to someone else.
+Nothing is stored.
+
 ## Signaling addition (optional)
 
 `join` may include `pid`, the persistent browser-profile id (1–64 chars).
