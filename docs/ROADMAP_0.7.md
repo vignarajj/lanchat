@@ -57,10 +57,18 @@ draft, a key or an answer (option A in the report).
 
 - Ollama: `GET /api/tags` for the model list; chat through the OpenAI-style
   `POST /v1/chat/completions`, streamed. Cloud providers use the same shape.
-- Timeout, cancel, one request at a time, a size cap on the draft, a
-  consistent error set (unreachable, refused by the browser, rejected key,
-  unknown model, timed out). A key is never logged and never put in an error
-  message.
+- Timeouts: 60 s to the first response (a cold local model can be slow), 30 s
+  of silence while an answer streams, 180 s in all. Cancel at any time; one
+  request at a time. The draft is capped at 4,000 characters and the answer
+  at 20,000.
+- A fixed error set with plain messages: not allowed by the operator, no model
+  chosen, busy, too long, unreachable (which also covers a browser block, since
+  `fetch` cannot tell them apart, so the message names `OLLAMA_ORIGINS`),
+  rejected key, unknown model, rate limited, server error, unreadable answer,
+  timed out, cancelled. A key is never logged, never put in a URL or body, and
+  is redacted from any provider message that echoes it.
+- Requests carry no cookies and no referrer, and send the key only as a bearer
+  header, only when one is set.
 - **Local or Cloud:** a loopback host is Local. Any other host is
   **Cloud · host**. An Ollama model that lists a `remote_host` is **Cloud ·
   that host**, because the text leaves the device.
