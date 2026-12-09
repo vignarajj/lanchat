@@ -98,6 +98,8 @@ export class LanChatSession {
   controls: DataControls | null = null;
   announcements: RoomAnnouncements | null = null;
   roomState: RoomControlsState = NO_CONTROLS;
+  /** People asking to join this room that no member has answered yet (0.6). */
+  joinRequests: { id: string; nick: string }[] = [];
   /** The person's custom stickers (kept across rooms, like the profile). */
   stickers: CustomSticker[] = [];
   /** History move from this device (old device), if one is offered. */
@@ -198,6 +200,7 @@ export class LanChatSession {
       this.room = msg.room;
       this.peers = msg.peers;
       this.error = null;
+      this.joinRequests = [];
       this.startRoom(msg.room);
       this.syncPairs(msg.peers);
       this.emit();
@@ -235,6 +238,22 @@ export class LanChatSession {
       this.announcements?.handleOwnerChange();
       this.emit();
     };
+    this.signaling.onJoinRequest = (request) => {
+      if (this.phase !== "online" || this.joinRequests.some((r) => r.id === request.id)) return;
+      this.joinRequests = [...this.joinRequests, request];
+      this.emit();
+    };
+    this.signaling.onJoinRequestResolved = (resolved) => {
+      const request = this.joinRequests.find((r) => r.id === resolved.id);
+      if (!request) return;
+      this.joinRequests = this.joinRequests.filter((r) => r.id !== resolved.id);
+      // Everyone in the room sees who decided; the person who answered already knows.
+      if (resolved.by !== undefined && resolved.by !== this.profile.nick) {
+        if (resolved.outcome === "approved") this.notice(`${resolved.by} let ${request.nick} in.`);
+        else if (resolved.outcome === "denied") this.notice(`${resolved.by} turned ${request.nick} away.`);
+      }
+      this.emit();
+    };
     this.signaling.onError = (code, message) => {
       if (code === "removed") {
         // The owner removed us: the room is over for this browser profile.
@@ -242,6 +261,10 @@ export class LanChatSession {
           this.error = { code, message };
           this.emit();
         });
+        return;
+      }
+      if (code === "request-gone") {
+        // Another member answered first; their answer already closed the prompt.
         return;
       }
       if (code === "not-owner" || code === "bad-request") {
@@ -468,6 +491,11 @@ export class LanChatSession {
     const trimmed = name === null ? "" : name.trim();
     if (trimmed.length === 0) this.signaling.setRoomName(null);
     else if (validRoomName(trimmed)) this.signaling.setRoomName(trimmed);
+  }
+
+  /** Any member: let in a person who asked to join, or turn them away. The first answer wins. */
+  decideJoinRequest(id: string, approve: boolean): void {
+    if (this.phase === "online" && this.joinRequests.some((r) => r.id === id)) this.signaling.decideRequest(id, approve);
   }
 
   /** Owner only. Needs a server that offers the list. */
@@ -720,7 +748,11 @@ export class LanChatSession {
     this.restartAttempts.delete(peerId);
   }
 
-  async join(url: string, roomCode: string, nick: string, passcode?: string): Promise<void> {
+  /**
+   * `admit` is the one-time token from an approved join request; it takes the
+   * place of the passcode for this first join.
+   */
+  async join(url: string, roomCode: string, nick: string, passcode?: string, admit?: string): Promise<void> {
     await this.init();
     this.error = null;
     this.taken = "";
@@ -753,7 +785,7 @@ export class LanChatSession {
     if (this.announcements) this.announcements.room = roomCode;
     await this.roomReady;
     const code = passcode?.trim();
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined);
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit);
     this.emit();
   }
 
@@ -777,6 +809,7 @@ export class LanChatSession {
     this.controls = null;
     this.announcements = null;
     this.roomState = NO_CONTROLS;
+    this.joinRequests = [];
     this.peers = [];
     this.channelStates = {};
     this.self = null;

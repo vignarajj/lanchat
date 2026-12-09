@@ -162,6 +162,16 @@ describe("DiscoveryClient", () => {
     expect(log.states).toEqual(["connecting", "open", "closed", "connecting", "open"]);
   });
 
+  it("reports a malformed address as closed instead of throwing", () => {
+    const states: string[] = [];
+    const client = new DiscoveryClient({ onState: (s) => states.push(s) }, () => {
+      throw new SyntaxError("bad url");
+    });
+    expect(() => client.open("not a url")).not.toThrow();
+    expect(client.state).toBe("closed");
+    expect(states).toEqual(["connecting", "closed"]);
+  });
+
   it("closes cleanly and ignores a stale socket after reopening", () => {
     const { client, sockets, log } = make();
     client.open("wss://x");

@@ -9,6 +9,17 @@
   a member's nick. `ROOM_DISCOVERY=off` turns it off. The app screens for it
   come in later phases, so nothing changes for people yet. Protocol stays v1:
   older clients ignore the new frames.
+- **Nearby rooms and ask-to-join (0.6 phase D):** the landing screen shows a
+  "Nearby rooms" list: each listed room by name and head count (open, full
+  or closed), updated live. With a name entered, "Ask to join" sends the
+  request; everyone in the room sees "<name> wants to join this room" with
+  Decline and Let in, and anyone can answer. The first answer wins, the others'
+  prompts close, and everyone is told who decided. An approved person joins at
+  once without typing a code or passcode; a declined person is told and has
+  to wait a few minutes before asking that room again. People can withdraw a
+  request. The section is hidden when the operator has `ROOM_DISCOVERY=off`
+  or the server is older. The room list and requests need no new permissions
+  and no change to chats, files or storage.
 - **Listing controls for owners (0.6 phase C):** in People, the owner of a
   room sees "Visible on this network" (off by default) and, once it is on, a
   room name field (blank goes back to "<your name>'s room"). Everyone in the

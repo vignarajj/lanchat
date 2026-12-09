@@ -64,7 +64,14 @@ export class DiscoveryClient {
     this.close();
     this.gotList = false;
     this.setState("connecting");
-    const socket = this.socketFactory(url);
+    let socket: SignalingSocket;
+    try {
+      socket = this.socketFactory(url);
+    } catch {
+      // A malformed address: nothing to connect to.
+      this.setState("closed");
+      return;
+    }
     this.socket = socket;
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;

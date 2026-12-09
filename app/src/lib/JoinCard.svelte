@@ -8,6 +8,7 @@
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
+  import NearbyRooms from "./NearbyRooms.svelte";
 
   let {
     phase,
@@ -15,6 +16,7 @@
     error,
     taken,
     initialNick,
+    profileId,
     storageWarning = "",
     moveNotice = "",
     themePref,
@@ -26,12 +28,14 @@
     error: { code: string; message: string } | null;
     taken: string;
     initialNick: string;
+    /** This browser's profile id, sent with a request to join a nearby room. */
+    profileId: string;
     storageWarning?: string;
     /** Shown while this device waits to receive history from another one. */
     moveNotice?: string;
     themePref: ThemePref;
     ontheme: (pref: ThemePref) => void;
-    onjoin: (url: string, room: string, nick: string, passcode?: string) => void;
+    onjoin: (url: string, room: string, nick: string, passcode?: string, admit?: string) => void;
   } = $props();
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
@@ -170,6 +174,14 @@
           autocomplete="nickname"
         />
       </div>
+
+      <NearbyRooms
+        {url}
+        {nick}
+        {profileId}
+        disabled={busy}
+        onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
+      />
 
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
