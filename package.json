@@ -1,7 +1,7 @@
 {
   "name": "lanchat",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Self-hosted browser chat for a trusted LAN pilot",
   "license": "MIT",
   "type": "module",
