@@ -4,7 +4,8 @@
 
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
-import { PROTOCOL_VERSION, type PeerInfo } from "@protocol";
+import { PROTOCOL_VERSION, ROOM_NAME_MAX, validRoomName, type PeerInfo } from "@protocol";
+import { cleanText } from "./rooms-wire.ts";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
 import type {
@@ -59,9 +60,15 @@ export interface RoomControlsState {
   owner: string | null;
   locked: boolean;
   passcode: boolean;
+  /** The name the owner set for the nearby-rooms list, or null for the default. */
+  name: string | null;
+  /** True while the room is listed to people on this server. */
+  visible: boolean;
+  /** Whether this server offers the nearby-rooms list; false for an older server or when the operator turned it off. */
+  discovery: boolean;
 }
 
-const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false };
+const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false };
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -91,6 +98,8 @@ export class LanChatSession {
   controls: DataControls | null = null;
   announcements: RoomAnnouncements | null = null;
   roomState: RoomControlsState = NO_CONTROLS;
+  /** People asking to join this room that no member has answered yet (0.6). */
+  joinRequests: { id: string; nick: string }[] = [];
   /** The person's custom stickers (kept across rooms, like the profile). */
   stickers: CustomSticker[] = [];
   /** History move from this device (old device), if one is offered. */
@@ -191,6 +200,7 @@ export class LanChatSession {
       this.room = msg.room;
       this.peers = msg.peers;
       this.error = null;
+      this.joinRequests = [];
       this.startRoom(msg.room);
       this.syncPairs(msg.peers);
       this.emit();
@@ -217,8 +227,31 @@ export class LanChatSession {
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
     this.signaling.onRoom = (msg) => {
-      this.roomState = { owner: msg.owner, locked: msg.locked, passcode: msg.passcode };
+      this.roomState = {
+        owner: msg.owner,
+        locked: msg.locked,
+        passcode: msg.passcode,
+        name: cleanText(msg.name, ROOM_NAME_MAX),
+        visible: msg.visible === true,
+        discovery: msg.discovery === true,
+      };
       this.announcements?.handleOwnerChange();
+      this.emit();
+    };
+    this.signaling.onJoinRequest = (request) => {
+      if (this.phase !== "online" || this.joinRequests.some((r) => r.id === request.id)) return;
+      this.joinRequests = [...this.joinRequests, request];
+      this.emit();
+    };
+    this.signaling.onJoinRequestResolved = (resolved) => {
+      const request = this.joinRequests.find((r) => r.id === resolved.id);
+      if (!request) return;
+      this.joinRequests = this.joinRequests.filter((r) => r.id !== resolved.id);
+      // Everyone in the room sees who decided; the person who answered already knows.
+      if (resolved.by !== undefined && resolved.by !== this.profile.nick) {
+        if (resolved.outcome === "approved") this.notice(`${resolved.by} let ${request.nick} in.`);
+        else if (resolved.outcome === "denied") this.notice(`${resolved.by} turned ${request.nick} away.`);
+      }
       this.emit();
     };
     this.signaling.onError = (code, message) => {
@@ -228,6 +261,10 @@ export class LanChatSession {
           this.error = { code, message };
           this.emit();
         });
+        return;
+      }
+      if (code === "request-gone") {
+        // Another member answered first; their answer already closed the prompt.
         return;
       }
       if (code === "not-owner" || code === "bad-request") {
@@ -446,6 +483,24 @@ export class LanChatSession {
 
   setRoomPasscode(passcode: string | null): void {
     if (this.isOwner) this.signaling.setRoomPasscode(passcode);
+  }
+
+  /** Owner only. Null or blank goes back to the default name; an invalid name is not sent. */
+  setRoomName(name: string | null): void {
+    if (!this.isOwner) return;
+    const trimmed = name === null ? "" : name.trim();
+    if (trimmed.length === 0) this.signaling.setRoomName(null);
+    else if (validRoomName(trimmed)) this.signaling.setRoomName(trimmed);
+  }
+
+  /** Any member: let in a person who asked to join, or turn them away. The first answer wins. */
+  decideJoinRequest(id: string, approve: boolean): void {
+    if (this.phase === "online" && this.joinRequests.some((r) => r.id === id)) this.signaling.decideRequest(id, approve);
+  }
+
+  /** Owner only. Needs a server that offers the list. */
+  setRoomVisible(visible: boolean): void {
+    if (this.isOwner && this.roomState.discovery) this.signaling.setRoomVisible(visible);
   }
 
   removeFromRoom(peerId: string): void {
@@ -693,7 +748,11 @@ export class LanChatSession {
     this.restartAttempts.delete(peerId);
   }
 
-  async join(url: string, roomCode: string, nick: string, passcode?: string): Promise<void> {
+  /**
+   * `admit` is the one-time token from an approved join request; it takes the
+   * place of the passcode for this first join.
+   */
+  async join(url: string, roomCode: string, nick: string, passcode?: string, admit?: string): Promise<void> {
     await this.init();
     this.error = null;
     this.taken = "";
@@ -726,7 +785,7 @@ export class LanChatSession {
     if (this.announcements) this.announcements.room = roomCode;
     await this.roomReady;
     const code = passcode?.trim();
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined);
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit);
     this.emit();
   }
 
@@ -750,6 +809,7 @@ export class LanChatSession {
     this.controls = null;
     this.announcements = null;
     this.roomState = NO_CONTROLS;
+    this.joinRequests = [];
     this.peers = [];
     this.channelStates = {};
     this.self = null;

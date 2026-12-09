@@ -62,6 +62,7 @@
     log: string[];
     roomState: RoomControlsState;
     announcement: Announcement | null;
+    joinRequests: { id: string; nick: string }[];
   };
 
   let view = $state<View>(snapshot());
@@ -165,6 +166,7 @@
       log: session.log,
       roomState: session.roomState,
       announcement: session.announcements?.current ?? null,
+      joinRequests: session.joinRequests,
     };
   }
 
@@ -309,9 +311,20 @@
     reloadSoon();
   });
 
-  async function join(url: string, room: string, nick: string, passcode?: string): Promise<void> {
+  // Requests this member has just answered, until the server confirms and the prompt goes.
+  let answering = $state<string[]>([]);
+  function answerRequest(id: string, approve: boolean): void {
+    answering = [...answering, id];
+    session.decideJoinRequest(id, approve);
+  }
+  $effect(() => {
+    const open = new Set(view.joinRequests.map((r) => r.id));
+    if (answering.some((id) => !open.has(id))) answering = answering.filter((id) => open.has(id));
+  });
+
+  async function join(url: string, room: string, nick: string, passcode?: string, admit?: string): Promise<void> {
     try {
-      await session.join(url, room, nick, passcode);
+      await session.join(url, room, nick, passcode, admit);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
@@ -604,6 +617,7 @@
         error={view.error}
         taken={view.taken}
         initialNick={hasChosenName || view.phase !== "idle" ? profile.nick : ""}
+        profileId={profile.id}
         storageWarning={view.storageWarning}
         moveNotice={moveReceive
           ? moveReceive.phase === "failed"
@@ -767,6 +781,34 @@
         </div>
       {/if}
 
+      {#each view.joinRequests as request (request.id)}
+        <div
+          class="mx-3 mt-3 flex animate-rise items-center gap-3 rounded-2xl border border-hue-violet/30 bg-hue-violet/10 px-4 py-2.5 text-sm md:mx-6"
+          role="status"
+          aria-label="Join request"
+        >
+          <span class="text-hue-violet"><Icon name="people" size={18} /></span>
+          <span class="min-w-0 flex-1">
+            <span class="font-semibold break-words">{request.nick}</span> wants to join this room.
+            <span class="block text-xs text-ink-dim">Anyone in the room can answer.</span>
+          </span>
+          <button
+            class="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3 disabled:opacity-40"
+            disabled={answering.includes(request.id)}
+            onclick={() => answerRequest(request.id, false)}
+          >
+            Decline
+          </button>
+          <button
+            class="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+            disabled={answering.includes(request.id)}
+            onclick={() => answerRequest(request.id, true)}
+          >
+            Let in
+          </button>
+        </div>
+      {/each}
+
       {#if view.storageWarning}
         <p class="mx-3 mt-3 flex items-center gap-2 rounded-2xl border border-hue-amber/30 bg-hue-amber/10 px-4 py-2.5 text-sm md:mx-6" role="alert">
           <span class="text-hue-amber"><Icon name="database" size={18} /></span>
@@ -892,6 +934,8 @@
               announcement={view.announcement}
               onlock={(locked) => session.setRoomLocked(locked)}
               onpasscode={(passcode) => session.setRoomPasscode(passcode)}
+              onname={(name) => session.setRoomName(name)}
+              onvisible={(visible) => session.setRoomVisible(visible)}
               onannounce={(text) => session.postAnnouncement(text)}
               onclearannounce={() => session.clearAnnouncement()}
               onremove={askRemove}

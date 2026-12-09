@@ -125,6 +125,12 @@ upgrade/rollback and known limits.
   passcode, remove someone (they cannot rejoin while the room exists) and pin
   an announcement. Ownership passes to the longest-present member 30 s after
   the owner leaves. Controls live in memory with the room
+- nearby rooms: an owner can turn on "Visible on this network" and name the
+  room. The landing screen then lists it (name and head count only, never the
+  code or who is inside) with an "Ask to join" button. Any member can let the
+  person in or decline; approval gives a one-time token that replaces the
+  passcode, so the person joins without ever seeing the code. Locked and full
+  rooms take no requests. `ROOM_DISCOVERY=off` turns the list and requests off
 - roster updates broadcast on join, leave, takeover, and sweep
 - a duplicate-tab join with the same nick or persistent profile id **takes
   over** that seat (old socket gets `session-taken`); the new tab continues

@@ -4,7 +4,7 @@
 // Signaling and RTCPeerConnection are faked; storage is in-memory.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanChatSession } from "./session.ts";
+import { LanChatSession, type SessionEvents } from "./session.ts";
 import { SignalingClient, type SignalingSocket } from "./signaling.ts";
 import { MemoryChatStorage } from "./storage-memory.ts";
 import type { Profile } from "./profile.ts";
@@ -114,7 +114,7 @@ function fakePc(): FakePc & RTCPeerConnection {
 
 const alice: Profile = { id: "alice", nick: "Alice", avatar: "", createdAt: 0, updatedAt: 0 };
 
-async function joinedSession() {
+async function joinedSession(events?: SessionEvents) {
   const sockets: FakeSocket[] = [];
   const pcs: (FakePc & RTCPeerConnection)[] = [];
   const signaling = new SignalingClient(() => {
@@ -127,6 +127,7 @@ async function joinedSession() {
     profile: alice,
     storage: new MemoryChatStorage(),
     signaling,
+    ...(events ? { events } : {}),
     pcFactory: () => {
       const pc = fakePc();
       pcs.push(pc);
@@ -251,7 +252,135 @@ describe("LanChatSession frame routing", () => {
   });
 });
 
+describe("LanChatSession join requests", () => {
+  const request = (socket: FakeSocket, id: string, nick: string) => socket.push({ type: "join-request", id, nick });
+  const resolved = (socket: FakeSocket, id: string, outcome: string, by?: string) =>
+    socket.push({ type: "join-request-resolved", id, outcome, ...(by ? { by } : {}) });
+
+  it("collects requests, answers them for the room, and drops them when resolved", async () => {
+    const { session, socket } = await joinedSession();
+    request(socket, "r1", "Zed");
+    request(socket, "r1", "Zed"); // the server may repeat one; it is one request
+    request(socket, "r2", "Yan");
+    expect(session.joinRequests).toEqual([{ id: "r1", nick: "Zed" }, { id: "r2", nick: "Yan" }]);
+    session.decideJoinRequest("r1", true);
+    session.decideJoinRequest("r2", false);
+    session.decideJoinRequest("unknown", true); // not one we know: nothing is sent
+    expect(socket.sent.filter((m) => m.type === "request-decide")).toEqual([
+      { type: "request-decide", id: "r1", approve: true },
+      { type: "request-decide", id: "r2", approve: false },
+    ]);
+    resolved(socket, "r1", "approved", "Alice");
+    expect(session.joinRequests).toEqual([{ id: "r2", nick: "Yan" }]);
+    resolved(socket, "r2", "cancelled");
+    expect(session.joinRequests).toEqual([]);
+  });
+
+  it("tells a member who else decided, but not the one who decided themselves", async () => {
+    const notices: string[] = [];
+    const { session, socket } = await joinedSession({ onNotice: (t) => notices.push(t) });
+    request(socket, "r1", "Zed");
+    resolved(socket, "r1", "approved", "Bob");
+    request(socket, "r2", "Yan");
+    resolved(socket, "r2", "denied", "Bob");
+    request(socket, "r3", "Kim");
+    resolved(socket, "r3", "approved", "Alice"); // this session is Alice
+    request(socket, "r4", "Lee");
+    resolved(socket, "r4", "expired");
+    resolved(socket, "never-seen", "approved", "Bob");
+    expect(notices).toEqual(["Bob let Zed in.", "Bob turned Yan away."]);
+    expect(session.joinRequests).toEqual([]);
+  });
+
+  it("ignores a request that comes too late and does not show an error for losing the race", async () => {
+    const { session, socket } = await joinedSession();
+    request(socket, "r1", "Zed");
+    socket.push({ type: "error", code: "request-gone", message: "that request is no longer open" });
+    expect(session.error).toBeNull();
+    expect(session.joinRequests).toEqual([{ id: "r1", nick: "Zed" }]);
+    request(socket, "", "bad"); // malformed: dropped by the signaling client
+    expect(session.joinRequests).toHaveLength(1);
+  });
+
+  it("starts the list afresh when the room is joined again, and clears it on leaving", async () => {
+    const { session, socket } = await joinedSession();
+    request(socket, "r1", "Zed");
+    socket.push({
+      type: "joined",
+      id: "p2",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [{ id: "p1", nick: "Bob" }, { id: "p2", nick: "Alice" }],
+    });
+    expect(session.joinRequests).toEqual([]); // the server resends the ones still open
+    request(socket, "r2", "Yan");
+    await session.leave();
+    expect(session.joinRequests).toEqual([]);
+  });
+
+  it("joins with an approval token and sends it with the first join only", async () => {
+    const sockets: FakeSocket[] = [];
+    const signaling = new SignalingClient(() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      queueMicrotask(() => socket.open());
+      return socket;
+    });
+    const session = new LanChatSession({ profile: alice, storage: new MemoryChatStorage(), signaling, pcFactory: () => fakePc() });
+    await session.join("wss://x", "ABC234", "Alice", undefined, "tok-1");
+    await Promise.resolve();
+    expect(sockets[0]!.sent[0]).toMatchObject({ type: "join", room: "ABC234", admit: "tok-1" });
+    expect(sockets[0]!.sent[0]).not.toHaveProperty("passcode");
+  });
+});
+
 describe("LanChatSession room controls", () => {
+  it("keeps how the room is listed, and whether the server offers listing", async () => {
+    const { session, socket } = await joinedSession();
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: "Lounge", visible: true, discovery: true });
+    expect(session.roomState).toEqual({
+      owner: "p2",
+      locked: false,
+      passcode: false,
+      name: "Lounge",
+      visible: true,
+      discovery: true,
+    });
+    // An older server sends none of the 0.6 fields: listing is simply not offered.
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false });
+    expect(session.roomState).toMatchObject({ name: null, visible: false, discovery: false });
+    // Text from the server is cleaned before it can be shown.
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: " Ro\u202eom\n ", visible: true, discovery: true });
+    expect(session.roomState.name).toBe("Room");
+  });
+
+  it("lets only the owner name and list the room, and only when the server offers it", async () => {
+    const { session, socket } = await joinedSession();
+    const sent = () => socket.sent.filter((m) => m.type === "room-name" || m.type === "room-visible");
+    socket.push({ type: "room", owner: "p1", locked: false, passcode: false, name: null, visible: false, discovery: true });
+    session.setRoomName("Mine");
+    session.setRoomVisible(true);
+    expect(sent()).toEqual([]); // not the owner
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: null, visible: false, discovery: false });
+    session.setRoomVisible(true);
+    expect(sent()).toEqual([]); // the operator turned listing off
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: null, visible: false, discovery: true });
+    session.setRoomVisible(true);
+    session.setRoomName("  Design team ");
+    session.setRoomName("   ");
+    session.setRoomName(null);
+    session.setRoomName("x".repeat(41));
+    session.setRoomName("bad\nname");
+    session.setRoomVisible(false);
+    expect(sent()).toEqual([
+      { type: "room-visible", visible: true },
+      { type: "room-name", name: "Design team" },
+      { type: "room-name", name: null },
+      { type: "room-name", name: null },
+      { type: "room-visible", visible: false },
+    ]);
+  });
+
   it("tracks ownership and only sends control requests as the owner", async () => {
     const { session, socket } = await joinedSession();
     socket.push({ type: "room", owner: "p1", locked: false, passcode: false });
@@ -261,7 +390,7 @@ describe("LanChatSession room controls", () => {
     expect(socket.sent.filter((m) => m.type.startsWith("room-"))).toEqual([]);
     socket.push({ type: "room", owner: "p2", locked: true, passcode: true });
     expect(session.isOwner).toBe(true);
-    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true });
+    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true, name: null, visible: false, discovery: false });
     expect(session.ownerProfileId()).toBe("alice");
     session.setRoomLocked(false);
     session.setRoomPasscode("abcd");
@@ -273,7 +402,7 @@ describe("LanChatSession room controls", () => {
       { type: "room-remove", peer: "p1" },
     ]);
     await session.leave();
-    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false });
+    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false });
   });
 
   it("leaves the room and keeps the reason when the owner removes us", async () => {

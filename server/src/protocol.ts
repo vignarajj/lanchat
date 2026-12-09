@@ -24,6 +24,11 @@ export interface JoinMessage {
   pid?: string;
   /** Room passcode, needed only by a first-time joiner of a room that has one. */
   passcode?: string;
+  /**
+   * Admission token from `request-approved` (0.6). Takes the place of the
+   * passcode, once, for the identity it was issued to.
+   */
+  admit?: string;
 }
 
 export interface LeaveMessage {
@@ -56,13 +61,59 @@ export interface RoomRemoveMessage {
   peer: string;
 }
 
+/** Room owner only: set the name shown in the nearby-rooms list, or clear it (null). */
+export interface RoomNameMessage {
+  type: "room-name";
+  name: string | null;
+}
+
+/** Room owner only: list the room (by name and count, never code) to people on this server. */
+export interface RoomVisibleMessage {
+  type: "room-visible";
+  visible: boolean;
+}
+
+/** From a socket that has not joined: send the nearby-rooms list now and on every change. */
+export interface DiscoverMessage {
+  type: "discover";
+}
+
+/**
+ * From a socket that has not joined (0.6): ask the members of a listed room to
+ * let this person in. `listing` is the id from the nearby-rooms list.
+ */
+export interface RequestJoinMessage {
+  type: "request-join";
+  listing: string;
+  nick: string;
+  pid?: string;
+}
+
+/** The requester withdraws their pending request. Closing the socket does the same. */
+export interface RequestCancelMessage {
+  type: "request-cancel";
+}
+
+/** Any current member answers a pending request. The first answer wins. */
+export interface RequestDecideMessage {
+  type: "request-decide";
+  id: string;
+  approve: boolean;
+}
+
 export type ClientMessage =
   | JoinMessage
   | LeaveMessage
   | RelayMessage
   | RoomLockMessage
   | RoomPasscodeMessage
-  | RoomRemoveMessage;
+  | RoomRemoveMessage
+  | RoomNameMessage
+  | RoomVisibleMessage
+  | DiscoverMessage
+  | RequestJoinMessage
+  | RequestCancelMessage
+  | RequestDecideMessage;
 
 export interface JoinedMessage extends PeerInfo {
   type: "joined";
@@ -107,6 +158,78 @@ export interface RoomStateMessage {
   locked: boolean;
   /** True when new joiners need a passcode. The passcode itself is never sent. */
   passcode: boolean;
+  /**
+   * The name the owner set for the nearby-rooms list, or null. Sent since
+   * 0.6; optional here because a client may be talking to an older server.
+   */
+  name?: string | null;
+  /** True while the room is listed to people on this server (0.6). */
+  visible?: boolean;
+  /**
+   * Whether this server offers the nearby-rooms list at all (the operator's
+   * `ROOM_DISCOVERY`). The app shows the owner's listing controls only when
+   * it is true, so an older server (no field) shows none.
+   */
+  discovery?: boolean;
+}
+
+/** One room in the nearby-rooms list. Deliberately carries no room code. */
+export interface RoomListing {
+  /** Opaque id, unrelated to the room code. Used to ask to join (0.6 phase B). */
+  id: string;
+  name: string;
+  /** Live members. */
+  count: number;
+  capacity: number;
+  /** `closed`: locked by the owner. `full`: at capacity. */
+  state: "open" | "full" | "closed";
+}
+
+/** The whole current list, sent to a discovering socket on subscribe and on every change. */
+export interface RoomsMessage {
+  type: "rooms";
+  rooms: RoomListing[];
+}
+
+/** To the requester: the request reached the room's members. */
+export interface RequestSentMessage {
+  type: "request-sent";
+  id: string;
+  /** How long the request stays open, in ms. */
+  ttlMs: number;
+}
+
+/** To every member of the room: someone is asking to join. Sent again to a member who joins later. */
+export interface JoinRequestMessage {
+  type: "join-request";
+  id: string;
+  nick: string;
+}
+
+export type RequestOutcome = "approved" | "denied" | "cancelled" | "expired" | "closed";
+
+/** To every member: a request is over, so prompts for it can close, and who decided. */
+export interface JoinRequestResolvedMessage {
+  type: "join-request-resolved";
+  id: string;
+  outcome: RequestOutcome;
+  /** Nick of the member who approved or denied it. */
+  by?: string;
+}
+
+/** To the requester: approved. Join with `room` and `admit` within the token's lifetime. */
+export interface RequestApprovedMessage {
+  type: "request-approved";
+  id: string;
+  room: string;
+  token: string;
+}
+
+/** To the requester: not let in. `reason` is the outcome; a withdrawn request gets none. */
+export interface RequestDeniedMessage {
+  type: "request-denied";
+  id: string;
+  reason: Exclude<RequestOutcome, "approved" | "cancelled">;
 }
 
 export type ServerMessage =
@@ -115,7 +238,13 @@ export type ServerMessage =
   | RelayForward
   | ErrorMessage
   | SessionTakenMessage
-  | RoomStateMessage;
+  | RoomStateMessage
+  | RoomsMessage
+  | RequestSentMessage
+  | JoinRequestMessage
+  | JoinRequestResolvedMessage
+  | RequestApprovedMessage
+  | RequestDeniedMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
 export const PROTOCOL_VERSION = 1;
@@ -167,6 +296,25 @@ export const PASSCODE_WINDOW_MS = 60_000;
  */
 export const OWNER_GRACE_MS = 30_000;
 
+/** Room name bounds (characters, after trimming). */
+export const ROOM_NAME_MAX = 40;
+/** Most rooms sent in one nearby-rooms list. */
+export const DISCOVERY_LIST_MAX = 50;
+/** Updates to the list are coalesced for this long, so a busy room cannot spam subscribers. */
+export const DISCOVERY_BATCH_MS = 250;
+
+/** How long a join request stays open. */
+export const REQUEST_TTL_MS = 120_000;
+/** How long an approval token stays valid. */
+export const ADMIT_TTL_MS = 60_000;
+/** After a denial the same profile cannot ask the same room again for this long. */
+export const DENY_COOLDOWN_MS = 300_000;
+/** Open requests one room can hold. */
+export const MAX_PENDING_PER_ROOM = 5;
+/** Requests one address can make inside REQUEST_WINDOW_MS. */
+export const REQUESTS_PER_ADDRESS = 3;
+export const REQUEST_WINDOW_MS = 60_000;
+
 /** Join errors that end the attempt; the client must not auto-retry them. */
 export const FATAL_JOIN_ERRORS = [
   "room-full",
@@ -184,6 +332,15 @@ export function validPasscode(passcode: unknown): passcode is string {
   if (typeof passcode !== "string") return false;
   const length = [...passcode.trim()].length;
   return length >= PASSCODE_MIN && length <= PASSCODE_MAX && !/[\u0000-\u001f\u007f]/.test(passcode);
+}
+
+/** Control and bidirectional-override characters, which could spoof a name. */
+const NAME_FORBIDDEN = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
+
+export function validRoomName(name: unknown): name is string {
+  if (typeof name !== "string") return false;
+  const length = [...name.trim()].length;
+  return length >= 1 && length <= ROOM_NAME_MAX && !NAME_FORBIDDEN.test(name);
 }
 
 export function codeAlphabet(): string {
@@ -226,6 +383,9 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (join.passcode !== undefined && (typeof join.passcode !== "string" || join.passcode.length > 128)) {
         return null;
       }
+      if (join.admit !== undefined && (typeof join.admit !== "string" || join.admit.length === 0 || join.admit.length > 64)) {
+        return null;
+      }
       return {
         type: "join",
         room: join.room,
@@ -233,6 +393,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         pv: join.pv,
         ...(join.pid !== undefined ? { pid: join.pid } : {}),
         ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
+        ...(join.admit !== undefined ? { admit: join.admit } : {}),
       };
     }
     case "room-lock": {
@@ -249,6 +410,40 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       const remove = msg as RoomRemoveMessage;
       if (typeof remove.peer !== "string" || remove.peer.length === 0 || remove.peer.length > 64) return null;
       return { type: "room-remove", peer: remove.peer };
+    }
+    case "room-name": {
+      const set = msg as RoomNameMessage;
+      if (set.name !== null && !validRoomName(set.name)) return null;
+      return { type: "room-name", name: set.name === null ? null : set.name.trim() };
+    }
+    case "room-visible": {
+      const set = msg as RoomVisibleMessage;
+      if (typeof set.visible !== "boolean") return null;
+      return { type: "room-visible", visible: set.visible };
+    }
+    case "discover":
+      return { type: "discover" };
+    case "request-join": {
+      const ask = msg as RequestJoinMessage;
+      if (typeof ask.listing !== "string" || ask.listing.length === 0 || ask.listing.length > 64) return null;
+      if (!validNick(ask.nick)) return null;
+      if (ask.pid !== undefined && (typeof ask.pid !== "string" || ask.pid.length === 0 || ask.pid.length > 64)) {
+        return null;
+      }
+      return {
+        type: "request-join",
+        listing: ask.listing,
+        nick: ask.nick.trim(),
+        ...(ask.pid !== undefined ? { pid: ask.pid } : {}),
+      };
+    }
+    case "request-cancel":
+      return { type: "request-cancel" };
+    case "request-decide": {
+      const decide = msg as RequestDecideMessage;
+      if (typeof decide.id !== "string" || decide.id.length === 0 || decide.id.length > 64) return null;
+      if (typeof decide.approve !== "boolean") return null;
+      return { type: "request-decide", id: decide.id, approve: decide.approve };
     }
     case "leave":
       return { type: "leave" };

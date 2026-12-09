@@ -18,6 +18,8 @@ import {
   type ServerMessage,
 } from "@protocol";
 
+import { parseJoinRequest, parseResolved } from "./rooms-wire.ts";
+
 export { PROTOCOL_VERSION };
 
 /** `idle`: no join attempted yet, or stopped deliberately (leave, fatal join error). */
@@ -72,6 +74,10 @@ export interface SignalingEvents {
   /** Room controls state: owner peer id, lock, whether a passcode is set. */
   onRoom?: (msg: Extract<ServerMessage, { type: "room" }>) => void;
   onError?: (code: string, message: string) => void;
+  /** Someone is asking to join this room (0.6). Also sent for requests still open when we joined. */
+  onJoinRequest?: (request: { id: string; nick: string }) => void;
+  /** A request is over: answered by a member, withdrawn, expired or closed (0.6). */
+  onJoinRequestResolved?: (resolved: NonNullable<ReturnType<typeof parseResolved>>) => void;
   /** Duplicate-tab takeover: the CURRENT client was evicted; do not reconnect. */
   onTaken?: (message: string) => void;
 }
@@ -114,6 +120,8 @@ export class SignalingClient {
       onRelay: events.onRelay,
       onRoom: events.onRoom,
       onError: events.onError,
+      onJoinRequest: events.onJoinRequest,
+      onJoinRequestResolved: events.onJoinRequestResolved,
       onTaken: events.onTaken,
     };
     this.windowMs = opts.reconnectWindowMs ?? RECONNECT_WINDOW_MS;
@@ -132,6 +140,10 @@ export class SignalingClient {
   set onRoom(fn: SignalingEvents["onRoom"]) { this.handlers.onRoom = fn; }
   get onError() { return this.handlers.onError; }
   set onError(fn: SignalingEvents["onError"]) { this.handlers.onError = fn; }
+  get onJoinRequest() { return this.handlers.onJoinRequest; }
+  set onJoinRequest(fn: SignalingEvents["onJoinRequest"]) { this.handlers.onJoinRequest = fn; }
+  get onJoinRequestResolved() { return this.handlers.onJoinRequestResolved; }
+  set onJoinRequestResolved(fn: SignalingEvents["onJoinRequestResolved"]) { this.handlers.onJoinRequestResolved = fn; }
   get onTaken() { return this.handlers.onTaken; }
   set onTaken(fn: SignalingEvents["onTaken"]) { this.handlers.onTaken = fn; }
 
@@ -158,12 +170,17 @@ export class SignalingClient {
     this.handlers.onState?.(next, detail);
   }
 
-  connect(url: string, room: string, nick: string, profileId?: string, passcode?: string): void {
+  /**
+   * `admit` is the one-time token from an approved join request (0.6). It is
+   * sent with the first join only: once in, a reconnect is a member's.
+   */
+  connect(url: string, room: string, nick: string, profileId?: string, passcode?: string, admit?: string): void {
     this.url = url;
     this.room = room;
     this.nick = nick;
     this.profileId = profileId;
     this.passcode = passcode;
+    this.admit = admit;
     this.stopped = false;
     this.attempt = 0;
     this.setState("connecting");
@@ -176,10 +193,12 @@ export class SignalingClient {
   private profileId: string | undefined;
   /** Sent with every join of this session; members are let back in without it anyway. */
   private passcode: string | undefined;
+  /** Approval token for the first join; dropped once we are in. */
+  private admit: string | undefined;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -219,6 +238,21 @@ export class SignalingClient {
     this.send({ type: "room-passcode", passcode });
   }
 
+  /** Owner only: the name shown in the nearby-rooms list; null goes back to the default. */
+  setRoomName(name: string | null): void {
+    this.send({ type: "room-name", name });
+  }
+
+  /** Owner only: list the room to people on this server, or stop listing it. */
+  setRoomVisible(visible: boolean): void {
+    this.send({ type: "room-visible", visible });
+  }
+
+  /** Any member: let a person who asked to join in, or turn them away. The first answer wins. */
+  decideRequest(id: string, approve: boolean): void {
+    this.send({ type: "request-decide", id, approve });
+  }
+
   /** Owner only: drop `peer` from the room and bar that profile from rejoining. */
   removeFromRoom(peer: string): void {
     this.send({ type: "room-remove", peer });
@@ -236,6 +270,7 @@ export class SignalingClient {
           pv: PROTOCOL_VERSION,
           ...(this.profileId !== undefined ? { pid: this.profileId } : {}),
           ...(this.passcode !== undefined ? { passcode: this.passcode } : {}),
+          ...(this.admit !== undefined ? { admit: this.admit } : {}),
         }),
       );
     });
@@ -253,6 +288,7 @@ export class SignalingClient {
           if (typeof msg.serverTime === "number" && Number.isFinite(msg.serverTime)) {
             this.clockOffsetMs = msg.serverTime - Date.now();
           }
+          this.admit = undefined;
           this.setState("online");
           this.handlers.onJoined?.(msg);
           break;
@@ -265,6 +301,16 @@ export class SignalingClient {
         case "room":
           this.handlers.onRoom?.(msg);
           break;
+        case "join-request": {
+          const request = parseJoinRequest(msg);
+          if (request) this.handlers.onJoinRequest?.(request);
+          break;
+        }
+        case "join-request-resolved": {
+          const resolved = parseResolved(msg);
+          if (resolved) this.handlers.onJoinRequestResolved?.(resolved);
+          break;
+        }
         case "session-taken":
           this.handlers.onTaken?.(msg.message);
           // Losing the seat is terminal for this tab: "dead", not "idle".

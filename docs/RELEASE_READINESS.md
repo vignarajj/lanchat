@@ -1,7 +1,52 @@
-# Release readiness — LAN Chat 0.5.0
+# Release readiness — LAN Chat 0.6.0
 
-Date: 2026-12-08 · Verdict: **PILOT CANDIDATE — release authorization
+Date: 2026-12-09 · Verdict: **PILOT CANDIDATE — release authorization
 required.** This is not a production-readiness claim.
+
+## 0.6.0 assessment
+
+0.6.0 adds nearby rooms (`docs/ROADMAP_0.6.md`): owners can list a room,
+the landing screen shows the list, and anyone in a room can let a person in.
+Five phases, one commit each, from `8b01d3f` to `5031375`, plus the
+release-prep commit. `docs/RELEASE_NOTES.md` lists them. No storage-schema or
+dependency change (`package.json` and the lockfile are untouched).
+
+- **Automated checks:** 402 tests, server typecheck and svelte-check pass
+  locally (0 errors, 0 warnings). **CI has not run on this branch yet**: it
+  runs on a pull request or a push to `main`.
+- **Audits:** the network audit passes (no outside URLs in the app bundle).
+  The server makes no new outside requests. The license report is unchanged
+  (no dependency change).
+- **Package:** `pnpm package` builds `release/lanchat-0.6.0.tar.gz`. The
+  bundle was extracted to a fresh directory and started on its own ports.
+  `verify:bundle` passed 8/8 and `/health` reported 0.6.0 with
+  `roomDiscovery` true, and false when started with `ROOM_DISCOVERY=off`.
+- **Browser checks on the packaged bundle** (headless Chromium on the Mac, up
+  to eight browser profiles on the real server, one run per suite; 0.5
+  suites re-run for regressions):
+
+  | Suite | Checks passed |
+  |---|---|
+  | QR join (0.5) | 14 |
+  | Room controls (0.5) | 30 |
+  | Listing controls for owners (phase C) | 29 |
+  | Nearby rooms and approvals (phase D) | 35 |
+  | End to end: limits, hand-over, passcode, full, removed, name clash, 2-minute expiry (phase E) | 23 |
+
+  Phase E gave the same 23 checks on the source build and on the bundle.
+  The first packaged run stopped after 12 when the headless browser itself
+  crashed ("Target crashed", a harness failure). The Playwright browser
+  cache was gone by then, so that rerun used the installed Google Chrome
+  158 instead of Playwright's Chromium, with the same results. Phases 1, 2, C
+  and D ran on Playwright's Chromium.
+- **Found while verifying:** a person could ask to join under a name a member
+  already uses, which would take over that member's seat on approval. Fixed
+  in phase E: such a request is refused (`nick-taken`), with tests.
+- **Not done on 0.6.0:** nothing in 0.6 has been run on the Mac + Pixel pair,
+  Safari or Firefox. The 0.5 features are also still open (below). The
+  five-peer run, the 30-minute soak and the responsive/accessibility audit
+  were not repeated; the new landing list was checked at 390 px for overflow
+  only.
 
 ## 0.5.0 assessment
 
@@ -129,5 +174,12 @@ downgrade across an unreadable schema. Active rooms are lost on restart.
       move. The camera and certificate steps matter most.
 - [ ] The operator decides whether the server may make link-preview
       requests to the internet (`LINK_PREVIEWS`).
+- [ ] The 0.6 features checked on Mac + Pixel, or headless-only evidence
+      accepted: the Nearby rooms list, asking to join, and a member letting
+      someone in, across two devices on the pilot LAN.
+- [ ] The operator decides whether nearby rooms stay on (`ROOM_DISCOVERY`),
+      and accepts that a listed room's name and head count are visible to
+      anyone who can reach the server.
+- [ ] CI is green on the pull request for 0.6.0 before the tag.
 
 Until every box is checked, distribute only for internal evaluation.

@@ -19,7 +19,7 @@ describe("room ownership", () => {
     const { store } = clockStore();
     store.join(ROOM, "p1", "alice", "pidA");
     store.join(ROOM, "p2", "bob", "pidB");
-    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p1", locked: false, passcode: false });
+    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p1", locked: false, passcode: false, name: null, visible: false });
   });
 
   it("keeps ownership when the owner reconnects within the grace period", () => {
@@ -72,7 +72,7 @@ describe("room ownership", () => {
     store.remove("p1");
     const joined = store.join(ROOM, "p2", "bob", "pidB");
     expect(joined.ok).toBe(true);
-    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p2", locked: false, passcode: false });
+    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p2", locked: false, passcode: false, name: null, visible: false });
   });
 });
 

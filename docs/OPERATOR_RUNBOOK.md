@@ -45,12 +45,13 @@ Environment overrides:
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
+| `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. Owners must opt in per room even when it is on |
 
 Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.5.0","protocol":1,"rooms":0,"linkPreviews":true,"uptimeSeconds":…}
+# {"ok":true,"version":"0.6.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"uptimeSeconds":…}
 ```
 
 From a checkout, `LANCHAT_URL=https://localhost:8443 pnpm verify:bundle`
@@ -129,7 +130,7 @@ Rollback:
 - Server logs contain startup, version and connection errors only. They must
   not contain message content, room codes or bearer tokens.
 - `GET /health` returns version, protocol, room count, whether link previews
-  are on, and uptime.
+  and the nearby-rooms list are on, and uptime.
 - Rooms are in-memory; a restart loses them. Clients reconnect for up to 30 s
   and then offer manual retry.
 - No WAN-disconnected operation is promised for first load unless the bundle
@@ -205,6 +206,14 @@ in another app.
   end with the room or a restart. Removal bars a browser profile, and a
   person who clears their browser data gets a new one; lock the room to keep
   newcomers out.
+- Nearby rooms: a listed room's name and head count are visible to anyone
+  who can reach this server, and the room list is not authenticated. Any
+  member of a room can let a person in, so a listed room is only as private
+  as its least careful member; the owner can remove someone afterwards. The
+  name a requester gives is self-asserted, like every nickname. Turn the
+  feature off with `ROOM_DISCOVERY=off`; owners must opt each room in. An
+  open landing page keeps one browsing connection, which counts toward the 16
+  connections allowed per address.
 - Offline delivery covers direct text messages only, and only from the
   sender's own browser: both people must be online in a room at the same
   time for it to arrive. There is no cross-device sync, read receipts, host

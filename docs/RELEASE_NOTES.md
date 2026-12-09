@@ -1,7 +1,53 @@
 # LAN Chat release notes
 
-## Unreleased
+## 0.6.0
 
+Built on 0.5.0. Adds nearby rooms: a person who lands on the app with no
+room code can see the rooms on this server that their owners listed, and ask
+to join one. See `docs/ROADMAP_0.6.md` for the agreed scope,
+`docs/RELEASE_READINESS.md` for the authorization checklist and
+`docs/OPERATOR_RUNBOOK.md` for installation. Each phase landed as its own
+commit on `feature/0.6`.
+
+### New
+
+- **Nearby rooms, server side (0.6 phase A):** an owner can name a room and
+  list it to everyone on this server ("Visible on this network", off by
+  default). A new `discover` request returns the live list: name, member
+  count and whether the room is open, full or closed, never the room code or
+  a member's nick. `ROOM_DISCOVERY=off` turns it off. The app screens for it
+  come in later phases, so nothing changes for people yet. Protocol stays v1:
+  older clients ignore the new frames.
+- **Join requests, server side (0.6 phase B):** someone who has not joined
+  can ask a listed room to let them in, using the list's id (never the room
+  code). Any member can approve or deny, the first answer wins, and everyone
+  in the room sees who decided. Approval gives a single-use token, valid for
+  a minute and tied to that person, that stands in for the passcode. Limits:
+  2 minutes to answer, 5 open requests per room, 3 requests per address per
+  minute, and 5 minutes before a denied person can ask again. Locked and
+  full rooms take no requests.
+- **Listing controls for owners (0.6 phase C):** in People, the owner of a
+  room sees "Visible on this network" (off by default) and, once it is on, a
+  room name field (blank goes back to "<your name>'s room"). Everyone in the
+  room sees a "Listed" badge next to the code, and the footer no longer says
+  "Nothing scans your network" while the room is listed. The controls are
+  hidden when the operator has `ROOM_DISCOVERY=off` or the server is older.
+  The app also gained the client side of the list and of join requests
+  (validated frames, a separate connection for browsing, approval tokens on
+  join); the screens that use them come in phase D.
+- **Nearby rooms and ask-to-join (0.6 phase D):** the landing screen shows a
+  "Nearby rooms" list: each listed room by name and head count (open, full
+  or closed), updated live. With a name entered, "Ask to join" sends the
+  request; everyone in the room sees "<name> wants to join this room" with
+  Decline and Let in, and anyone can answer. The first answer wins, the others'
+  prompts close, and everyone is told who decided. An approved person joins at
+  once without typing a code or passcode; a declined person is told and has
+  to wait a few minutes before asking that room again. People can withdraw a
+  request. Nobody can ask to join under a name someone in the room already
+  uses (that would take over the member's seat), and a removed person cannot
+  ask back in. The section is hidden when the operator has `ROOM_DISCOVERY=off`
+  or the server is older. The room list and requests need no new permissions
+  and no change to chats, files or storage.
 - **Emoji picker** (chat): the picker now docks under the message box
   instead of floating over the chat, and the chat moves up to make room. It
   has a category strip that jumps to a section and follows the scroll, a
@@ -13,6 +59,44 @@
   the keyboard. Motion is plain CSS and respects reduced motion. No
   protocol, storage-schema or dependency change: preferences live in
   localStorage next to the recent list.
+
+### Changed
+
+- The footer in People no longer says "Nothing scans your network" while the
+  room is listed.
+- The server makes no new outside requests. Nearby rooms are answered from
+  the server's own memory; a browser cannot scan a network, so "scan" means
+  asking this server for its list.
+
+### Upgrade notes
+
+- No storage-schema change (IndexedDB stays at v6) and no new dependency.
+  Rolling back to 0.5.0 loses nothing.
+- Signaling and payload protocols are still v1; the new messages are
+  additive. An older client ignores the new frames and room-state fields. A
+  0.6.0 client on a 0.5.0 server gets `bad-frame` for `discover`, treats it
+  as "unavailable" and hides the list and the controls. Reload every open tab
+  after upgrading so each tab runs the same bundle.
+- Nothing is listed by default: owners opt each room in. Operators can turn
+  the whole feature off with `ROOM_DISCOVERY=off` (`/health` reports it as
+  `roomDiscovery`).
+
+### Known issues and limits
+
+- Checked with the automated suite (402 tests) and in headless Chromium on
+  the Mac with up to eight browser profiles on the real server (phase C 29
+  checks, phase D 35, phase E 23, plus the earlier suites again). Not run on
+  the Mac + Pixel pair, Safari or Firefox.
+- A listed room's name and head count are visible to anyone who can reach
+  the server, and any member can let a person in, so a listed room is only as
+  private as its least careful member. The owner can remove someone later.
+  The name a requester gives is self-asserted.
+- The 2-minute answer window and the 5-minute cooldown after a decline are
+  fixed values chosen without pilot data; they can be tuned later.
+- An open landing page holds one extra connection, which counts toward the
+  16 connections the server allows per address.
+- Room state, listings and requests live in server memory and end with a
+  restart.
 
 ## 0.5.0
 

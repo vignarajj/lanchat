@@ -20,11 +20,17 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| join | `{type:'join', room, nick, pv, pid?, passcode?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars) |
+| join | `{type:'join', room, nick, pv, pid?, passcode?, admit?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars), optional `admit` (0.6: the token from `request-approved`, 1–64 chars) |
 | leave | `{type:'leave'}` | drops the peer from its room |
 | room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
 | room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
 | room-remove | `{type:'room-remove', peer}` | owner only; `peer` is a session id from the roster |
+| room-name | `{type:'room-name', name}` | owner only (0.6); 1–40 characters after trimming, no control or direction-override characters; `null` goes back to the default name |
+| room-visible | `{type:'room-visible', visible}` | owner only (0.6); lists or unlists the room in the nearby-rooms list |
+| discover | `{type:'discover'}` | (0.6) from a socket that has not joined a room: asks for the nearby-rooms list |
+| request-join | `{type:'request-join', listing, nick, pid?}` | (0.6) from a socket that has not joined: ask the members of a listed room to let this person in. `listing` is the id from the list, never a room code |
+| request-cancel | `{type:'request-cancel'}` | (0.6) withdraw the open request. Closing the socket does the same |
+| request-decide | `{type:'request-decide', id, approve}` | (0.6) any member of the room answers a request; the first answer wins |
 | relay | `{type:'relay', to, kind:'sdp'\|'ice', payload}` | routed to `to` only if both peers share the room |
 
 ## Server → client
@@ -36,7 +42,13 @@ documented separately in `payload-events.md`.
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
 | session-taken | `{type:'session-taken', message}` | this client was evicted by a duplicate-tab join |
-| room | `{type:'room', owner, locked, passcode}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set |
+| room | `{type:'room', owner, locked, passcode, name?, visible?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed, and `discovery` says whether the server offers the list at all (the operator's `ROOM_DISCOVERY`); the app shows the owner's listing controls only when it is `true` |
+| rooms | `{type:'rooms', rooms:[{id,name,count,capacity,state}]}` | (0.6) the whole nearby-rooms list, sent to a `discover`-ing socket at once and again after every change |
+| request-sent | `{type:'request-sent', id, ttlMs}` | (0.6) to the requester: the request reached the room's members and stays open `ttlMs` (2 minutes) |
+| join-request | `{type:'join-request', id, nick}` | (0.6) to every member when someone asks to join; sent again to a member who joins while it is still open |
+| join-request-resolved | `{type:'join-request-resolved', id, outcome, by?}` | (0.6) to every member when a request ends, so prompts close. `outcome` is `approved`, `denied`, `cancelled`, `expired` or `closed`; `by` is the nick of the member who answered |
+| request-approved | `{type:'request-approved', id, room, token}` | (0.6) to the requester: join `room` on a new connection with `admit: token` within 60 s |
+| request-denied | `{type:'request-denied', id, reason}` | (0.6) to the requester: `denied`, `expired` or `closed` (the room locked, filled or ended). A withdrawn request gets nothing |
 
 ## Error codes
 
@@ -58,6 +70,16 @@ documented separately in `payload-events.md`.
 | not-owner | a control message from someone who is not the owner | error only |
 | not-in-room | a control message from a socket that is not in a room | error only |
 | bad-request | a control message with an invalid value | error only |
+| discovery-off | `discover` or `room-visible: true` while the operator has `ROOM_DISCOVERY=off` | error only |
+| in-room | `discover` or `request-join` from a socket that is already in a room | error only |
+| request-unavailable | `request-join` for a listing that does not exist or is not listed (one answer for both, so ids cannot be probed) | error only |
+| request-pending | this socket, or this profile for this room, already has a request open | error only |
+| request-limit | the room already holds 5 open requests | error only |
+| request-rate | 3 requests from this address in 60 s (refused ones count) | error only |
+| request-cooldown | this profile was denied by this room in the last 5 minutes | error only |
+| request-gone | `request-decide` for a request that was already answered, withdrawn or expired | error only |
+| already-member | `request-join` from a profile that is already live in the room | error only |
+| nick-taken | `request-join` under a name (any case) that someone live in the room already uses. A join under a member's name takes over that member's seat, so a request may not | error only |
 | throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
@@ -75,6 +97,59 @@ documented separately in `payload-events.md`.
 - **Rooms are in-memory:** a server restart loses every room. Clients see it
   as a transport loss and hit the ≤30s bounded reconnect window, ending in the
   manual-retry (room-lost) state per plan §9.
+
+## Nearby rooms (0.6)
+
+Additive to v1, so `PROTOCOL_VERSION` stays 1. An older client ignores the
+`rooms` frame and the extra `room` fields (pinned by a test in
+`app/src/lib/signaling.test.ts`); a newer client talking to an older server
+gets `bad-frame` for `discover` and hides the panel.
+
+- **Opt-in:** a room is listed only after its owner sends
+  `room-visible: true`. The default is unlisted, so every existing way of
+  joining is unchanged.
+- **Name:** `room-name` sets the name shown; with none set the list shows
+  "<owner nick>'s room" (cut to 40 characters). The name follows ownership
+  when it passes to another member.
+- **Entry:** `id` is a random opaque listing id, unrelated to the room code;
+  `count` is the number of live members; `capacity` is 5; `state` is
+  `closed` (locked), `full` (at capacity) or `open`, with closed winning.
+  The list never contains the room code or any member's nick.
+- **List:** visible rooms that still have a live member, sorted by name
+  (case-insensitive, then id), at most 50.
+- **Delivery:** the full list goes to a socket when it sends `discover`, then
+  again after any change to a room's members, lock, name or visibility.
+  Changes are coalesced for 250 ms, and nothing is sent when the list is the
+  same as the last one sent. Joining a room stops the updates.
+- **Operator switch:** `ROOM_DISCOVERY=off` refuses `discover` and listing.
+  Naming a room and unlisting it still work.
+- Joining a listed room still needs the room code, or a member's approval.
+
+### Join requests
+
+1. A socket that has not joined sends `request-join` with the listing id. The
+   server answers `request-sent` and sends `join-request` to every member.
+2. Any member sends `request-decide`. The first answer wins; a later one gets
+   `request-gone`. Every member gets `join-request-resolved` with the outcome
+   and who decided, so prompts close and the decision is visible.
+3. On approval the requester gets `request-approved` with the room code and a
+   token. They open a new connection and send `join` with `admit: token`. The
+   token is 128 random bits, valid 60 s, bound to the profile that asked,
+   single use, and stands in for the passcode only. A locked room, a full
+   room and the removed list still apply.
+4. On denial the requester gets `request-denied`, and that profile cannot ask
+   the same room for 5 minutes.
+- **Refused up front:** a room that is not listed, locked (`room-locked`),
+  full (`room-full`), has removed this profile (`removed`), already has this
+  profile in it (`already-member`), or already has someone using the same name
+  (`nick-taken`).
+- **Limits:** 1 open request per socket, 1 per profile and room, 5 per room,
+  3 per address per minute, 2 minutes to answer. A request also ends when the
+  requester disconnects or withdraws (`cancelled`) or the room goes away
+  (`closed`). If the room locks or fills before an approval, the request ends
+  `closed` and no token is issued.
+- **Any member:** the room owner is not special here. The owner can still
+  remove the person afterwards, and the removal lasts while the room exists.
 
 ## Room controls (0.5)
 
