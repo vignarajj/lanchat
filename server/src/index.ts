@@ -117,15 +117,18 @@ export function inlineScriptHashes(html: string): string[] {
  * style attributes for sizes and progress bars, and styles cannot run code.
  * Images allow data: (avatars, favicon) and blob: (status photos).
  */
-export function contentSecurityPolicy(html: string): string {
+export function contentSecurityPolicy(html: string, aiOrigins: readonly string[] = []): string {
   const scriptSrc = ["'self'", ...inlineScriptHashes(html)].join(" ");
+  // The operator's AI_ORIGINS, already validated (server/src/ai-origins.ts).
+  // Empty leaves the policy byte-identical to what it was before AI assist.
+  const connectSrc = ["'self'", "wss:", ...aiOrigins].join(" ");
   return [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    "connect-src 'self' wss:",
+    `connect-src ${connectSrc}`,
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
@@ -139,7 +142,8 @@ export function contentSecurityPolicy(html: string): string {
  * for tests. Unknown extension-less paths resolve to index.html so the
  * Svelte app owns its client-side routes.
  */
-export function serveStatic(rootDir: string = staticRoot) {
+export function serveStatic(rootDir: string = staticRoot, options: { aiOrigins?: readonly string[] } = {}) {
+  const aiOrigins = options.aiOrigins ?? [];
   const sendFile = (target: string, res: ServerResponse): void => {
     readFile(path.join(rootDir, target))
       .then((body) => {
@@ -149,7 +153,7 @@ export function serveStatic(rootDir: string = staticRoot) {
           ...SECURITY_HEADERS,
           "content-type": MIME[ext] ?? "application/octet-stream",
           "cache-control": isHtml ? "no-cache" : "public, max-age=3600",
-          ...(isHtml ? { "content-security-policy": contentSecurityPolicy(body.toString("utf8")) } : {}),
+          ...(isHtml ? { "content-security-policy": contentSecurityPolicy(body.toString("utf8"), aiOrigins) } : {}),
         });
         res.end(body);
       })

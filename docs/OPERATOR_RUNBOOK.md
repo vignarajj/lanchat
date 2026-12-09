@@ -45,14 +45,36 @@ Environment overrides:
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
+| `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
 | `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. Owners must opt in per room even when it is on |
 
 Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.6.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"uptimeSeconds":…}
+# {"ok":true,"version":"0.6.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
+
+### AI assist origins
+
+`AI_ORIGINS` is the operator's switch for bring-your-own-model AI assist
+(`docs/ROADMAP_0.7.md`). The person's browser calls the model directly, so this
+server never sees a draft, a key or an answer; the setting only lets the page
+make that call. Rules, checked when the server starts:
+
+- an entry is an origin only: `scheme://host[:port]`, with no path, query,
+  fragment, user name, password or wildcard;
+- `https://` for any host; `http://` only for `localhost`, `127.0.0.1` or
+  `[::1]`, because browsers block an HTTPS page from calling plain http
+  elsewhere;
+- at most 10 entries, none repeated.
+
+A bad entry stops the server with a message that names it; it is never
+trimmed silently. The startup log says "AI assist off" or lists the origins,
+and `/health` reports them as `aiOrigins`. A local Ollama also has to accept
+this page's origin: start it with `OLLAMA_ORIGINS` including the LAN Chat
+address, because it accepts only loopback origins by default. On a phone,
+`localhost` is the phone.
 
 From a checkout, `LANCHAT_URL=https://localhost:8443 pnpm verify:bundle`
 checks health, the app shell, asset MIME/headers, SPA fallback and traversal

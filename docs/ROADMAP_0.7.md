@@ -32,8 +32,12 @@ draft, a key or an answer (option A in the report).
 
 - `AI_ORIGINS` is a comma-separated list of origins (`scheme://host[:port]`,
   no path). Each entry is appended to `connect-src`, after `'self' wss:`.
-- A bad entry (path, wildcard, unknown scheme, duplicate) stops the server at
-  startup with a clear message. `https:`/`http:` alone and `*` are refused.
+- A bad entry (path, query, wildcard, credentials, unknown scheme, duplicate,
+  more than 10) stops the server at startup with a clear message naming it.
+  `https:`/`http:` alone and `*` are refused. `http://` is accepted only for
+  loopback hosts (`localhost`, `127.0.0.1`, `[::1]`): browsers block an HTTPS
+  page from calling plain http elsewhere, so allowing it would only open a
+  policy hole.
 - `/health` reports `aiOrigins` (the list, empty by default) so the app can
   tell "off", "on" and which origins are allowed. No secret is involved.
 - Empty list: the CSP string stays byte-identical to 0.6.
