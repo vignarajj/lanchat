@@ -211,7 +211,9 @@ in another app.
   member of a room can let a person in, so a listed room is only as private
   as its least careful member; the owner can remove someone afterwards. The
   name a requester gives is self-asserted, like every nickname. Turn the
-  feature off with `ROOM_DISCOVERY=off`; owners must opt each room in.
+  feature off with `ROOM_DISCOVERY=off`; owners must opt each room in. An
+  open landing page keeps one browsing connection, which counts toward the 16
+  connections allowed per address.
 - Offline delivery covers direct text messages only, and only from the
   sender's own browser: both people must be online in a room at the same
   time for it to arrive. There is no cross-device sync, read receipts, host

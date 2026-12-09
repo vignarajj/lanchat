@@ -17,7 +17,9 @@
   prompts close, and everyone is told who decided. An approved person joins at
   once without typing a code or passcode; a declined person is told and has
   to wait a few minutes before asking that room again. People can withdraw a
-  request. The section is hidden when the operator has `ROOM_DISCOVERY=off`
+  request. Nobody can ask to join under a name someone in the room already
+  uses (that would take over the member's seat), and a removed person cannot
+  ask back in. The section is hidden when the operator has `ROOM_DISCOVERY=off`
   or the server is older. The room list and requests need no new permissions
   and no change to chats, files or storage.
 - **Listing controls for owners (0.6 phase C):** in People, the owner of a

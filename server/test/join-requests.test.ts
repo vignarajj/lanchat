@@ -115,6 +115,15 @@ describe("asking to join", () => {
     expect(store.requestJoin(listing, "r9", "m5", "pid5", "10.9.9.9")).toMatchObject({ ok: false, code: "removed" });
   });
 
+  it("refuses a name someone in the room already uses, whatever its case, but not a name used only by someone who left", () => {
+    const { store, listing } = listedRoom();
+    expect(store.requestJoin(listing, "r1", "alice", "pid-other", "10.8.0.1")).toMatchObject({ ok: false, code: "nick-taken" });
+    expect(store.requestJoin(listing, "r2", "BOB", "pid-other2", "10.8.0.2")).toMatchObject({ ok: false, code: "nick-taken" });
+    expect(store.pendingFor(ROOM)).toEqual([]);
+    store.remove("p2"); // bob leaves: his name is free again
+    expect(store.requestJoin(listing, "r3", "bob", "pid-other3", "10.8.0.3").ok).toBe(true);
+  });
+
   it("allows one open request per socket and per profile and room", () => {
     const { store, listing } = listedRoom();
     expect(store.requestJoin(listing, "r1", "zed", "pidZ", "10.2.0.1").ok).toBe(true);
@@ -544,6 +553,14 @@ describe("join requests over the wire", () => {
     askWire(offWatcher, listing, "zed");
     expect(await offWatcher.next("error")).toMatchObject({ code: "discovery-off" });
     await Promise.all([alice.close(), bob.close(), watcher.close(), offWatcher.close()]);
+  });
+
+  it("refuses a request under a member's name, so nobody can pose as one or evict them", async () => {
+    const { alice, bob, watcher, listing } = await openRoom(on, "REQ011", "Wire K");
+    askWire(watcher, listing, "Alice");
+    expect(await watcher.next("error")).toMatchObject({ code: "nick-taken" });
+    await expect(alice.none("join-request", 150)).resolves.toBeUndefined();
+    await Promise.all([alice.close(), bob.close(), watcher.close()]);
   });
 
   it("refuses an answer from someone who is not in the room", async () => {

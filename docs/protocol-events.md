@@ -79,6 +79,7 @@ documented separately in `payload-events.md`.
 | request-cooldown | this profile was denied by this room in the last 5 minutes | error only |
 | request-gone | `request-decide` for a request that was already answered, withdrawn or expired | error only |
 | already-member | `request-join` from a profile that is already live in the room | error only |
+| nick-taken | `request-join` under a name (any case) that someone live in the room already uses. A join under a member's name takes over that member's seat, so a request may not | error only |
 | throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
@@ -139,8 +140,9 @@ gets `bad-frame` for `discover` and hides the panel.
 4. On denial the requester gets `request-denied`, and that profile cannot ask
    the same room for 5 minutes.
 - **Refused up front:** a room that is not listed, locked (`room-locked`),
-  full (`room-full`), has removed this profile (`removed`), or already has this
-  profile in it (`already-member`).
+  full (`room-full`), has removed this profile (`removed`), already has this
+  profile in it (`already-member`), or already has someone using the same name
+  (`nick-taken`).
 - **Limits:** 1 open request per socket, 1 per profile and room, 5 per room,
   3 per address per minute, 2 minutes to answer. A request also ends when the
   requester disconnects or withdraws (`cancelled`) or the room goes away

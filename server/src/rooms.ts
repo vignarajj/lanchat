@@ -276,6 +276,15 @@ export class RoomStore {
         return { ok: false, code: "already-member", message: "you are already in this room" };
       }
     }
+    // A join under a member's name evicts that member (duplicate-tab rule), and
+    // members would see a stranger's prompt that looks like one of their own.
+    // So a different profile cannot ask under a name someone in the room has.
+    const lower = nick.toLowerCase();
+    for (const peer of room.peers.values()) {
+      if (peer.alive && peer.nick.toLowerCase() === lower) {
+        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
+      }
+    }
     const until = this.denied.get(`${room.code}|${key}`);
     if (until !== undefined && until > now) {
       return { ok: false, code: "request-cooldown", message: "the room said no; try again later" };
