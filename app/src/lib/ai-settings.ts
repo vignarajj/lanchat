@@ -59,10 +59,10 @@ export function checkBaseUrl(raw: string, provider: AiProvider): BaseUrlCheck {
   try {
     url = new URL(text);
   } catch {
-    return { ok: false, error: "That is not a web address. Start it with http:// or https://." };
+    return { ok: false, error: "That is not a web address. Start it with http or https." };
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return { ok: false, error: "The address must start with http:// or https://." };
+    return { ok: false, error: "The address must start with http or https." };
   }
   if (url.username || url.password) {
     return { ok: false, error: "Leave the user name and password out of the address; use the key field." };

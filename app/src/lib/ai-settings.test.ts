@@ -39,7 +39,7 @@ describe("checkBaseUrl", () => {
   it.each([
     ["", "ollama", /Enter the address/],
     ["localhost:11434", "ollama", /not a web address|http/],
-    ["ftp://example.com", "openai", /http:\/\/ or https:\/\//],
+    ["ftp://example.com", "openai", /start with http or https/],
     ["https://user:pw@example.com", "openai", /user name/],
     ["https://example.com/v1?x=1", "openai", /\? or #/],
     ["https://example.com/v1#x", "openai", /\? or #/],

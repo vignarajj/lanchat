@@ -6,11 +6,14 @@
   import { imageFileToAvatar } from "./avatar.ts";
   import Avatar from "./Avatar.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
+  import AiSettingsSection from "./AiSettingsSection.svelte";
+  import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, onsave, ontheme, onexport, onclear, onimport, onmove }: {
+  let { profile, themePref, storageWarning, ai, onsave, ontheme, onexport, onclear, onimport, onmove }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
+    ai: AiService;
     onsave: (patch: { nick?: string; avatar?: string }) => Promise<void>;
     ontheme: (pref: ThemePref) => void;
     onexport: () => void;
@@ -22,6 +25,15 @@
   } = $props();
 
   let importInput = $state<HTMLInputElement | null>(null);
+
+  // The footer below says nothing leaves the network; say so when it can.
+  let aiRev = $state(0);
+  $effect(() => ai.subscribe(() => aiRev++));
+  const aiCloud = $derived.by(() => {
+    void aiRev;
+    const target = ai.target();
+    return ai.status() === "ready" && target?.kind === "cloud" ? target : null;
+  });
 
   function picked(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
@@ -168,6 +180,8 @@
     </div>
   </div>
 
+  <AiSettingsSection {ai} />
+
   <div>
     {@render sectionTitle("Data & history")}
     <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-1">
@@ -217,6 +231,11 @@
       <p class="mt-0.5 text-xs text-ink-dim">
         No accounts and no cloud. The server only introduces devices; messages travel directly between them.
       </p>
+      {#if aiCloud}
+        <p class="mt-1.5 text-xs text-hue-amber" data-testid="ai-footer-cloud">
+          Exception: AI assist is set to a cloud model. A draft you choose to improve is sent to {aiCloud.host}.
+        </p>
+      {/if}
       <p class="mt-2 text-[11px] text-ink-faint">LAN Chat · protocol v{PROTOCOL_VERSION}</p>
     </div>
   </div>
