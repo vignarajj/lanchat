@@ -9,14 +9,20 @@
 // it, require a passcode from new joiners, and remove a member. A removed
 // profile cannot rejoin while the room exists.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { PeerInfo, RoomListing } from "./protocol.ts";
+import type { PeerInfo, RequestOutcome, RoomListing } from "./protocol.ts";
 import {
+  ADMIT_TTL_MS,
+  DENY_COOLDOWN_MS,
   DISCOVERY_LIST_MAX,
+  MAX_PENDING_PER_ROOM,
   MAX_ROOMS,
   ROOM_NAME_MAX,
   OWNER_GRACE_MS,
   PASSCODE_ATTEMPTS,
   PASSCODE_WINDOW_MS,
+  REQUESTS_PER_ADDRESS,
+  REQUEST_TTL_MS,
+  REQUEST_WINDOW_MS,
   ROOM_MAX_PEERS,
   generateRoomCode,
   validPasscode,
@@ -55,7 +61,29 @@ export interface Room {
   listingId: string;
   /** Nick of the current owner, for the default room name. */
   ownerNick?: string;
+  /** Approval tokens by identity key: let one approved profile in, once, in place of the passcode. */
+  admitted: Map<string, { token: string; expires: number }>;
 }
+
+/** A person asking a listed room's members to let them in (0.6 phase B). */
+export interface PendingRequest {
+  id: string;
+  code: string;
+  key: string;
+  nick: string;
+  pid?: string;
+  /** Server-layer id of the requester's socket. */
+  requesterId: string;
+  createdAt: number;
+}
+
+export type RequestResult =
+  | { ok: true; request: PendingRequest; room: Room }
+  | { ok: false; code: string; message: string };
+
+export type DecideResult =
+  | { ok: true; request: PendingRequest; room: Room; outcome: RequestOutcome; token?: string }
+  | { ok: false; code: string; message: string };
 
 export interface RoomState {
   owner: string | null;
@@ -99,10 +127,18 @@ export class RoomStore {
   private rooms = new Map<string, Room>();
   /** Wrong-passcode times per `${room}|${address}`, for the attempt limit. */
   private passcodeFailures = new Map<string, number[]>();
+  /** Open join requests by id (0.6). */
+  private pending = new Map<string, PendingRequest>();
+  /** `${room}|${identity key}` to the time a denial stops counting. */
+  private denied = new Map<string, number>();
+  /** Request times per remote address, for the per-address limit. */
+  private requestTimes = new Map<string, number[]>();
 
   constructor(
     private readonly now: () => number = () => Date.now(),
     private readonly roomId: () => string = generateRoomCode,
+    /** Tests raise the per-address request limit so one machine can play many people. */
+    private readonly options: { requestsPerAddress?: number } = {},
   ) {}
 
   /**
@@ -123,7 +159,7 @@ export class RoomStore {
     id: string,
     nick: string,
     pid?: string,
-    options: { passcode?: string; address?: string } = {},
+    options: { passcode?: string; address?: string; admit?: string } = {},
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
@@ -144,7 +180,9 @@ export class RoomStore {
         if (room.locked) {
           return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
         }
-        if (room.passcodeHash) {
+        // A valid approval token stands in for the passcode, once. A locked
+        // room has already refused above, and capacity is still checked below.
+        if (room.passcodeHash && !this.validAdmit(room, key, options.admit)) {
           const denied = this.checkPasscode(room, options.passcode, options.address ?? "");
           if (denied) return denied;
         }
@@ -163,6 +201,7 @@ export class RoomStore {
         removed: new Set(),
         visible: false,
         listingId: randomBytes(8).toString("hex"),
+        admitted: new Map(),
       };
       this.rooms.set(code, room);
     }
@@ -180,6 +219,7 @@ export class RoomStore {
     }
     room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
     room.members.add(key);
+    room.admitted.delete(key);
     if (room.ownerKey === key) {
       room.ownerLeftAt = undefined;
       room.ownerNick = nick;
@@ -188,6 +228,151 @@ export class RoomStore {
     return evictedId
       ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
       : { ok: true, self: { id, nick }, peers: roster, changed: true };
+  }
+
+  private validAdmit(room: Room, key: string, token: string | undefined): boolean {
+    const entry = room.admitted.get(key);
+    if (!entry || token === undefined || entry.expires <= this.now()) return false;
+    const given = Buffer.from(token, "utf8");
+    const want = Buffer.from(entry.token, "utf8");
+    return given.length === want.length && timingSafeEqual(given, want);
+  }
+
+  /**
+   * A person who has not joined asks the members of a listed room to let them
+   * in. The room is found by its listing id, never its code. Refused when the
+   * room is not listed, closed (locked), full, or has barred this profile; and
+   * when this profile was just denied, when this address is asking too often,
+   * or when the room already holds too many open requests.
+   */
+  requestJoin(listingId: string, requesterId: string, nick: string, pid: string | undefined, address: string): RequestResult {
+    const now = this.now();
+    // Every attempt counts towards the address limit, so probing ids is bounded too.
+    const times = (this.requestTimes.get(address) ?? []).filter((t) => now - t < REQUEST_WINDOW_MS);
+    if (times.length >= (this.options.requestsPerAddress ?? REQUESTS_PER_ADDRESS)) {
+      this.requestTimes.set(address, times);
+      return { ok: false, code: "request-rate", message: "too many requests; wait a minute" };
+    }
+    times.push(now);
+    this.requestTimes.set(address, times);
+
+    let room: Room | undefined;
+    for (const candidate of this.rooms.values()) {
+      if (candidate.listingId === listingId && candidate.visible && this.liveRoster(candidate).length > 0) {
+        room = candidate;
+        break;
+      }
+    }
+    if (!room) return { ok: false, code: "request-unavailable", message: "that room is not available" };
+    const key = identityKey(nick, pid);
+    if (room.removed.has(key)) {
+      return { ok: false, code: "removed", message: "the room owner removed you from this room" };
+    }
+    if (room.locked) return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
+    const live = this.liveRoster(room).length;
+    if (live >= ROOM_MAX_PEERS) return { ok: false, code: "room-full", message: "room already has 5 peers" };
+    for (const peer of room.peers.values()) {
+      if (peer.alive && identityKey(peer.nick, peer.pid) === key) {
+        return { ok: false, code: "already-member", message: "you are already in this room" };
+      }
+    }
+    const until = this.denied.get(`${room.code}|${key}`);
+    if (until !== undefined && until > now) {
+      return { ok: false, code: "request-cooldown", message: "the room said no; try again later" };
+    }
+    let inRoom = 0;
+    for (const open of this.pending.values()) {
+      if (open.requesterId === requesterId || (open.code === room.code && open.key === key)) {
+        return { ok: false, code: "request-pending", message: "you already have a request open" };
+      }
+      if (open.code === room.code) inRoom++;
+    }
+    if (inRoom >= MAX_PENDING_PER_ROOM) {
+      return { ok: false, code: "request-limit", message: "this room has too many requests waiting" };
+    }
+    const request: PendingRequest = {
+      id: randomBytes(8).toString("hex"),
+      code: room.code,
+      key,
+      nick,
+      ...(pid !== undefined ? { pid } : {}),
+      requesterId,
+      createdAt: now,
+    };
+    this.pending.set(request.id, request);
+    return { ok: true, request, room };
+  }
+
+  /** Open requests for a room, oldest first: shown to a member who joins later. */
+  pendingFor(code: string): PendingRequest[] {
+    return [...this.pending.values()].filter((r) => r.code === code).sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  /** The requester withdraws, or their socket closed. Null when they had nothing open. */
+  cancelRequest(requesterId: string): { request: PendingRequest; room: Room | undefined } | null {
+    for (const request of this.pending.values()) {
+      if (request.requesterId === requesterId) {
+        this.pending.delete(request.id);
+        return { request, room: this.rooms.get(request.code) };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * A live member of the request's room answers it. The first answer wins; a
+   * later one finds the request gone. Approval is re-checked against the room
+   * as it is now: if it was locked or filled up meanwhile, the request ends
+   * as `closed` instead of handing out a token that could not be used.
+   */
+  decide(memberId: string, requestId: string, approve: boolean): DecideResult {
+    const hit = this.find(memberId);
+    if (!hit) return { ok: false, code: "not-in-room", message: "you are not in a room" };
+    const request = this.pending.get(requestId);
+    if (!request || request.code !== hit.room.code) {
+      return { ok: false, code: "request-gone", message: "that request is no longer open" };
+    }
+    this.pending.delete(request.id);
+    const room = hit.room;
+    if (!approve) {
+      this.denied.set(`${room.code}|${request.key}`, this.now() + DENY_COOLDOWN_MS);
+      return { ok: true, request, room, outcome: "denied" };
+    }
+    if (room.locked || this.liveRoster(room).length >= ROOM_MAX_PEERS || room.removed.has(request.key)) {
+      return { ok: true, request, room, outcome: "closed" };
+    }
+    const token = randomBytes(16).toString("hex");
+    room.admitted.set(request.key, { token, expires: this.now() + ADMIT_TTL_MS });
+    return { ok: true, request, room, outcome: "approved", token };
+  }
+
+  /**
+   * Ends requests that ran out of time or whose room is gone, and forgets
+   * expired tokens, cooldowns and rate-limit entries. Call on the sweep timer.
+   */
+  expireRequests(): { request: PendingRequest; room: Room | undefined; outcome: "expired" | "closed" }[] {
+    const now = this.now();
+    const ended: { request: PendingRequest; room: Room | undefined; outcome: "expired" | "closed" }[] = [];
+    for (const request of [...this.pending.values()]) {
+      const room = this.rooms.get(request.code);
+      if (!room) {
+        this.pending.delete(request.id);
+        ended.push({ request, room, outcome: "closed" });
+      } else if (now - request.createdAt >= REQUEST_TTL_MS) {
+        this.pending.delete(request.id);
+        ended.push({ request, room, outcome: "expired" });
+      }
+    }
+    for (const room of this.rooms.values()) {
+      for (const [key, entry] of room.admitted) if (entry.expires <= now) room.admitted.delete(key);
+    }
+    for (const [key, until] of this.denied) if (until <= now) this.denied.delete(key);
+    for (const [address, times] of this.requestTimes) {
+      const recent = times.filter((t) => now - t < REQUEST_WINDOW_MS);
+      if (recent.length === 0) this.requestTimes.delete(address);
+      else this.requestTimes.set(address, recent);
+    }
+    return ended;
   }
 
   private checkPasscode(
@@ -412,6 +597,7 @@ export class RoomStore {
           removed: new Set(),
           visible: false,
           listingId: room.listingId,
+          admitted: new Map(),
         });
       }
     }
@@ -422,6 +608,9 @@ export class RoomStore {
     this.rooms.delete(code);
     for (const key of this.passcodeFailures.keys()) {
       if (key.startsWith(`${code}|`)) this.passcodeFailures.delete(key);
+    }
+    for (const key of this.denied.keys()) {
+      if (key.startsWith(`${code}|`)) this.denied.delete(key);
     }
   }
 

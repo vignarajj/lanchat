@@ -24,6 +24,11 @@ export interface JoinMessage {
   pid?: string;
   /** Room passcode, needed only by a first-time joiner of a room that has one. */
   passcode?: string;
+  /**
+   * Admission token from `request-approved` (0.6). Takes the place of the
+   * passcode, once, for the identity it was issued to.
+   */
+  admit?: string;
 }
 
 export interface LeaveMessage {
@@ -73,6 +78,29 @@ export interface DiscoverMessage {
   type: "discover";
 }
 
+/**
+ * From a socket that has not joined (0.6): ask the members of a listed room to
+ * let this person in. `listing` is the id from the nearby-rooms list.
+ */
+export interface RequestJoinMessage {
+  type: "request-join";
+  listing: string;
+  nick: string;
+  pid?: string;
+}
+
+/** The requester withdraws their pending request. Closing the socket does the same. */
+export interface RequestCancelMessage {
+  type: "request-cancel";
+}
+
+/** Any current member answers a pending request. The first answer wins. */
+export interface RequestDecideMessage {
+  type: "request-decide";
+  id: string;
+  approve: boolean;
+}
+
 export type ClientMessage =
   | JoinMessage
   | LeaveMessage
@@ -82,7 +110,10 @@ export type ClientMessage =
   | RoomRemoveMessage
   | RoomNameMessage
   | RoomVisibleMessage
-  | DiscoverMessage;
+  | DiscoverMessage
+  | RequestJoinMessage
+  | RequestCancelMessage
+  | RequestDecideMessage;
 
 export interface JoinedMessage extends PeerInfo {
   type: "joined";
@@ -154,6 +185,47 @@ export interface RoomsMessage {
   rooms: RoomListing[];
 }
 
+/** To the requester: the request reached the room's members. */
+export interface RequestSentMessage {
+  type: "request-sent";
+  id: string;
+  /** How long the request stays open, in ms. */
+  ttlMs: number;
+}
+
+/** To every member of the room: someone is asking to join. Sent again to a member who joins later. */
+export interface JoinRequestMessage {
+  type: "join-request";
+  id: string;
+  nick: string;
+}
+
+export type RequestOutcome = "approved" | "denied" | "cancelled" | "expired" | "closed";
+
+/** To every member: a request is over, so prompts for it can close, and who decided. */
+export interface JoinRequestResolvedMessage {
+  type: "join-request-resolved";
+  id: string;
+  outcome: RequestOutcome;
+  /** Nick of the member who approved or denied it. */
+  by?: string;
+}
+
+/** To the requester: approved. Join with `room` and `admit` within the token's lifetime. */
+export interface RequestApprovedMessage {
+  type: "request-approved";
+  id: string;
+  room: string;
+  token: string;
+}
+
+/** To the requester: not let in. `reason` is the outcome; a withdrawn request gets none. */
+export interface RequestDeniedMessage {
+  type: "request-denied";
+  id: string;
+  reason: Exclude<RequestOutcome, "approved" | "cancelled">;
+}
+
 export type ServerMessage =
   | JoinedMessage
   | PeersMessage
@@ -161,7 +233,12 @@ export type ServerMessage =
   | ErrorMessage
   | SessionTakenMessage
   | RoomStateMessage
-  | RoomsMessage;
+  | RoomsMessage
+  | RequestSentMessage
+  | JoinRequestMessage
+  | JoinRequestResolvedMessage
+  | RequestApprovedMessage
+  | RequestDeniedMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
 export const PROTOCOL_VERSION = 1;
@@ -219,6 +296,18 @@ export const ROOM_NAME_MAX = 40;
 export const DISCOVERY_LIST_MAX = 50;
 /** Updates to the list are coalesced for this long, so a busy room cannot spam subscribers. */
 export const DISCOVERY_BATCH_MS = 250;
+
+/** How long a join request stays open. */
+export const REQUEST_TTL_MS = 120_000;
+/** How long an approval token stays valid. */
+export const ADMIT_TTL_MS = 60_000;
+/** After a denial the same profile cannot ask the same room again for this long. */
+export const DENY_COOLDOWN_MS = 300_000;
+/** Open requests one room can hold. */
+export const MAX_PENDING_PER_ROOM = 5;
+/** Requests one address can make inside REQUEST_WINDOW_MS. */
+export const REQUESTS_PER_ADDRESS = 3;
+export const REQUEST_WINDOW_MS = 60_000;
 
 /** Join errors that end the attempt; the client must not auto-retry them. */
 export const FATAL_JOIN_ERRORS = [
@@ -288,6 +377,9 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (join.passcode !== undefined && (typeof join.passcode !== "string" || join.passcode.length > 128)) {
         return null;
       }
+      if (join.admit !== undefined && (typeof join.admit !== "string" || join.admit.length === 0 || join.admit.length > 64)) {
+        return null;
+      }
       return {
         type: "join",
         room: join.room,
@@ -295,6 +387,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         pv: join.pv,
         ...(join.pid !== undefined ? { pid: join.pid } : {}),
         ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
+        ...(join.admit !== undefined ? { admit: join.admit } : {}),
       };
     }
     case "room-lock": {
@@ -324,6 +417,28 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
     }
     case "discover":
       return { type: "discover" };
+    case "request-join": {
+      const ask = msg as RequestJoinMessage;
+      if (typeof ask.listing !== "string" || ask.listing.length === 0 || ask.listing.length > 64) return null;
+      if (!validNick(ask.nick)) return null;
+      if (ask.pid !== undefined && (typeof ask.pid !== "string" || ask.pid.length === 0 || ask.pid.length > 64)) {
+        return null;
+      }
+      return {
+        type: "request-join",
+        listing: ask.listing,
+        nick: ask.nick.trim(),
+        ...(ask.pid !== undefined ? { pid: ask.pid } : {}),
+      };
+    }
+    case "request-cancel":
+      return { type: "request-cancel" };
+    case "request-decide": {
+      const decide = msg as RequestDecideMessage;
+      if (typeof decide.id !== "string" || decide.id.length === 0 || decide.id.length > 64) return null;
+      if (typeof decide.approve !== "boolean") return null;
+      return { type: "request-decide", id: decide.id, approve: decide.approve };
+    }
     case "leave":
       return { type: "leave" };
     case "relay": {

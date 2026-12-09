@@ -45,7 +45,7 @@ Environment overrides:
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
-| `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list off: nobody can list a room or ask for the list. Owners must opt in per room even when it is on |
+| `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. Owners must opt in per room even when it is on |
 
 Health check (no message content, room codes or tokens):
 

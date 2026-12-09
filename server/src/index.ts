@@ -15,10 +15,11 @@ import type { Duplex } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { RoomStore, type Room } from "./rooms.ts";
+import { RoomStore, type PendingRequest, type Room } from "./rooms.ts";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "./link-preview.ts";
 import {
   DISCOVERY_BATCH_MS,
+  REQUEST_TTL_MS,
   FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
   FRAME_WINDOW_MS,
@@ -27,6 +28,7 @@ import {
   PROTOCOL_VERSION,
   parseClientMessage,
   type ClientMessage,
+  type RequestOutcome,
   type ServerMessage,
 } from "./protocol.ts";
 
@@ -384,6 +386,28 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       }
     };
 
+    /** Tell every member a request is over, so their prompts close and they see who decided. */
+    const resolveForMembers = (
+      room: Room | undefined,
+      request: PendingRequest,
+      outcome: RequestOutcome,
+      by?: string,
+    ): void => {
+      if (!room) return;
+      broadcast(room, {
+        type: "join-request-resolved",
+        id: request.id,
+        outcome,
+        ...(by !== undefined ? { by } : {}),
+      });
+    };
+
+    /** Withdraw whatever this socket asked for (it cancelled, joined, or went away). */
+    const dropRequest = (id: string): void => {
+      const dropped = store.cancelRequest(id);
+      if (dropped) resolveForMembers(dropped.room, dropped.request, "cancelled");
+    };
+
     /** Same-origin or explicitly allowed; absent Origin (non-browser) passes. */
     const originAllowed = (req: IncomingMessage): boolean => {
       const origin = req.headers.origin;
@@ -464,8 +488,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             return;
           }
           discovering.delete(id);
+          dropRequest(id);
           const result = store.join(parsed.room, id, parsed.nick, parsed.pid, {
             ...(parsed.passcode !== undefined ? { passcode: parsed.passcode } : {}),
+            ...(parsed.admit !== undefined ? { admit: parsed.admit } : {}),
             address: req.socket.remoteAddress ?? "",
           });
           if (!result.ok) {
@@ -492,6 +518,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           const joinedRoom = store.roomOf(parsed.room)!;
           broadcast(joinedRoom, { type: "peers", peers: result.peers }, id);
           broadcastState(joinedRoom);
+          // A member who arrives late still sees the requests waiting for an answer.
+          for (const waiting of store.pendingFor(parsed.room)) {
+            send(client, { type: "join-request", id: waiting.id, nick: waiting.nick });
+          }
           return;
         }
         if (parsed.type === "leave") {
@@ -552,6 +582,55 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           client.socket.send(json);
           return;
         }
+        if (parsed.type === "request-join") {
+          if (!roomDiscovery) {
+            send(client, {
+              type: "error",
+              code: "discovery-off",
+              message: "the operator has turned off the nearby-rooms list",
+            });
+            return;
+          }
+          if (store.find(id)) {
+            send(client, { type: "error", code: "in-room", message: "leave the room before asking to join another" });
+            return;
+          }
+          const asked = store.requestJoin(parsed.listing, id, parsed.nick, parsed.pid, req.socket.remoteAddress ?? "");
+          if (!asked.ok) {
+            send(client, { type: "error", code: asked.code, message: asked.message });
+            return;
+          }
+          send(client, { type: "request-sent", id: asked.request.id, ttlMs: REQUEST_TTL_MS });
+          broadcast(asked.room, { type: "join-request", id: asked.request.id, nick: asked.request.nick });
+          return;
+        }
+        if (parsed.type === "request-cancel") {
+          dropRequest(id);
+          return;
+        }
+        if (parsed.type === "request-decide") {
+          const decided = store.decide(id, parsed.id, parsed.approve);
+          if (!decided.ok) {
+            send(client, { type: "error", code: decided.code, message: decided.message });
+            return;
+          }
+          const decider = store.find(id)?.peer.nick;
+          resolveForMembers(decided.room, decided.request, decided.outcome, decider);
+          const requester = clients.get(decided.request.requesterId);
+          if (requester) {
+            if (decided.outcome === "approved" && decided.token !== undefined) {
+              send(requester, {
+                type: "request-approved",
+                id: decided.request.id,
+                room: decided.room.code,
+                token: decided.token,
+              });
+            } else if (decided.outcome === "denied" || decided.outcome === "closed") {
+              send(requester, { type: "request-denied", id: decided.request.id, reason: decided.outcome });
+            }
+          }
+          return;
+        }
         if (parsed.type === "room-remove") {
           const outcome = store.removePeer(id, parsed.peer);
           if (!outcome.ok) {
@@ -594,6 +673,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       socket.on("pong", () => { client.misses = 0; });
       socket.on("close", () => {
         discovering.delete(id);
+        dropRequest(id);
         leaveRoom(id);
         clients.delete(id);
       });
@@ -623,6 +703,11 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
     const sweeper = setInterval(() => {
       const changed = store.sweep();
       if (changed.length > 0) markRoomsDirty();
+      for (const ended of store.expireRequests()) {
+        resolveForMembers(ended.room, ended.request, ended.outcome);
+        const requester = clients.get(ended.request.requesterId);
+        if (requester) send(requester, { type: "request-denied", id: ended.request.id, reason: ended.outcome });
+      }
       for (const room of changed) {
         const live = store.roomOf(room.code);
         if (live) {

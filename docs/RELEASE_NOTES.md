@@ -7,8 +7,16 @@
   default). A new `discover` request returns the live list: name, member
   count and whether the room is open, full or closed, never the room code or
   a member's nick. `ROOM_DISCOVERY=off` turns it off. The app screens for it
-  and join requests come in later phases, so nothing changes for people yet.
-  Protocol stays v1: older clients ignore the new frames.
+  come in later phases, so nothing changes for people yet. Protocol stays v1:
+  older clients ignore the new frames.
+- **Join requests, server side (0.6 phase B):** someone who has not joined
+  can ask a listed room to let them in, using the list's id (never the room
+  code). Any member can approve or deny, the first answer wins, and everyone
+  in the room sees who decided. Approval gives a single-use token, valid for
+  a minute and tied to that person, that stands in for the passcode. Limits:
+  2 minutes to answer, 5 open requests per room, 3 requests per address per
+  minute, and 5 minutes before a denied person can ask again. Locked and
+  full rooms take no requests.
 - **Emoji picker** (chat): the picker now docks under the message box
   instead of floating over the chat, and the chat moves up to make room. It
   has a category strip that jumps to a section and follows the scroll, a
