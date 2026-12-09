@@ -232,3 +232,15 @@ describe("AiService improve", () => {
     expect(svc.status()).toBe("not-configured");
   });
 });
+
+describe("AI settings stay out of exports and the move QR", () => {
+  it("only the AI settings store and service know the storage keys", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const dir = new URL(".", import.meta.url);
+    const users = readdirSync(dir)
+      .filter((f) => /\.(ts|svelte)$/.test(f) && !f.endsWith(".test.ts"))
+      .filter((f) => /lanchat\.ai|AI_SETTINGS_KEY|AI_CONSENT_KEY/.test(readFileSync(new URL(f, dir), "utf8")))
+      .sort();
+    expect(users).toEqual(["ai-service.ts", "ai-settings.ts"]);
+  });
+});

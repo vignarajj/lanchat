@@ -118,17 +118,28 @@ Release is a separate step, after the phases pass.
 - All existing browser checks (phases 1, 2, C, D, E) still pass; `network-audit`
   stays PASS.
 
-## 7. Not verified yet
+## 7. Verification status
 
-- A call from the HTTPS page to `http://localhost:11434` on the supported
-  browsers (Chrome 158 on the Mac, Chromium 140 on the Pixel). Ollama also
-  needs `OLLAMA_ORIGINS` to include the LAN Chat origin, because it accepts
-  only loopback origins by default.
-- Which cloud provider accepts browser calls with a key; the owner names one
-  and supplies the key for the check. A key is never put in the repo or a
-  test.
-- Streaming through `fetch` on the Pixel, and Safari, Firefox and Edge.
+Verified (phase D, Chrome 158 on the Mac):
+
+- The HTTPS page called a real local Ollama (`http://localhost:11434`), listed
+  its 19 models, streamed an improvement from `qwen2.5:7b` in about 3 seconds
+  and filled the composer only on Use this. A model routed to Ollama's cloud
+  (`ergo:cloud`) was badged Cloud · ollama.com.
+- Ollama's default cross-origin rule: `https://localhost:<port>` is allowed,
+  `https://<lan-ip>:<port>` gets 403 (shown as "Could not reach the model",
+  with the `OLLAMA_ORIGINS` hint). With `OLLAMA_ORIGINS` set to the LAN origin
+  (a second Ollama on another port) the same page connected.
+- Stub server run (57 checks), earlier browser checks (phases 1, 2, 0.6 C, D)
+  and `network-audit` pass.
+
+## 8. Not verified yet
+
+- One cloud provider with a key: the owner names one and supplies the key for
+  the check. A key is never put in the repo or a test.
+- Chromium 140 on the Pixel, Safari, Firefox and Edge; streaming through
+  `fetch` on a phone.
 - On a phone `localhost` is the phone. A phone can use a cloud provider, or an
   Ollama on another machine only if that Ollama is exposed on the network
   and reachable over HTTPS.
-- Quality and speed of small local models.
+- Quality and speed of small local models beyond the one tried.

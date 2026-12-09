@@ -216,7 +216,7 @@
         <button
           type="button"
           class="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-30"
-          disabled={!check.ok || testing || model.trim() === ""}
+          disabled={!check.ok || testing}
           onclick={test}
         >
           {testing ? "Testing…" : "Test connection"}
@@ -248,7 +248,9 @@
               data-testid="ai-badge">{result.target.label}</span
             >
           </p>
-          {#if !result.modelFound}
+          {#if model.trim() === ""}
+            <p class="text-xs text-ink-dim">Now choose a model: click the Model box to see the list.</p>
+          {:else if !result.modelFound}
             <p class="text-xs text-hue-amber">That model is not on the server. Pick one from the list in the Model box.</p>
           {/if}
         </div>
