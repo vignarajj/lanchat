@@ -1,5 +1,19 @@
 # LAN Chat release notes
 
+## Unreleased
+
+- **Emoji picker** (chat): the picker now docks under the message box
+  instead of floating over the chat, and the chat moves up to make room. It
+  has a category strip that jumps to a section and follows the scroll, a
+  "Frequently used" row (ranked by how often you pick, shown from the next
+  time the picker opens), and skin tones for hands and people: press and
+  hold, right click, or the Menu key on an emoji. The tone you choose for an
+  emoji is kept on this browser. On a phone the keyboard stays closed until
+  you tap the search box, and tapping the message box swaps the picker for
+  the keyboard. Motion is plain CSS and respects reduced motion. No
+  protocol, storage-schema or dependency change: preferences live in
+  localStorage next to the recent list.
+
 ## 0.5.0
 
 Built on 0.4.0. See `docs/RELEASE_READINESS.md` for the authorization

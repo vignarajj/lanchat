@@ -318,7 +318,15 @@
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       submit();
+    } else if (event.key === "Escape" && pickerOpen) {
+      event.preventDefault();
+      pickerOpen = false;
     }
+  }
+
+  /** Tapping the message box on a phone swaps the picker for the keyboard. */
+  function typeWithKeyboard(event: PointerEvent): void {
+    if (pickerOpen && event.pointerType === "touch") pickerOpen = false;
   }
 
   function pick(event: Event): void {
@@ -343,6 +351,18 @@
   function scrolled(): void {
     if (scroller) pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
   }
+
+  // The history shrinks when the picker docks (and grows back): keep the
+  // newest message in view if that is where the person was reading.
+  $effect(() => {
+    const el = scroller;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (pinned) el.scrollTo({ top: el.scrollHeight });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 
   function mediaLoaded(): void {
     if (pinned) scroller?.scrollTo({ top: scroller.scrollHeight });
@@ -711,16 +731,6 @@
       </div>
     {/if}
     <div class="relative flex items-end gap-2">
-      {#if pickerOpen}
-        <EmojiPicker
-          {stickers}
-          onemoji={insertEmoji}
-          onsticker={sendSticker}
-          {onaddsticker}
-          {ondeletesticker}
-          onclose={closePicker}
-        />
-      {/if}
       <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
       <button
         class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
@@ -741,7 +751,7 @@
         aria-haspopup="dialog"
         onclick={() => (pickerOpen = !pickerOpen)}
       >
-        <Icon name="smile" size={20} />
+        <Icon name={pickerOpen ? "keyboard" : "smile"} size={20} />
       </button>
       <textarea
         bind:this={composer}
@@ -753,6 +763,7 @@
         bind:value={text}
         oninput={() => { ondraft(text); ontyping(); }}
         onkeydown={keydown}
+        onpointerdown={typeWithKeyboard}
       ></textarea>
       <button
         class="grid size-11 shrink-0 place-items-center rounded-full bg-solid-blue text-white transition hover:brightness-110 disabled:bg-surface-3 disabled:text-ink-faint"
@@ -764,6 +775,17 @@
         <Icon name="send" size={20} stroke={2.2} />
       </button>
     </div>
+    <!-- Docked under the composer: the chat above makes room for it. -->
+    {#if pickerOpen}
+      <EmojiPicker
+        {stickers}
+        onemoji={insertEmoji}
+        onsticker={sendSticker}
+        {onaddsticker}
+        {ondeletesticker}
+        onclose={closePicker}
+      />
+    {/if}
   </div>
 </section>
 

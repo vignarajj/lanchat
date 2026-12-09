@@ -1,11 +1,31 @@
 <script lang="ts">
-  // Emoji and sticker picker that opens above the composer. Emoji are typed
-  // into the message; a sticker is sent at once. Custom stickers are made
-  // from a photo on this device and kept in this browser.
+  // Emoji and sticker picker that docks under the composer, so the chat moves
+  // up instead of being covered. Emoji are typed into the message; a sticker
+  // is sent at once. Custom stickers are made from a photo on this device and
+  // kept in this browser.
+  //
+  // Emoji tab: search, a frequently-used row, a strip that jumps between
+  // categories and follows the scroll, and skin tones (press and hold, right
+  // click, or the Menu key on an emoji that has them).
   import { onMount } from "svelte";
+  import { slide } from "svelte/transition";
   import type { CustomSticker } from "./storage.ts";
   import type { Sticker } from "./wire.ts";
-  import { EMOJI_CATEGORIES, loadRecentEmoji, rememberEmoji, searchEmoji, type EmojiEntry } from "./emoji.ts";
+  import {
+    EMOJI_CATEGORIES,
+    SKIN_TONES,
+    emojiKey,
+    emojiName,
+    loadFrequentEmoji,
+    loadTones,
+    rememberEmoji,
+    rememberTone,
+    searchEmoji,
+    supportsTone,
+    toneOf,
+    withTone,
+    type EmojiEntry,
+  } from "./emoji.ts";
   import { MAX_CUSTOM_STICKERS, STICKER_PACKS, customSticker } from "./stickers.ts";
   import StickerView from "./StickerView.svelte";
   import Icon from "./Icon.svelte";
@@ -29,7 +49,8 @@
   type Tab = "emoji" | "stickers";
   let tab = $state<Tab>("emoji");
   let query = $state("");
-  let recent = $state<string[]>(loadRecentEmoji());
+  const frequent = loadFrequentEmoji();
+  let tones = $state<Record<string, string>>(loadTones());
   let pack = $state<string>("faces");
   let editing = $state(false);
   let adding = $state(false);
@@ -37,30 +58,170 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let panel = $state<HTMLDivElement | null>(null);
 
-  const results = $derived(searchEmoji(query));
-  const recentEntries = $derived(
-    recent
-      .map((char) => EMOJI_CATEGORIES.flatMap((c) => c.emoji).find((e) => e.char === char))
-      .filter((e): e is EmojiEntry => e !== undefined),
+  /** What the picker shows for an emoji: in the tone this person chose for it. */
+  function shown(entry: EmojiEntry): EmojiEntry {
+    const char = withTone(entry.char, tones[emojiKey(entry.char)] ?? null);
+    return char === entry.char ? entry : { ...entry, char, name: emojiName(char) };
+  }
+
+  const results = $derived(searchEmoji(query).map(shown));
+  const frequentEntries = frequent.map((char): EmojiEntry => ({ char, name: emojiName(char) }));
+  const shownCategories = $derived(
+    EMOJI_CATEGORIES.map((category) => ({ ...category, emoji: category.emoji.map(shown) })),
   );
   const currentPack = $derived(STICKER_PACKS.find((p) => p.id === pack));
 
+  // The strip under the search box: one button per section.
+  const GLYPHS: Record<string, string> = {
+    frequent: "🕒", smileys: "😀", people: "👋", nature: "🐻", food: "🍔",
+    activities: "⚽", travel: "🚗", objects: "💡", symbols: "❤️",
+  };
+  const sections = [
+    ...(frequentEntries.length > 0 ? [{ id: "frequent", name: "Frequently used" }] : []),
+    ...EMOJI_CATEGORIES.map((c) => ({ id: c.id, name: c.name })),
+  ];
+  let current = $state(sections[0]?.id ?? "");
+  const currentIndex = $derived(Math.max(0, sections.findIndex((s) => s.id === current)));
+
+  let scroller = $state<HTMLDivElement | null>(null);
+  let spyPausedUntil = 0;
+
+  const reducedMotion = (): boolean =>
+    typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function spy(): void {
+    if (!scroller || Date.now() < spyPausedUntil) return;
+    const top = scroller.scrollTop + 6;
+    let found = sections[0]?.id ?? "";
+    for (const el of scroller.querySelectorAll<HTMLElement>("[data-section]")) {
+      if (el.offsetTop <= top) found = el.dataset.section ?? found;
+    }
+    // At the very end the last section may be too short to reach the top.
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) found = sections.at(-1)?.id ?? found;
+    current = found;
+  }
+
+  function jump(id: string): void {
+    const el = scroller?.querySelector<HTMLElement>(`[data-section="${id}"]`);
+    if (!scroller || !el) return;
+    current = id;
+    spyPausedUntil = Date.now() + 450; // let the smooth scroll finish without the strip flickering
+    scroller.scrollTo({ top: el.offsetTop, behavior: reducedMotion() ? "auto" : "smooth" });
+  }
+
+  // Back from a search: the list starts at the top again.
+  $effect(() => {
+    if (query.trim() === "") current = sections[0]?.id ?? "";
+  });
+
   onMount(() => {
-    panel?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+    // Keep the phone's keyboard closed until the person taps the search box.
+    if (typeof matchMedia === "undefined" || matchMedia("(pointer: fine)").matches) {
+      panel?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+    }
   });
 
   function pickEmoji(entry: EmojiEntry): void {
-    recent = rememberEmoji(entry.char);
+    rememberEmoji(entry.char); // the frequent row updates the next time the picker opens, not under a tapping finger
     onemoji(entry.char);
+  }
+
+  // Skin tones: press and hold (touch or mouse), right click, or the Menu
+  // key opens a row of tones above the emoji. A press that opened the row
+  // must not also type the emoji.
+  const HOLD_MS = 420;
+  const TONE_MENU_WIDTH = 6 * 40 + 5 * 2 + 2 * 4 + 2; // buttons, gaps, padding, border
+  let toneMenu = $state<{ entry: EmojiEntry; left: number; top: number } | null>(null);
+  let toneOrigin: HTMLElement | null = null;
+  let toneEl = $state<HTMLDivElement | null>(null);
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let held = false;
+
+  const toneOptions = $derived(
+    toneMenu
+      ? [
+          { modifier: null as string | null, label: "default skin tone", char: withTone(toneMenu.entry.char, null) },
+          ...SKIN_TONES.map((t) => ({ modifier: t.modifier as string | null, label: t.name, char: withTone(toneMenu!.entry.char, t.modifier) })),
+        ]
+      : [],
+  );
+
+  function openTones(entry: EmojiEntry, origin: HTMLElement): void {
+    clearTimeout(holdTimer);
+    if (!supportsTone(entry.char)) return;
+    held = true;
+    toneOrigin = origin;
+    const rect = origin.getBoundingClientRect();
+    const left = Math.min(Math.max(8, rect.left + rect.width / 2 - TONE_MENU_WIDTH / 2), window.innerWidth - TONE_MENU_WIDTH - 8);
+    const above = rect.top - 52;
+    toneMenu = { entry, left, top: above >= 8 ? above : rect.bottom + 6 };
+    queueMicrotask(() => {
+      // Use the real width, in case fonts or zoom made the row wider than planned.
+      if (toneEl && toneMenu) {
+        const width = toneEl.getBoundingClientRect().width;
+        const fitted = Math.min(Math.max(8, toneMenu.left), window.innerWidth - width - 8);
+        if (fitted !== toneMenu.left) toneMenu = { ...toneMenu, left: fitted };
+      }
+      const chosen = toneEl?.querySelector<HTMLElement>("[aria-pressed=true]") ?? toneEl?.querySelector<HTMLElement>("button");
+      chosen?.focus({ preventScroll: true });
+    });
+  }
+
+  function closeTones(restoreFocus = false): void {
+    toneMenu = null;
+    held = false;
+    if (restoreFocus) toneOrigin?.focus({ preventScroll: true });
+  }
+
+  function chooseTone(modifier: string | null): void {
+    if (!toneMenu) return;
+    const entry = toneMenu.entry;
+    tones = rememberTone(entry.char, modifier);
+    const char = withTone(entry.char, modifier);
+    closeTones(true);
+    pickEmoji({ char, name: emojiName(char) });
+  }
+
+  function pressStart(event: PointerEvent, entry: EmojiEntry): void {
+    held = false;
+    clearTimeout(holdTimer);
+    if (event.button !== 0 || !supportsTone(entry.char)) return;
+    const origin = event.currentTarget as HTMLElement;
+    holdTimer = setTimeout(() => openTones(entry, origin), HOLD_MS);
+  }
+
+  function pressEnd(): void {
+    clearTimeout(holdTimer);
+  }
+
+  function menuKey(event: MouseEvent, entry: EmojiEntry): void {
+    if (!supportsTone(entry.char)) return;
+    event.preventDefault();
+    openTones(entry, event.currentTarget as HTMLElement);
+  }
+
+  function emojiClick(entry: EmojiEntry): void {
+    if (held) {
+      held = false;
+      return;
+    }
+    pickEmoji(entry);
+  }
+
+  function outsideTones(event: PointerEvent): void {
+    if (toneMenu && !toneEl?.contains(event.target as Node)) closeTones();
   }
 
   function keydown(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      onclose();
+      if (toneMenu) closeTones(true);
+      else onclose();
     }
   }
+
+  const slideMs = (): number => (reducedMotion() ? 0 : 170);
 
   async function picked(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
@@ -79,15 +240,24 @@
   }
 </script>
 
+<svelte:window onpointerdown={outsideTones} />
+
 {#snippet emojiGrid(entries: EmojiEntry[])}
-  <div class="grid grid-cols-8 gap-0.5">
-    {#each entries as entry (entry.char)}
+  <div class="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-0.5">
+    <!-- Unkeyed: choosing a tone changes the character in place, so the button keeps focus. -->
+    {#each entries as entry}
       <button
         type="button"
-        class="grid aspect-square place-items-center rounded-lg text-2xl leading-none transition hover:bg-surface-2 focus-visible:bg-surface-2"
+        class="grid aspect-square place-items-center rounded-lg text-2xl leading-none transition-[transform,background-color] duration-100 select-none [-webkit-touch-callout:none] hover:bg-surface-2 focus-visible:bg-surface-2 active:scale-90 active:bg-surface-3"
         title={entry.name}
         aria-label={entry.name}
-        onclick={() => pickEmoji(entry)}
+        aria-describedby={supportsTone(entry.char) ? "emoji-tone-hint" : undefined}
+        onpointerdown={(event) => pressStart(event, entry)}
+        onpointerup={pressEnd}
+        onpointerleave={pressEnd}
+        onpointercancel={pressEnd}
+        oncontextmenu={(event) => menuKey(event, entry)}
+        onclick={() => emojiClick(entry)}
       >
         {entry.char}
       </button>
@@ -95,11 +265,12 @@
   </div>
 {/snippet}
 
-<!-- Click outside closes. -->
-<div class="fixed inset-0 z-30" aria-hidden="true" onclick={onclose}></div>
+<p id="emoji-tone-hint" class="sr-only">Press and hold, or press the Menu key, to choose a skin tone.</p>
+
 <div
   bind:this={panel}
-  class="absolute right-0 bottom-full left-0 z-40 mb-2 flex h-[min(22rem,60dvh)] flex-col overflow-hidden rounded-card border border-line bg-surface-1 shadow-2xl shadow-black/20 sm:right-auto sm:w-[22rem]"
+  transition:slide|global={{ duration: slideMs() }}
+  class="mt-2 flex h-[min(20rem,42dvh)] shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface-1"
   role="dialog"
   aria-label="Emoji and stickers"
   tabindex="-1"
@@ -111,7 +282,7 @@
         type="button"
         role="tab"
         aria-selected={tab === item.id}
-        class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition {tab === item.id
+        class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition active:scale-95 {tab === item.id
           ? 'bg-surface-3 text-ink'
           : 'text-ink-dim hover:text-ink'}"
         onclick={() => (tab = item.id as Tab)}
@@ -121,7 +292,7 @@
     {/each}
     <button
       type="button"
-      class="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim hover:bg-surface-2 hover:text-ink"
+      class="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim transition hover:bg-surface-2 hover:text-ink active:scale-90"
       aria-label="Close picker"
       onclick={onclose}
     >
@@ -142,7 +313,27 @@
         spellcheck="false"
       />
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2" role="tabpanel" aria-label="Emoji">
+    {#if !query.trim()}
+      <div class="relative mx-2 mb-1 flex border-b border-line" role="group" aria-label="Jump to a category">
+        {#each sections as section (section.id)}
+          <button
+            type="button"
+            class="flex-1 py-1 text-lg leading-none opacity-55 transition-[opacity,transform] hover:opacity-100 focus-visible:opacity-100 active:scale-90 aria-[current=true]:opacity-100"
+            title={section.name}
+            aria-label={section.name}
+            aria-current={current === section.id ? "true" : undefined}
+            onclick={() => jump(section.id)}
+          >
+            {GLYPHS[section.id]}
+          </button>
+        {/each}
+        <span
+          class="pointer-events-none absolute -bottom-px left-0 h-0.5 rounded-full bg-ink transition-transform duration-200 ease-out"
+          style="width: {100 / sections.length}%; transform: translateX({currentIndex * 100}%)"
+        ></span>
+      </div>
+    {/if}
+    <div bind:this={scroller} onscroll={spy} class="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" role="tabpanel" aria-label="Emoji">
       {#if query.trim()}
         {#if results.length > 0}
           {@render emojiGrid(results)}
@@ -150,13 +341,17 @@
           <p class="px-2 py-6 text-center text-sm text-ink-dim">No emoji match “{query.trim()}”.</p>
         {/if}
       {:else}
-        {#if recentEntries.length > 0}
-          <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">Recent</h3>
-          {@render emojiGrid(recentEntries)}
+        {#if frequentEntries.length > 0}
+          <section data-section="frequent">
+            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">Frequently used</h3>
+            {@render emojiGrid(frequentEntries)}
+          </section>
         {/if}
-        {#each EMOJI_CATEGORIES as category (category.id)}
-          <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{category.name}</h3>
-          {@render emojiGrid(category.emoji)}
+        {#each shownCategories as category (category.id)}
+          <section data-section={category.id}>
+            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{category.name}</h3>
+            {@render emojiGrid(category.emoji)}
+          </section>
         {/each}
       {/if}
     </div>
@@ -259,6 +454,30 @@
           <p class="mt-2 flex items-start gap-1.5 text-xs text-hue-rose" role="alert"><Icon name="alert" size={14} /> {addError}</p>
         {/if}
       {/if}
+    </div>
+  {/if}
+
+  {#if toneMenu}
+    <div
+      bind:this={toneEl}
+      role="group"
+      aria-label="Skin tone for {toneMenu.entry.name}"
+      class="fixed z-50 flex animate-pop gap-0.5 rounded-2xl border border-line-strong bg-surface-1 p-1 shadow-2xl shadow-black/25"
+      style="left: {toneMenu.left}px; top: {toneMenu.top}px"
+    >
+      {#each toneOptions as option (option.label)}
+        {@const chosen = (toneOf(toneMenu.entry.char) ?? null) === option.modifier}
+        <button
+          type="button"
+          class="grid size-10 place-items-center rounded-xl text-2xl leading-none transition hover:bg-surface-2 focus-visible:bg-surface-2 active:scale-90 {chosen ? 'bg-surface-3' : ''}"
+          title={option.label}
+          aria-label={option.label}
+          aria-pressed={chosen}
+          onclick={() => chooseTone(option.modifier)}
+        >
+          {option.char}
+        </button>
+      {/each}
     </div>
   {/if}
 </div>

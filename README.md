@@ -72,9 +72,13 @@ upgrade/rollback and known limits.
 - Delivery: `queued → pending → sent → delivered`, or `failed` with manual
   retry. `delivered` requires the receiver's ack after its durable write. No
   read receipts.
-- Emoji and stickers: an emoji picker (the device's own emoji font, with
-  search and recents), two built-in sticker packs drawn for LAN Chat, and
-  custom stickers made from a photo. Messages of 1–3 emoji show large.
+- Emoji and stickers: an emoji picker that docks under the message box (the
+  chat moves up to make room) with the device's own emoji font, search, a
+  frequently-used row, a strip that jumps between categories, and skin tones
+  (press and hold, right click, or the Menu key; the tone chosen for an emoji
+  is remembered). Two built-in sticker packs drawn for LAN Chat, and custom
+  stickers made from a photo. Messages of 1–3 emoji show large. Nothing is
+  downloaded and no animation library is used.
 - Offline delivery (direct chats): messages to someone offline wait on the
   sender's device, survive a reload, and go out in order when both are next
   online in any room. They can be cancelled while waiting. Groups and files
