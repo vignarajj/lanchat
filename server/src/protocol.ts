@@ -165,6 +165,12 @@ export interface RoomStateMessage {
   name?: string | null;
   /** True while the room is listed to people on this server (0.6). */
   visible?: boolean;
+  /**
+   * Whether this server offers the nearby-rooms list at all (the operator's
+   * `ROOM_DISCOVERY`). The app shows the owner's listing controls only when
+   * it is true, so an older server (no field) shows none.
+   */
+  discovery?: boolean;
 }
 
 /** One room in the nearby-rooms list. Deliberately carries no room code. */

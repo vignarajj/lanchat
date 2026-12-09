@@ -373,7 +373,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
 
     /** Room controls state goes to every live peer whenever it may have changed. */
     const broadcastState = (room: Room): void => {
-      broadcast(room, { type: "room", ...store.state(room) });
+      broadcast(room, { type: "room", ...store.state(room), discovery: roomDiscovery });
       markRoomsDirty();
     };
 

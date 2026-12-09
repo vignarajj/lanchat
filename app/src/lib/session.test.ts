@@ -252,11 +252,50 @@ describe("LanChatSession frame routing", () => {
 });
 
 describe("LanChatSession room controls", () => {
-  it("ignores the 0.6 name and visibility fields until the room controls use them", async () => {
+  it("keeps how the room is listed, and whether the server offers listing", async () => {
     const { session, socket } = await joinedSession();
-    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: "Lounge", visible: true });
-    expect(session.roomState).toEqual({ owner: "p2", locked: false, passcode: false });
-    expect(session.isOwner).toBe(true);
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: "Lounge", visible: true, discovery: true });
+    expect(session.roomState).toEqual({
+      owner: "p2",
+      locked: false,
+      passcode: false,
+      name: "Lounge",
+      visible: true,
+      discovery: true,
+    });
+    // An older server sends none of the 0.6 fields: listing is simply not offered.
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false });
+    expect(session.roomState).toMatchObject({ name: null, visible: false, discovery: false });
+    // Text from the server is cleaned before it can be shown.
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: " Ro\u202eom\n ", visible: true, discovery: true });
+    expect(session.roomState.name).toBe("Room");
+  });
+
+  it("lets only the owner name and list the room, and only when the server offers it", async () => {
+    const { session, socket } = await joinedSession();
+    const sent = () => socket.sent.filter((m) => m.type === "room-name" || m.type === "room-visible");
+    socket.push({ type: "room", owner: "p1", locked: false, passcode: false, name: null, visible: false, discovery: true });
+    session.setRoomName("Mine");
+    session.setRoomVisible(true);
+    expect(sent()).toEqual([]); // not the owner
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: null, visible: false, discovery: false });
+    session.setRoomVisible(true);
+    expect(sent()).toEqual([]); // the operator turned listing off
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: null, visible: false, discovery: true });
+    session.setRoomVisible(true);
+    session.setRoomName("  Design team ");
+    session.setRoomName("   ");
+    session.setRoomName(null);
+    session.setRoomName("x".repeat(41));
+    session.setRoomName("bad\nname");
+    session.setRoomVisible(false);
+    expect(sent()).toEqual([
+      { type: "room-visible", visible: true },
+      { type: "room-name", name: "Design team" },
+      { type: "room-name", name: null },
+      { type: "room-name", name: null },
+      { type: "room-visible", visible: false },
+    ]);
   });
 
   it("tracks ownership and only sends control requests as the owner", async () => {
@@ -268,7 +307,7 @@ describe("LanChatSession room controls", () => {
     expect(socket.sent.filter((m) => m.type.startsWith("room-"))).toEqual([]);
     socket.push({ type: "room", owner: "p2", locked: true, passcode: true });
     expect(session.isOwner).toBe(true);
-    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true });
+    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true, name: null, visible: false, discovery: false });
     expect(session.ownerProfileId()).toBe("alice");
     session.setRoomLocked(false);
     session.setRoomPasscode("abcd");
@@ -280,7 +319,7 @@ describe("LanChatSession room controls", () => {
       { type: "room-remove", peer: "p1" },
     ]);
     await session.leave();
-    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false });
+    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false });
   });
 
   it("leaves the room and keeps the reason when the owner removes us", async () => {

@@ -253,6 +253,63 @@ describe("SignalingClient", () => {
     expect(sockets[0]!.closed).toBe(false);
   });
 
+  it("sends the listing controls and answers to requests", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1");
+    await vi.advanceTimersByTimeAsync(0);
+    client.setRoomName("Lounge");
+    client.setRoomName(null);
+    client.setRoomVisible(true);
+    client.decideRequest("r1", true);
+    client.decideRequest("r2", false);
+    expect(sockets[0]!.sent.slice(1)).toEqual([
+      { type: "room-name", name: "Lounge" },
+      { type: "room-name", name: null },
+      { type: "room-visible", visible: true },
+      { type: "request-decide", id: "r1", approve: true },
+      { type: "request-decide", id: "r2", approve: false },
+    ]);
+  });
+
+  it("passes on join requests and their outcomes, validated and cleaned", async () => {
+    const { client, sockets } = makeClient();
+    const asked: unknown[] = [];
+    const resolved: unknown[] = [];
+    client.onJoinRequest = (r) => asked.push(r);
+    client.onJoinRequestResolved = (r) => resolved.push(r);
+    client.connect("wss://x", "ABC234", "op1");
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.push({ type: "join-request", id: "r1", nick: "zed" });
+    sockets[0]!.push({ type: "join-request", id: "", nick: "bad" });
+    sockets[0]!.push({ type: "join-request", id: "r2" });
+    sockets[0]!.push({ type: "join-request-resolved", id: "r1", outcome: "approved", by: "bob" });
+    sockets[0]!.push({ type: "join-request-resolved", id: "r1", outcome: "nonsense" });
+    expect(asked).toEqual([{ id: "r1", nick: "zed" }]);
+    expect(resolved).toEqual([{ id: "r1", outcome: "approved", by: "bob" }]);
+    expect(client.getState().state).toBe("online");
+  });
+
+  it("sends an approval token with the first join only", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1", "pid1", undefined, "tok123");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[0]!.sent[0]).toMatchObject({ type: "join", room: "ABC234", admit: "tok123" });
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.drop();
+    await vi.advanceTimersByTimeAsync(600);
+    const rejoin = sockets[1]!.sent[0] as Record<string, unknown>;
+    expect(rejoin["type"]).toBe("join");
+    expect(rejoin).not.toHaveProperty("admit");
+  });
+
+  it("does not send an admit field when there is no token", async () => {
+    const { client, sockets } = makeClient();
+    client.connect("wss://x", "ABC234", "op1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[0]!.sent[0]).not.toHaveProperty("admit");
+  });
+
   it("routes room state and sends the owner's control messages", async () => {
     const { client, sockets } = makeClient();
     const states: unknown[] = [];

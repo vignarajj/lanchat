@@ -9,6 +9,15 @@
   a member's nick. `ROOM_DISCOVERY=off` turns it off. The app screens for it
   come in later phases, so nothing changes for people yet. Protocol stays v1:
   older clients ignore the new frames.
+- **Listing controls for owners (0.6 phase C):** in People, the owner of a
+  room sees "Visible on this network" (off by default) and, once it is on, a
+  room name field (blank goes back to "<your name>'s room"). Everyone in the
+  room sees a "Listed" badge next to the code, and the footer no longer says
+  "Nothing scans your network" while the room is listed. The controls are
+  hidden when the operator has `ROOM_DISCOVERY=off` or the server is older.
+  The app also gained the client side of the list and of join requests
+  (validated frames, a separate connection for browsing, approval tokens on
+  join); the screens that use them come in phase D.
 - **Join requests, server side (0.6 phase B):** someone who has not joined
   can ask a listed room to let them in, using the list's id (never the room
   code). Any member can approve or deny, the first answer wins, and everyone

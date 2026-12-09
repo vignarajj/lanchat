@@ -892,6 +892,8 @@
               announcement={view.announcement}
               onlock={(locked) => session.setRoomLocked(locked)}
               onpasscode={(passcode) => session.setRoomPasscode(passcode)}
+              onname={(name) => session.setRoomName(name)}
+              onvisible={(visible) => session.setRoomVisible(visible)}
               onannounce={(text) => session.postAnnouncement(text)}
               onclearannounce={() => session.clearAnnouncement()}
               onremove={askRemove}

@@ -4,7 +4,8 @@
 
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
-import { PROTOCOL_VERSION, type PeerInfo } from "@protocol";
+import { PROTOCOL_VERSION, ROOM_NAME_MAX, validRoomName, type PeerInfo } from "@protocol";
+import { cleanText } from "./rooms-wire.ts";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
 import type {
@@ -59,9 +60,15 @@ export interface RoomControlsState {
   owner: string | null;
   locked: boolean;
   passcode: boolean;
+  /** The name the owner set for the nearby-rooms list, or null for the default. */
+  name: string | null;
+  /** True while the room is listed to people on this server. */
+  visible: boolean;
+  /** Whether this server offers the nearby-rooms list; false for an older server or when the operator turned it off. */
+  discovery: boolean;
 }
 
-const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false };
+const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false };
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -217,7 +224,14 @@ export class LanChatSession {
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
     this.signaling.onRoom = (msg) => {
-      this.roomState = { owner: msg.owner, locked: msg.locked, passcode: msg.passcode };
+      this.roomState = {
+        owner: msg.owner,
+        locked: msg.locked,
+        passcode: msg.passcode,
+        name: cleanText(msg.name, ROOM_NAME_MAX),
+        visible: msg.visible === true,
+        discovery: msg.discovery === true,
+      };
       this.announcements?.handleOwnerChange();
       this.emit();
     };
@@ -446,6 +460,19 @@ export class LanChatSession {
 
   setRoomPasscode(passcode: string | null): void {
     if (this.isOwner) this.signaling.setRoomPasscode(passcode);
+  }
+
+  /** Owner only. Null or blank goes back to the default name; an invalid name is not sent. */
+  setRoomName(name: string | null): void {
+    if (!this.isOwner) return;
+    const trimmed = name === null ? "" : name.trim();
+    if (trimmed.length === 0) this.signaling.setRoomName(null);
+    else if (validRoomName(trimmed)) this.signaling.setRoomName(trimmed);
+  }
+
+  /** Owner only. Needs a server that offers the list. */
+  setRoomVisible(visible: boolean): void {
+    if (this.isOwner && this.roomState.discovery) this.signaling.setRoomVisible(visible);
   }
 
   removeFromRoom(peerId: string): void {

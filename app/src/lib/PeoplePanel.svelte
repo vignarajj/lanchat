@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { PASSCODE_MAX, PASSCODE_MIN, validPasscode, type PeerInfo } from "@protocol";
+  import { PASSCODE_MAX, PASSCODE_MIN, ROOM_NAME_MAX, validPasscode, validRoomName, type PeerInfo } from "@protocol";
+  import { untrack } from "svelte";
   import type { ChannelState } from "./peer.ts";
   import type { RemotePeer } from "./messaging.ts";
   import type { RoomControlsState } from "./session.ts";
@@ -24,6 +25,8 @@
     onnewgroup,
     onlock,
     onpasscode,
+    onname,
+    onvisible,
     onannounce,
     onclearannounce,
     onremove,
@@ -42,6 +45,9 @@
     onnewgroup: () => void;
     onlock: (locked: boolean) => void;
     onpasscode: (passcode: string | null) => void;
+    /** Name for the nearby-rooms list; null or blank goes back to the default. */
+    onname: (name: string | null) => void;
+    onvisible: (visible: boolean) => void;
     onannounce: (text: string) => boolean;
     onclearannounce: () => void;
     onremove: (peerId: string, nick: string) => void;
@@ -56,6 +62,21 @@
     if (owner === selfId) return "you";
     return profiles[owner]?.nick ?? peers.find((p) => p.id === owner)?.nick ?? "";
   });
+
+  const selfNick = $derived(peers.find((p) => p.id === selfId)?.nick ?? "Your");
+  let nameDraft = $state(untrack(() => roomState.name ?? ""));
+  $effect(() => {
+    nameDraft = roomState.name ?? "";
+  });
+  const nameTrimmed = $derived(nameDraft.trim());
+  const nameChanged = $derived(nameTrimmed !== (roomState.name ?? ""));
+  const nameOk = $derived(nameTrimmed === "" || validRoomName(nameTrimmed));
+
+  function saveName(e: SubmitEvent): void {
+    e.preventDefault();
+    if (!nameChanged || !nameOk) return;
+    onname(nameTrimmed === "" ? null : nameTrimmed);
+  }
 
   let passcodeDraft = $state("");
   let editingPasscode = $state(false);
@@ -109,6 +130,14 @@
         {:else if roomState.passcode}
           <span class="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-hue-amber">
             <Icon name="lock" size={12} /> Passcode
+          </span>
+        {/if}
+        {#if roomState.visible}
+          <span
+            class="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-hue-green"
+            title="Listed by name for everyone on this network"
+          >
+            <Icon name="wifi" size={12} /> Listed
           </span>
         {/if}
       </span>
@@ -232,6 +261,59 @@
         {/if}
       </div>
 
+      {#if roomState.discovery}
+        <div class="mt-4 border-t border-line pt-4">
+          <div class="flex items-center gap-3">
+            <span class="chip size-9 {roomState.visible ? 'text-hue-green' : 'text-hue-cyan'}"><Icon name="wifi" size={18} /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-semibold" id="visible-label">Visible on this network</span>
+              <span class="block text-xs text-ink-dim">
+                {roomState.visible
+                  ? "Listed by name. Anyone here can let people who ask to join in."
+                  : "Off. Only people with the code can find this room."}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={roomState.visible}
+              aria-labelledby="visible-label"
+              class="relative h-7 w-12 shrink-0 rounded-full transition {roomState.visible ? 'bg-solid-violet' : 'bg-surface-3'}"
+              onclick={() => onvisible(!roomState.visible)}
+            >
+              <span
+                class="absolute top-1 left-1 size-5 rounded-full bg-white shadow transition {roomState.visible ? 'translate-x-5' : ''}"
+              ></span>
+            </button>
+          </div>
+          {#if roomState.visible}
+            <form class="mt-3 flex gap-2" onsubmit={saveName}>
+              <label class="sr-only" for="room-name">Room name</label>
+              <input
+                id="room-name"
+                class="min-w-0 flex-1 rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none placeholder:text-ink-faint focus:border-ink"
+                bind:value={nameDraft}
+                maxlength={ROOM_NAME_MAX}
+                placeholder={`${selfNick}'s room`}
+                autocomplete="off"
+                spellcheck="false"
+                aria-invalid={!nameOk}
+              />
+              <button
+                type="submit"
+                class="shrink-0 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+                disabled={!nameChanged || !nameOk}
+              >
+                Save
+              </button>
+            </form>
+            <p class="mt-1.5 text-[11px] text-ink-faint">
+              People on this network see the name and how many are in the room. They never see the code or who is here.
+            </p>
+          {/if}
+        </div>
+      {/if}
+
       <form class="mt-4 border-t border-line pt-4" onsubmit={postAnnouncement}>
         <div class="flex items-center gap-3">
           <span class="chip size-9 text-hue-blue"><Icon name="megaphone" size={18} /></span>
@@ -329,6 +411,11 @@
     {/each}
   </ul>
   <p class="mt-3 flex items-center gap-1.5 text-xs text-ink-faint">
-    <Icon name="lock" size={13} /> Only people in this room are listed. Nothing scans your network.
+    <Icon name="lock" size={13} />
+    {#if roomState.visible}
+      Only people in this room are listed here. The room itself is listed by name on this network.
+    {:else}
+      Only people in this room are listed. Nothing scans your network.
+    {/if}
   </p>
 </section>

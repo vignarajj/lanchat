@@ -42,7 +42,7 @@ documented separately in `payload-events.md`.
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
 | session-taken | `{type:'session-taken', message}` | this client was evicted by a duplicate-tab join |
-| room | `{type:'room', owner, locked, passcode, name?, visible?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed |
+| room | `{type:'room', owner, locked, passcode, name?, visible?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed, and `discovery` says whether the server offers the list at all (the operator's `ROOM_DISCOVERY`); the app shows the owner's listing controls only when it is `true` |
 | rooms | `{type:'rooms', rooms:[{id,name,count,capacity,state}]}` | (0.6) the whole nearby-rooms list, sent to a `discover`-ing socket at once and again after every change |
 | request-sent | `{type:'request-sent', id, ttlMs}` | (0.6) to the requester: the request reached the room's members and stays open `ttlMs` (2 minutes) |
 | join-request | `{type:'join-request', id, nick}` | (0.6) to every member when someone asks to join; sent again to a member who joins while it is still open |

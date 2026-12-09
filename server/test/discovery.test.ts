@@ -391,7 +391,7 @@ describe("nearby rooms over the wire", () => {
 
   it("includes name and visible in the room state, so members can see how the room is listed", async () => {
     const alice = await owner(on, "STATE1", "alice");
-    expect(await alice.next("room")).toMatchObject({ name: null, visible: false });
+    expect(await alice.next("room")).toMatchObject({ name: null, visible: false, discovery: true });
     alice.send({ type: "room-name", name: "Stateful" });
     expect(await alice.next("room")).toMatchObject({ name: "Stateful", visible: false });
     alice.send({ type: "room-visible", visible: true });
@@ -415,7 +415,7 @@ describe("operator switch (ROOM_DISCOVERY=off)", () => {
     const alice = await owner(off, "OFF002", "alice");
     await alice.next("room"); // the state sent on join
     alice.send({ type: "room-name", name: "Quiet" });
-    expect(await alice.next("room")).toMatchObject({ name: "Quiet", visible: false });
+    expect(await alice.next("room")).toMatchObject({ name: "Quiet", visible: false, discovery: false });
     alice.send({ type: "room-visible", visible: false });
     await alice.close();
   });
