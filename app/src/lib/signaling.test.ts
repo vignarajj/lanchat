@@ -234,6 +234,25 @@ describe("SignalingClient", () => {
     expect(sockets[0]!.closed).toBe(false);
   });
 
+  // 0.6: a newer server adds fields to the room state and sends other message
+  // types. This client (the 0.5 behaviour) must carry on, not error or drop.
+  it("tolerates the 0.6 server additions: extra room-state fields and unknown message types", async () => {
+    const { client, sockets } = makeClient();
+    const states: unknown[] = [];
+    const errors: string[] = [];
+    client.onRoom = (msg) => states.push(msg);
+    client.onError = (c) => errors.push(c);
+    client.connect("wss://x", "ABC234", "op1");
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.push({ type: "rooms", rooms: [{ id: "x", name: "Lounge", count: 1, capacity: 5, state: "open" }] });
+    sockets[0]!.push({ type: "room", owner: "p1", locked: false, passcode: false, name: "Lounge", visible: true });
+    expect(errors).toEqual([]);
+    expect(states).toEqual([{ type: "room", owner: "p1", locked: false, passcode: false, name: "Lounge", visible: true }]);
+    expect(client.getState().state).toBe("online");
+    expect(sockets[0]!.closed).toBe(false);
+  });
+
   it("routes room state and sends the owner's control messages", async () => {
     const { client, sockets } = makeClient();
     const states: unknown[] = [];

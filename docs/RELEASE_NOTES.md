@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Nearby rooms, server side (0.6 phase A):** an owner can name a room and
+  list it to everyone on this server ("Visible on this network", off by
+  default). A new `discover` request returns the live list: name, member
+  count and whether the room is open, full or closed, never the room code or
+  a member's nick. `ROOM_DISCOVERY=off` turns it off. The app screens for it
+  and join requests come in later phases, so nothing changes for people yet.
+  Protocol stays v1: older clients ignore the new frames.
 - **Emoji picker** (chat): the picker now docks under the message box
   instead of floating over the chat, and the chat moves up to make room. It
   has a category strip that jumps to a section and follows the scroll, a

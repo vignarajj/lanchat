@@ -252,6 +252,13 @@ describe("LanChatSession frame routing", () => {
 });
 
 describe("LanChatSession room controls", () => {
+  it("ignores the 0.6 name and visibility fields until the room controls use them", async () => {
+    const { session, socket } = await joinedSession();
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: "Lounge", visible: true });
+    expect(session.roomState).toEqual({ owner: "p2", locked: false, passcode: false });
+    expect(session.isOwner).toBe(true);
+  });
+
   it("tracks ownership and only sends control requests as the owner", async () => {
     const { session, socket } = await joinedSession();
     socket.push({ type: "room", owner: "p1", locked: false, passcode: false });

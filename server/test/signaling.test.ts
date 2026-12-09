@@ -348,7 +348,7 @@ describe("room controls", () => {
     const b = await connect();
     a.send(joinAs("CTRL01", "alice", "pid-ctrl-a"));
     await a.next("joined");
-    expect(await a.next("room")).toEqual({ type: "room", owner: a.id(), locked: false, passcode: false });
+    expect(await a.next("room")).toEqual({ type: "room", owner: a.id(), locked: false, passcode: false, name: null, visible: false });
     b.send(joinAs("CTRL01", "bob", "pid-ctrl-b"));
     await b.next("joined");
     expect(await b.next("room")).toMatchObject({ owner: a.id() });

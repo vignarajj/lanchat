@@ -25,6 +25,9 @@ documented separately in `payload-events.md`.
 | room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
 | room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
 | room-remove | `{type:'room-remove', peer}` | owner only; `peer` is a session id from the roster |
+| room-name | `{type:'room-name', name}` | owner only (0.6); 1–40 characters after trimming, no control or direction-override characters; `null` goes back to the default name |
+| room-visible | `{type:'room-visible', visible}` | owner only (0.6); lists or unlists the room in the nearby-rooms list |
+| discover | `{type:'discover'}` | (0.6) from a socket that has not joined a room: asks for the nearby-rooms list |
 | relay | `{type:'relay', to, kind:'sdp'\|'ice', payload}` | routed to `to` only if both peers share the room |
 
 ## Server → client
@@ -36,7 +39,8 @@ documented separately in `payload-events.md`.
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
 | session-taken | `{type:'session-taken', message}` | this client was evicted by a duplicate-tab join |
-| room | `{type:'room', owner, locked, passcode}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set |
+| room | `{type:'room', owner, locked, passcode, name?, visible?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed |
+| rooms | `{type:'rooms', rooms:[{id,name,count,capacity,state}]}` | (0.6) the whole nearby-rooms list, sent to a `discover`-ing socket at once and again after every change |
 
 ## Error codes
 
@@ -58,6 +62,8 @@ documented separately in `payload-events.md`.
 | not-owner | a control message from someone who is not the owner | error only |
 | not-in-room | a control message from a socket that is not in a room | error only |
 | bad-request | a control message with an invalid value | error only |
+| discovery-off | `discover` or `room-visible: true` while the operator has `ROOM_DISCOVERY=off` | error only |
+| in-room | `discover` from a socket that is already in a room | error only |
 | throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
@@ -75,6 +81,34 @@ documented separately in `payload-events.md`.
 - **Rooms are in-memory:** a server restart loses every room. Clients see it
   as a transport loss and hit the ≤30s bounded reconnect window, ending in the
   manual-retry (room-lost) state per plan §9.
+
+## Nearby rooms (0.6)
+
+Additive to v1, so `PROTOCOL_VERSION` stays 1. An older client ignores the
+`rooms` frame and the extra `room` fields (pinned by a test in
+`app/src/lib/signaling.test.ts`); a newer client talking to an older server
+gets `bad-frame` for `discover` and hides the panel.
+
+- **Opt-in:** a room is listed only after its owner sends
+  `room-visible: true`. The default is unlisted, so every existing way of
+  joining is unchanged.
+- **Name:** `room-name` sets the name shown; with none set the list shows
+  "<owner nick>'s room" (cut to 40 characters). The name follows ownership
+  when it passes to another member.
+- **Entry:** `id` is a random opaque listing id, unrelated to the room code;
+  `count` is the number of live members; `capacity` is 5; `state` is
+  `closed` (locked), `full` (at capacity) or `open`, with closed winning.
+  The list never contains the room code or any member's nick.
+- **List:** visible rooms that still have a live member, sorted by name
+  (case-insensitive, then id), at most 50.
+- **Delivery:** the full list goes to a socket when it sends `discover`, then
+  again after any change to a room's members, lock, name or visibility.
+  Changes are coalesced for 250 ms, and nothing is sent when the list is the
+  same as the last one sent. Joining a room stops the updates.
+- **Operator switch:** `ROOM_DISCOVERY=off` refuses `discover` and listing.
+  Naming a room and unlisting it still work.
+- Joining a listed room still needs the room code (or, from phase B, a
+  member's approval).
 
 ## Room controls (0.5)
 

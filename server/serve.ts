@@ -26,6 +26,7 @@ const key = readFileSync(path.join(certDir, "key.pem"));
 const cert = readFileSync(path.join(certDir, "cert.pem"));
 
 const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
+const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
 
 const store = new RoomStore();
 const staticHandler = serveStatic(staticDir);
@@ -36,6 +37,7 @@ const running = await startServer(store, {
   cert,
   port,
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
+  roomDiscovery,
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];
     if (url === "/health") {
@@ -50,6 +52,7 @@ const running = await startServer(store, {
           protocol: PROTOCOL_VERSION,
           rooms: store.size(),
           linkPreviews,
+          roomDiscovery,
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         }),
       );
@@ -67,6 +70,7 @@ const lanAddresses = Object.values(networkInterfaces())
 console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
 console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
 console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
+console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (owners opt in per room; set ROOM_DISCOVERY=off to disable)" : "off"}`);
 for (const address of lanAddresses) {
   console.log(`[lanchat] on the LAN: https://${address}:${running.port}`);
 }

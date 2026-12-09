@@ -8,10 +8,12 @@
 // place that can enforce them: the creator owns the room, the owner can lock
 // it, require a passcode from new joiners, and remove a member. A removed
 // profile cannot rejoin while the room exists.
-import { createHash, timingSafeEqual } from "node:crypto";
-import type { PeerInfo } from "./protocol.ts";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { PeerInfo, RoomListing } from "./protocol.ts";
 import {
+  DISCOVERY_LIST_MAX,
   MAX_ROOMS,
+  ROOM_NAME_MAX,
   OWNER_GRACE_MS,
   PASSCODE_ATTEMPTS,
   PASSCODE_WINDOW_MS,
@@ -19,6 +21,7 @@ import {
   generateRoomCode,
   validPasscode,
   validRoomCode,
+  validRoomName,
 } from "./protocol.ts";
 
 export interface RoomPeer extends PeerInfo {
@@ -44,12 +47,22 @@ export interface Room {
   members: Set<string>;
   /** Identity keys the owner removed. */
   removed: Set<string>;
+  /** Name for the nearby-rooms list, set by the owner. */
+  name?: string;
+  /** Listed to people on this server. Off by default; only the owner can turn it on. */
+  visible: boolean;
+  /** Opaque id used in the nearby-rooms list. Unrelated to the room code. */
+  listingId: string;
+  /** Nick of the current owner, for the default room name. */
+  ownerNick?: string;
 }
 
 export interface RoomState {
   owner: string | null;
   locked: boolean;
   passcode: boolean;
+  name: string | null;
+  visible: boolean;
 }
 
 export type JoinResult =
@@ -140,7 +153,17 @@ export class RoomStore {
       if (this.rooms.size >= MAX_ROOMS) {
         return { ok: false, code: "room-capacity", message: "too many active rooms" };
       }
-      room = { code, peers: new Map(), ownerKey: key, locked: false, members: new Set(), removed: new Set() };
+      room = {
+        code,
+        peers: new Map(),
+        ownerKey: key,
+        ownerNick: nick,
+        locked: false,
+        members: new Set(),
+        removed: new Set(),
+        visible: false,
+        listingId: randomBytes(8).toString("hex"),
+      };
       this.rooms.set(code, room);
     }
     let evictedId: string | undefined;
@@ -157,7 +180,10 @@ export class RoomStore {
     }
     room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
     room.members.add(key);
-    if (room.ownerKey === key) room.ownerLeftAt = undefined;
+    if (room.ownerKey === key) {
+      room.ownerLeftAt = undefined;
+      room.ownerNick = nick;
+    }
     const roster: PeerInfo[] = this.liveRoster(room);
     return evictedId
       ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
@@ -246,7 +272,55 @@ export class RoomStore {
       owner: this.ownerPeer(room)?.id ?? null,
       locked: room.locked,
       passcode: room.passcodeHash !== undefined,
+      name: room.name ?? null,
+      visible: room.visible,
     };
+  }
+
+  /** Owner sets the nearby-rooms name; null goes back to the default ("<owner>'s room"). */
+  setName(id: string, name: string | null): ControlResult {
+    if (name !== null && !validRoomName(name)) {
+      return { ok: false, code: "bad-request", message: `room name must be 1–${ROOM_NAME_MAX} characters` };
+    }
+    const owned = this.ownedBy(id);
+    if (owned.ok) owned.room.name = name === null ? undefined : name.trim();
+    return owned;
+  }
+
+  /** Owner lists or unlists the room. A room with no name is listed under the default one. */
+  setVisible(id: string, visible: boolean): ControlResult {
+    const owned = this.ownedBy(id);
+    if (owned.ok) owned.room.visible = visible;
+    return owned;
+  }
+
+  /** The name a listed room shows: the owner's choice, else "<owner nick>'s room". */
+  displayName(room: Room): string {
+    if (room.name !== undefined) return room.name;
+    const fallback = `${room.ownerNick ?? "Someone"}'s room`;
+    return [...fallback].slice(0, ROOM_NAME_MAX).join("");
+  }
+
+  /**
+   * The nearby-rooms list: visible rooms that still have a live member, by
+   * name. Carries the listing id, never the room code or any member's nick.
+   */
+  listing(): RoomListing[] {
+    const out: RoomListing[] = [];
+    for (const room of this.rooms.values()) {
+      if (!room.visible) continue;
+      const count = this.liveRoster(room).length;
+      if (count === 0) continue;
+      out.push({
+        id: room.listingId,
+        name: this.displayName(room),
+        count,
+        capacity: ROOM_MAX_PEERS,
+        state: room.locked ? "closed" : count >= ROOM_MAX_PEERS ? "full" : "open",
+      });
+    }
+    out.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
+    return out.slice(0, DISCOVERY_LIST_MAX);
   }
 
   /** The room `id` is in, if `id` is a live peer there and its owner. */
@@ -323,12 +397,23 @@ export class RoomStore {
           .sort((a, b) => a.joinedAt - b.joinedAt)[0];
         if (heir) {
           room.ownerKey = identityKey(heir.nick, heir.pid);
+          room.ownerNick = heir.nick;
           room.ownerLeftAt = undefined;
           transferred = true;
         }
       }
       if ((dropped || transferred) && this.rooms.has(room.code)) changed.push(room);
-      else if (dropped) changed.push({ code: room.code, peers: new Map(), locked: false, members: new Set(), removed: new Set() });
+      else if (dropped) {
+        changed.push({
+          code: room.code,
+          peers: new Map(),
+          locked: false,
+          members: new Set(),
+          removed: new Set(),
+          visible: false,
+          listingId: room.listingId,
+        });
+      }
     }
     return changed;
   }

@@ -56,13 +56,33 @@ export interface RoomRemoveMessage {
   peer: string;
 }
 
+/** Room owner only: set the name shown in the nearby-rooms list, or clear it (null). */
+export interface RoomNameMessage {
+  type: "room-name";
+  name: string | null;
+}
+
+/** Room owner only: list the room (by name and count, never code) to people on this server. */
+export interface RoomVisibleMessage {
+  type: "room-visible";
+  visible: boolean;
+}
+
+/** From a socket that has not joined: send the nearby-rooms list now and on every change. */
+export interface DiscoverMessage {
+  type: "discover";
+}
+
 export type ClientMessage =
   | JoinMessage
   | LeaveMessage
   | RelayMessage
   | RoomLockMessage
   | RoomPasscodeMessage
-  | RoomRemoveMessage;
+  | RoomRemoveMessage
+  | RoomNameMessage
+  | RoomVisibleMessage
+  | DiscoverMessage;
 
 export interface JoinedMessage extends PeerInfo {
   type: "joined";
@@ -107,6 +127,31 @@ export interface RoomStateMessage {
   locked: boolean;
   /** True when new joiners need a passcode. The passcode itself is never sent. */
   passcode: boolean;
+  /**
+   * The name the owner set for the nearby-rooms list, or null. Sent since
+   * 0.6; optional here because a client may be talking to an older server.
+   */
+  name?: string | null;
+  /** True while the room is listed to people on this server (0.6). */
+  visible?: boolean;
+}
+
+/** One room in the nearby-rooms list. Deliberately carries no room code. */
+export interface RoomListing {
+  /** Opaque id, unrelated to the room code. Used to ask to join (0.6 phase B). */
+  id: string;
+  name: string;
+  /** Live members. */
+  count: number;
+  capacity: number;
+  /** `closed`: locked by the owner. `full`: at capacity. */
+  state: "open" | "full" | "closed";
+}
+
+/** The whole current list, sent to a discovering socket on subscribe and on every change. */
+export interface RoomsMessage {
+  type: "rooms";
+  rooms: RoomListing[];
 }
 
 export type ServerMessage =
@@ -115,7 +160,8 @@ export type ServerMessage =
   | RelayForward
   | ErrorMessage
   | SessionTakenMessage
-  | RoomStateMessage;
+  | RoomStateMessage
+  | RoomsMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
 export const PROTOCOL_VERSION = 1;
@@ -167,6 +213,13 @@ export const PASSCODE_WINDOW_MS = 60_000;
  */
 export const OWNER_GRACE_MS = 30_000;
 
+/** Room name bounds (characters, after trimming). */
+export const ROOM_NAME_MAX = 40;
+/** Most rooms sent in one nearby-rooms list. */
+export const DISCOVERY_LIST_MAX = 50;
+/** Updates to the list are coalesced for this long, so a busy room cannot spam subscribers. */
+export const DISCOVERY_BATCH_MS = 250;
+
 /** Join errors that end the attempt; the client must not auto-retry them. */
 export const FATAL_JOIN_ERRORS = [
   "room-full",
@@ -184,6 +237,15 @@ export function validPasscode(passcode: unknown): passcode is string {
   if (typeof passcode !== "string") return false;
   const length = [...passcode.trim()].length;
   return length >= PASSCODE_MIN && length <= PASSCODE_MAX && !/[\u0000-\u001f\u007f]/.test(passcode);
+}
+
+/** Control and bidirectional-override characters, which could spoof a name. */
+const NAME_FORBIDDEN = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
+
+export function validRoomName(name: unknown): name is string {
+  if (typeof name !== "string") return false;
+  const length = [...name.trim()].length;
+  return length >= 1 && length <= ROOM_NAME_MAX && !NAME_FORBIDDEN.test(name);
 }
 
 export function codeAlphabet(): string {
@@ -250,6 +312,18 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (typeof remove.peer !== "string" || remove.peer.length === 0 || remove.peer.length > 64) return null;
       return { type: "room-remove", peer: remove.peer };
     }
+    case "room-name": {
+      const set = msg as RoomNameMessage;
+      if (set.name !== null && !validRoomName(set.name)) return null;
+      return { type: "room-name", name: set.name === null ? null : set.name.trim() };
+    }
+    case "room-visible": {
+      const set = msg as RoomVisibleMessage;
+      if (typeof set.visible !== "boolean") return null;
+      return { type: "room-visible", visible: set.visible };
+    }
+    case "discover":
+      return { type: "discover" };
     case "leave":
       return { type: "leave" };
     case "relay": {
