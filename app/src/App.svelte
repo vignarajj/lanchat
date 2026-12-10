@@ -80,6 +80,8 @@
   let files = $state<FileRecord[]>([]);
   let profiles = $state<Record<string, RemotePeer>>({});
   let online = $state(false);
+  /** Direct conversations whose person is connected, for the list's dots. */
+  let onlineChats = $state<ReadonlySet<string>>(new Set());
   let typing = $state(false);
   let tab = $state<"chats" | "groups" | "people" | "settings">("chats");
   let copied = $state(false);
@@ -287,6 +289,7 @@
     profile = session.profile;
     conversations = session.messenger?.listConversations() ?? [];
     groups = session.groupManager?.listGroups() ?? [];
+    onlineChats = new Set(conversations.filter((c) => session.messenger?.isPeerOnline(c.id)).map((c) => c.id));
     const nextProfiles: Record<string, RemotePeer> = {};
     for (const peer of session.peers) {
       const remote = session.messenger?.getPeer(peer.id);
@@ -1009,6 +1012,7 @@
               />
               <ChatList
                 conversations={chatList}
+                online={onlineChats}
                 {activeId}
                 {filter}
                 onfilter={(value) => (filter = value)}

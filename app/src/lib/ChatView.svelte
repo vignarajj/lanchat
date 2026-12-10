@@ -10,6 +10,9 @@
   import StickerView from "./StickerView.svelte";
   import FilePreview from "./FilePreview.svelte";
   import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
+  import StatusDot from "./StatusDot.svelte";
+  import { clockTime, dayLabel } from "./time.ts";
+  import { now } from "./today.svelte.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   import { screens } from "./screens.ts";
   import LoadFailed from "./LoadFailed.svelte";
@@ -222,20 +225,6 @@
       return { item, showDate, joinPrev: !showDate && sameAs(prev), joinNext: sameAs(next) };
     }),
   );
-
-  function dayLabel(ts: number): string {
-    const date = new Date(ts);
-    const today = new Date();
-    if (date.toDateString() === today.toDateString()) return "Today";
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
-  }
-
-  function clock(ts: number): string {
-    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
 
   function fileIcon(file: FileRecord): IconName {
     if (file.type.startsWith("image/")) return "image";
@@ -475,7 +464,11 @@
         {#if typing}
           <span class="font-medium text-good">typing…</span>
         {:else}
-          <span class="size-1.5 rounded-full {online ? 'bg-good' : 'bg-ink-faint'}"></span>
+          {#if group}
+            <span class="size-1.5 rounded-full {online ? 'bg-good' : 'bg-ink-faint'}"></span>
+          {:else}
+            <span class="mx-0.5 flex"><StatusDot {online} size={8} /></span>
+          {/if}
           <span class="truncate">
             {#if group}
               {group.state === "active"
@@ -562,7 +555,7 @@
       {#if row.showDate}
         <div class="my-4 flex justify-center first:mt-0">
           <span class="rounded-full bg-surface-2 px-3 py-1 text-[11px] font-medium text-ink-dim">
-            {dayLabel(item.ts)}
+            {dayLabel(item.ts, now())}
           </span>
         </div>
       {/if}
@@ -618,7 +611,7 @@
                     <Icon name="timer" size={11} stroke={2.2} />
                   </span>
                 {/if}
-                <span>{clock(message.ts)}</span>
+                <span>{clockTime(message.ts)}</span>
                 {#if out}
                   <span title={messageState(message)}>
                     <Icon name={tick(message)} size={13} stroke={2.2} />

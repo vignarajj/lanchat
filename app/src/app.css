@@ -29,6 +29,7 @@
   --color-warn: #f5c451;
   --color-good: #5fd68a;
   --color-info: #8ab4ff;
+  --color-offline: #ff9f43;
 
   /* The one filled colour: destructive buttons, white content in both themes. */
   --color-solid-bad: #c62828;
@@ -43,7 +44,19 @@
   --animate-fade: fade 160ms ease-out;
   --animate-pop: pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  @keyframes rise {
+  @keyframes beep {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
     from {
       opacity: 0;
       transform: translateY(8px);
@@ -96,6 +109,7 @@
   --color-warn: #8a5300;
   --color-good: #176b34;
   --color-info: #1d4fbf;
+  --color-offline: #e8710a;
 
   --shadow-float: 0 12px 28px -14px rgb(0 0 0 / 0.22);
 }
@@ -352,6 +366,34 @@ body {
     border-radius: 999px;
     font-size: 0.6875rem;
     font-weight: 600;
+  }
+
+  /* Presence dot; see StatusDot.svelte. */
+  .presence {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--color-good);
+    box-shadow: 0 0 0 2px var(--color-surface-0);
+  }
+
+  .presence::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    opacity: 0;
+    animation: beep 1.8s ease-out infinite;
+  }
+
+  .presence[data-state="offline"] {
+    background: var(--color-offline);
+  }
+
+  .presence[data-state="offline"]::after {
+    animation-duration: 3s;
   }
 
   /* Unread and count badge. */

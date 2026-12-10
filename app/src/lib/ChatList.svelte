@@ -2,9 +2,14 @@
   import type { Conversation } from "./storage.ts";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
+  import StatusDot from "./StatusDot.svelte";
+  import { listStamp } from "./time.ts";
+  import { now } from "./today.svelte.ts";
 
-  let { conversations, activeId, filter, kind = "chats", onfilter, onselect, onempty }: {
+  let { conversations, online, activeId, filter, kind = "chats", onfilter, onselect, onempty }: {
     conversations: Conversation[];
+    /** Ids of the direct conversations whose person is connected now. */
+    online?: ReadonlySet<string>;
     activeId: string | null;
     filter: string;
     kind?: "chats" | "groups";
@@ -16,18 +21,6 @@
   const visible = $derived(
     conversations.filter((c) => c.nick.toLowerCase().includes(filter.trim().toLowerCase())),
   );
-
-  function when(ts: number): string {
-    const date = new Date(ts);
-    const now = new Date();
-    if (date.toDateString() === now.toDateString()) {
-      return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
-  }
 </script>
 
 <div class="flex h-full min-h-0 min-w-0 flex-col">
@@ -55,18 +48,24 @@
         aria-current={activeId === conversation.id ? "true" : undefined}
         onclick={() => onselect(conversation.id)}
       >
-        <Avatar
-          avatar={conversation.avatar}
-          nick={conversation.nick}
-         
-          icon={isGroup && !conversation.avatar ? "groups" : undefined}
-          px={46}
-        />
+        <span class="relative shrink-0">
+          <Avatar
+            avatar={conversation.avatar}
+            nick={conversation.nick}
+            icon={isGroup && !conversation.avatar ? "groups" : undefined}
+            px={46}
+          />
+          {#if !isGroup}
+            <span class="absolute right-0 bottom-0 flex">
+              <StatusDot online={online?.has(conversation.id) ?? false} />
+            </span>
+          {/if}
+        </span>
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline justify-between gap-2">
             <span class="truncate font-semibold">{conversation.nick}</span>
             <span class="shrink-0 text-[11px] tabular-nums {conversation.unread > 0 ? 'font-bold text-ink' : 'text-ink-faint'}">
-              {when(conversation.lastMessageAt)}
+              {listStamp(conversation.lastMessageAt, now())}
             </span>
           </span>
           <span class="mt-0.5 flex items-center justify-between gap-2">

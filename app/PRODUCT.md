@@ -40,7 +40,8 @@ held in server memory and disappear when empty or when the server restarts.
 
 - Name: LAN Chat.
 - Interface is black and white, in a light and a dark theme.
-- Colour only carries function: errors, warnings, success and system messages.
+- Colour only carries function: errors, warnings, success, system messages and
+  whether a person is online (green) or offline (orange).
   Photos, emoji, stickers and shared files keep their own colours.
 
 ## Product Principles
