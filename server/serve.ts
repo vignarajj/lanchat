@@ -11,6 +11,7 @@ import { RoomStore } from "./src/rooms.ts";
 import { PROTOCOL_VERSION } from "./src/protocol.ts";
 import { serveStatic, startServer } from "./src/index.ts";
 import { LinkPreviewer } from "./src/link-preview.ts";
+import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
@@ -20,7 +21,21 @@ const root =
 const port = Number(process.env.PORT ?? 8443);
 const certDir = process.env.CERT_DIR ?? path.join(root, "certs");
 const staticDir = process.env.STATIC_DIR ?? path.join(root, "app", "dist");
-const version = process.env.LANCHAT_VERSION ?? "0.6.0";
+const version = process.env.LANCHAT_VERSION ?? "0.7.0";
+
+// Operator allow-list for bring-your-own-model AI assist. Empty (the default)
+// means off and the Content-Security-Policy is unchanged. A bad entry stops
+// the server here rather than being quietly dropped.
+let aiOrigins: string[];
+try {
+  aiOrigins = parseAiOrigins(process.env.AI_ORIGINS);
+} catch (error) {
+  if (error instanceof AiOriginsError) {
+    console.error(`[lanchat] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
 
 const key = readFileSync(path.join(certDir, "key.pem"));
 const cert = readFileSync(path.join(certDir, "cert.pem"));
@@ -29,7 +44,7 @@ const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off"
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
 
 const store = new RoomStore();
-const staticHandler = serveStatic(staticDir);
+const staticHandler = serveStatic(staticDir, { aiOrigins });
 const startedAt = Date.now();
 
 const running = await startServer(store, {
@@ -53,6 +68,7 @@ const running = await startServer(store, {
           rooms: store.size(),
           linkPreviews,
           roomDiscovery,
+          aiOrigins,
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         }),
       );
@@ -71,6 +87,9 @@ console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
 console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
 console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
 console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (owners opt in per room; set ROOM_DISCOVERY=off to disable)" : "off"}`);
+console.log(
+  `[lanchat] AI assist ${aiOrigins.length > 0 ? `allowed for ${aiOrigins.join(", ")}` : "off (set AI_ORIGINS to allow a model origin; see OPERATOR_RUNBOOK)"}`,
+);
 for (const address of lanAddresses) {
   console.log(`[lanchat] on the LAN: https://${address}:${running.port}`);
 }

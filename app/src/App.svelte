@@ -22,6 +22,7 @@
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
+  import { AiService } from "./lib/ai-service.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import JoinCard from "./lib/JoinCard.svelte";
   import ChatList from "./lib/ChatList.svelte";
@@ -73,6 +74,8 @@
   let hasChosenName = $state(profileSaved());
   let conversations = $state<Conversation[]>([]);
   let groups = $state<GroupRecord[]>([]);
+  // Bring-your-own-model AI assist (0.7). Off unless the operator allows it.
+  const ai = new AiService();
   let statuses = $state<StatusRecord[]>([]);
   let messages = $state<MessageRecord[]>([]);
   let files = $state<FileRecord[]>([]);
@@ -240,6 +243,7 @@
 
   onMount(() => {
     applyTheme(themePref);
+    void ai.init();
     // Opened from a "move to another device" QR code: the secret is in the
     // fragment (never sent to the server). Keep it in memory only.
     const secret = moveSecretFromHash(location.hash);
@@ -453,14 +457,31 @@
     sync();
   }
 
+  // Drafts are saved shortly after typing stops. A pending one is written at
+  // once when the person leaves the chat (another tab, another chat), so the
+  // chat they come back to never shows the older text.
+  let pendingDraft: { id: string; text: string } | null = null;
+
+  function flushDraft(): void {
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = null;
+    const pending = pendingDraft;
+    pendingDraft = null;
+    if (!pending) return;
+    // Refresh the lists after saving: a chat reopened later reads its draft
+    // from them.
+    const saving = pending.id.startsWith("grp:")
+      ? session.groupManager?.setDraft(pending.id, pending.text)
+      : session.messenger?.setDraft(pending.id, pending.text);
+    void saving?.then(sync);
+  }
+
   function saveDraft(text: string): void {
     const id = activeId;
     if (!id) return;
+    pendingDraft = { id, text };
     if (draftTimer) clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => {
-      if (id.startsWith("grp:")) void session.groupManager?.setDraft(id, text);
-      else void session.messenger?.setDraft(id, text);
-    }, 300);
+    draftTimer = setTimeout(flushDraft, 300);
   }
 
   async function attach(file: File): Promise<void> {
@@ -840,6 +861,8 @@
             <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
               {#if activeConversation}
                 <ChatView
+                  {ai}
+                  onaisettings={() => (tab = "settings")}
                   conversation={activeConversation}
                   {messages}
                   {files}
@@ -861,6 +884,7 @@
                     else session.messenger?.notifyTyping(activeId);
                   }}
                   ondraft={saveDraft}
+                  onflushdraft={flushDraft}
                   onattach={attach}
                   onaccept={acceptFile}
                   ondecline={declineFile}
@@ -947,6 +971,7 @@
               {profile}
               {themePref}
               storageWarning={view.storageWarning}
+              {ai}
               onsave={(patch) => session.updateProfile(patch)}
               ontheme={setTheme}
               onexport={exportAll}

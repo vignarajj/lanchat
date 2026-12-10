@@ -1,7 +1,64 @@
-# Release readiness — LAN Chat 0.6.0
+# Release readiness — LAN Chat 0.7.0
 
-Date: 2026-12-09 · Verdict: **PILOT CANDIDATE — release authorization
+Date: 2026-12-10 · Verdict: **PILOT CANDIDATE — release authorization
 required.** This is not a production-readiness claim.
+
+## 0.7.0 assessment
+
+0.7.0 adds the first slice of bring-your-own-model AI assist
+(`docs/ROADMAP_0.7.md`): "Improve my draft", off unless the operator sets
+`AI_ORIGINS`. Four phases on `feature/0.7`, plus the release-prep commit.
+`docs/RELEASE_NOTES.md` lists them. No storage-schema, protocol or dependency
+change (the lockfile is untouched; `package.json` files change only their
+version).
+
+- **What leaves the device:** only when the operator allows an origin, the
+  person configures a model and presses the button, the browser sends that
+  draft straight to the model. The server never sees the draft, the key or the
+  answer. With a cloud model the draft leaves the LAN; the app asks once per
+  host first.
+- **Automated checks:** 495 tests, server typecheck and svelte-check pass
+  locally (0 errors, 0 warnings). **CI has not run on this branch yet:** it
+  runs on a pull request or a push to `main`.
+- **Audits:** the network audit passes (no outside URLs in the app bundle).
+  The server makes no new outside requests. The license report is unchanged
+  (136 entries).
+- **Package:** `pnpm package` builds `release/lanchat-0.7.0.tar.gz`. The
+  bundle (built from `2aa67de`) was extracted to a fresh directory, given its
+  own new certificate and started. `verify:bundle` passed 8/8 with AI off and
+  8/8 with an allowed origin. `/health` reported 0.7.0; with AI off
+  `aiOrigins` was empty and `connect-src` was `'self' wss:` as before.
+- **Browser checks on the packaged bundle** (headless Google Chrome 158 on the
+  Mac, several browser profiles on the real server):
+
+  | Suite | Server setting | Checks passed |
+  |---|---|---|
+  | QR join (0.5) | AI off | 14 |
+  | Room controls (0.5) | AI off | 30 |
+  | Listing controls for owners (0.6 C) | AI off | 29 |
+  | Nearby rooms and approvals (0.6 D) | AI off | 35 |
+  | Nearby rooms end to end (0.6 E) | AI off | 23 |
+  | AI assist: settings, drafts, cancel, errors, consent (stub model) | AI on and off | 57 |
+  | Improve my draft in a group chat, as host and member (stub model) | AI on | 22 |
+  | Real local Ollama: model list, badges, a real rewrite | AI on | 11 |
+  | Offline delivery (0.5) | AI off | 13 |
+  | Emoji and stickers (0.5) | AI off | 21 |
+  | Previews and viewers (0.5) | AI off | 37, 1 failed (below) |
+  | Link cards, and with `LINK_PREVIEWS=off` (0.5) | AI off | 27 and 5 |
+  | Disappearing messages (0.5) | AI off | 27 |
+  | History move (0.5) | AI off | 33 |
+
+  0.6 E first stopped after 1 check when run right after 0.6 D on the same
+  server, most likely because both share the per-address limit on join
+  requests. Alone on freshly started servers it passed 23/23.
+- **Known issue, not new in 0.7:** opening a Markdown file that contains an
+  `<img onerror=…>` logs a console error in Chrome 158: the content security
+  policy blocked an inline event handler. Nothing runs and the handler is not
+  in the rendered page. The released v0.6.0 shows the same error. The cause
+  has not been pinned down.
+- **Not done on 0.7.0:** no cloud provider has been called with a real key, so
+  treat cloud models as untested. Nothing in 0.7 has run on the Pixel, Safari,
+  Firefox or Edge. The 0.5 and 0.6 device checks are also still open (below).
 
 ## 0.6.0 assessment
 
@@ -181,5 +238,12 @@ downgrade across an unreadable schema. Active rooms are lost on restart.
       and accepts that a listed room's name and head count are visible to
       anyone who can reach the server.
 - [ ] CI is green on the pull request for 0.6.0 before the tag.
+- [ ] The operator decides whether AI assist is allowed (`AI_ORIGINS`), and for
+      which model origins.
+- [ ] If a cloud origin is allowed, the owner accepts that drafts then leave
+      the LAN and that no real cloud provider has been tried.
+- [ ] Improve my draft checked on the browsers people will use, or
+      headless-only evidence accepted.
+- [ ] CI is green on the pull request for 0.7.0 before the tag.
 
 Until every box is checked, distribute only for internal evaluation.

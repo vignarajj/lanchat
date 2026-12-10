@@ -1,5 +1,40 @@
 # LAN Chat release notes
 
+## 0.7.0
+
+Built on 0.6.0. Adds bring-your-own-model AI assist, first slice: "Improve my
+draft". Off unless the operator sets `AI_ORIGINS`. See `docs/ROADMAP_0.7.md`
+for scope and design, `docs/RELEASE_READINESS.md` for the authorization
+checklist. Each phase landed as its own commit on `feature/0.7`. No
+storage-schema, protocol or dependency change.
+
+### New
+
+- **Operator gate (0.7 phase A):** `AI_ORIGINS` (default empty = off) lists the
+  model origins pages may call; the page's content security policy gains them
+  in `connect-src` and nothing else changes. Bad entries stop the server with
+  a message. `/health` reports `aiOrigins`.
+- **Settings and provider client (0.7 phase B):** Ollama and OpenAI-style
+  providers, model list, streaming, cancel, timeouts, size caps, plain error
+  messages, and a key that never appears in an error.
+- **Screens (0.7 phase C):** Settings → AI assist and an Improve my draft
+  panel in the composer, with a Local or Cloud badge, a once-per-host notice
+  before a cloud call, and a result that only fills the message box.
+- **Verification (0.7 phase D):** run against a real local Ollama from the
+  HTTPS page; Test connection can now be pressed before choosing a model, so
+  the list of models can be discovered.
+
+### Fixed
+
+- A draft typed just before leaving a chat (for example to open Settings) was
+  lost; it is now saved when the chat is left.
+
+### Not verified yet
+
+- A cloud provider with a real key. **Treat cloud models as untested:** the
+  OpenAI-style client has run against a stub server only.
+- Safari, Firefox, the Pixel and streaming through `fetch` on a phone.
+
 ## 0.6.0
 
 Built on 0.5.0. Adds nearby rooms: a person who lands on the app with no

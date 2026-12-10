@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
   import { DISAPPEAR_CHOICES, disappearLabel, type LinkCard, type Sticker } from "./wire.ts";
   import { firstLink, linkify, plainCard } from "./links.ts";
@@ -7,6 +7,8 @@
   import { emojiOnlyCount } from "./emoji.ts";
   import Avatar from "./Avatar.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
+  import ImproveDraft from "./ImproveDraft.svelte";
+  import type { AiService } from "./ai-service.ts";
   import StickerView from "./StickerView.svelte";
   import FilePreview from "./FilePreview.svelte";
   import FileViewer from "./FileViewer.svelte";
@@ -31,6 +33,7 @@
     oncancelqueued,
     ontyping,
     ondraft,
+    onflushdraft,
     onattach,
     onaccept,
     ondecline,
@@ -44,7 +47,13 @@
     onaddsticker,
     ondeletesticker,
     ontimer,
+    ai,
+    onaisettings,
   }: {
+    /** Bring-your-own-model assist (0.7). */
+    ai: AiService;
+    /** Open Settings → AI assist. */
+    onaisettings: () => void;
     conversation: Conversation;
     messages: MessageRecord[];
     files: FileRecord[];
@@ -64,6 +73,8 @@
     oncancelqueued: (messageId: string) => void;
     ontyping: () => void;
     ondraft: (text: string) => void;
+    /** Write a pending draft now; called when this view goes away or switches chat. */
+    onflushdraft: () => void;
     onattach: (file: File) => void;
     onaccept: (transferId: string) => void;
     ondecline: (transferId: string) => void;
@@ -133,6 +144,28 @@
 
   let pickerOpen = $state(false);
   let pickerButton = $state<HTMLButtonElement | null>(null);
+
+  // "Improve my draft" appears only when the operator has allowed a model
+  // origin; nothing about it shows on a server that has AI assist off.
+  let improveOpen = $state(false);
+  let aiRev = $state(0);
+  $effect(() => ai.subscribe(() => aiRev++));
+  const aiOffered = $derived.by(() => {
+    void aiRev;
+    const status = ai.status();
+    return status !== "off" && status !== "checking";
+  });
+
+  function useImproved(value: string): void {
+    text = value;
+    ondraft(text);
+    improveOpen = false;
+    const el = composer;
+    queueMicrotask(() => {
+      el?.focus({ preventScroll: true });
+      el?.setSelectionRange(value.length, value.length);
+    });
+  }
 
   function closePicker(): void {
     pickerOpen = false;
@@ -229,6 +262,8 @@
   const canWrite = $derived(online || !group);
 
   let text = $state(untrack(() => conversation.draft ?? ""));
+  // Leaving this chat (another tab, or the view closing) saves the draft now.
+  onDestroy(() => onflushdraft());
   let currentConversation = untrack(() => conversation.id);
   let scroller = $state<HTMLDivElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
@@ -248,7 +283,9 @@
 
   $effect(() => {
     if (conversation.id !== currentConversation) {
+      onflushdraft();
       currentConversation = conversation.id;
+      improveOpen = false;
       text = conversation.draft ?? "";
     }
   });
@@ -309,6 +346,7 @@
     if (link && link !== removedLink) card = draftLink === link && draftCard ? draftCard : plainCard(link);
     stopLinkFetch();
     removedLink = null;
+    improveOpen = false;
     text = "";
     ondraft("");
     onsend(value, card);
@@ -730,6 +768,20 @@
         </button>
       </div>
     {/if}
+    {#if improveOpen}
+      {#key conversation.id}
+        <ImproveDraft
+          {ai}
+          draft={text}
+          onuse={useImproved}
+          onclose={() => {
+            improveOpen = false;
+            composer?.focus({ preventScroll: true });
+          }}
+          onsettings={onaisettings}
+        />
+      {/key}
+    {/if}
     <div class="relative flex items-end gap-2">
       <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
       <button
@@ -753,6 +805,18 @@
       >
         <Icon name={pickerOpen ? "keyboard" : "smile"} size={20} />
       </button>
+      {#if aiOffered}
+        <button
+          class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
+          disabled={!canWrite || (text.trim() === "" && !improveOpen)}
+          title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
+          aria-label="Improve my draft"
+          aria-expanded={improveOpen}
+          onclick={() => (improveOpen = !improveOpen)}
+        >
+          <Icon name="sparkles" size={20} />
+        </button>
+      {/if}
       <textarea
         bind:this={composer}
         class="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-line bg-surface-1 px-4 py-2.5 text-[15px] transition outline-none placeholder:text-ink-faint focus:border-ink-faint disabled:opacity-50"

@@ -115,6 +115,28 @@ upgrade/rollback and known limits.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct
   room-peer delivery, late-join requests while the author is online.
 
+## AI assist (0.7, off by default)
+
+"Improve my draft" rewrites what you typed (fix grammar, shorter, friendlier,
+more formal) with a model you choose. It is off until the person who runs the
+server allows a model address with `AI_ORIGINS` (see `docs/OPERATOR_RUNBOOK.md`).
+
+- Your browser calls the model directly; the LAN Chat server never sees a draft,
+  an API key or an answer. Nothing is read until you press the button, and the
+  result only fills the message box: you decide whether to send it.
+- Settings → AI assist: choose Ollama (on this device) or a cloud model with an
+  OpenAI-style API, press Test connection, pick a model. A **Local** or
+  **Cloud · host** badge shows where your draft goes; a cloud target asks once
+  per host before the first draft is sent. An Ollama model that is routed to a
+  cloud (its list shows a remote host) is badged Cloud.
+- A key is kept in memory unless you tick "Remember on this device", and is
+  never part of a history export or the move QR.
+- Ollama: from a page opened as `https://localhost:…` it works as is. From the
+  LAN address, start Ollama with `OLLAMA_ORIGINS=https://<lan-ip>:<port>`.
+  On a phone `localhost` is the phone, so use a cloud model there.
+
+Scope and design: `docs/ROADMAP_0.7.md`.
+
 ## Room lifecycle
 
 - joining a room stakes a 6-char code; first joiner creates it in memory
