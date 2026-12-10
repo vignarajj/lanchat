@@ -41,10 +41,21 @@ version).
   | AI assist: settings, drafts, cancel, errors, consent (stub model) | AI on and off | 57 |
   | Improve my draft in a group chat, as host and member (stub model) | AI on | 22 |
   | Real local Ollama: model list, badges, a real rewrite | AI on | 11 |
+  | Offline delivery (0.5) | AI off | 13 |
+  | Emoji and stickers (0.5) | AI off | 21 |
+  | Previews and viewers (0.5) | AI off | 37, 1 failed (below) |
+  | Link cards, and with `LINK_PREVIEWS=off` (0.5) | AI off | 27 and 5 |
+  | Disappearing messages (0.5) | AI off | 27 |
+  | History move (0.5) | AI off | 33 |
 
   0.6 E first stopped after 1 check when run right after 0.6 D on the same
   server, most likely because both share the per-address limit on join
   requests. Alone on freshly started servers it passed 23/23.
+- **Known issue, not new in 0.7:** opening a Markdown file that contains an
+  `<img onerror=…>` logs a console error in Chrome 158: the content security
+  policy blocked an inline event handler. Nothing runs and the handler is not
+  in the rendered page. The released v0.6.0 shows the same error. The cause
+  has not been pinned down.
 - **Not done on 0.7.0:** no cloud provider has been called with a real key, so
   treat cloud models as untested. Nothing in 0.7 has run on the Pixel, Safari,
   Firefox or Edge. The 0.5 and 0.6 device checks are also still open (below).
