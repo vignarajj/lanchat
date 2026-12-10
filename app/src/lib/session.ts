@@ -376,6 +376,10 @@ export class LanChatSession {
           }
           this.emit();
         },
+        onBatch: (_batch, peerId) => {
+          const peer = this.messenger?.getPeer(peerId);
+          if (peer) void this.messenger?.openDirect(peer.profileId, peer.nick, peer.avatar).then(() => this.emit());
+        },
         onComplete: () => this.emit(),
         onStorageError: (op, error) => this.storageError(op, error),
         onNotice: (text) => this.notice(text),
@@ -892,6 +896,19 @@ export class LanChatSession {
         if (this.pairs.get(peer.id)?.channelState === "open") this.messenger.announce(peer.id);
       }
     }
+    this.emit();
+  }
+
+  /** Several files to one person with one question for them. */
+  async sendFiles(conversationId: string, files: { source: FileSource; blob?: Blob }[]): Promise<FileRecord[]> {
+    const peerId = this.messenger?.peerIdForConversation(conversationId);
+    if (!peerId || !this.files) throw new Error("peer is offline");
+    return this.files.sendBatch(conversationId, peerId, files);
+  }
+
+  answerBatch(batchId: string, accept: boolean): void {
+    if (accept) this.files?.acceptBatch(batchId);
+    else this.files?.declineBatch(batchId);
     this.emit();
   }
 

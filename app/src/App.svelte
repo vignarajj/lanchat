@@ -37,6 +37,7 @@
   import Icon, { type IconName } from "./lib/Icon.svelte";
   import Logo from "./lib/Logo.svelte";
   import Avatar from "./lib/Avatar.svelte";
+  import type { IncomingBatch } from "./lib/files.ts";
   import FileOfferCard from "./lib/FileOfferCard.svelte";
 
   const session = new LanChatSession({
@@ -59,6 +60,7 @@
     taken: string;
     storageWarning: string;
     offers: FileRecord[];
+    batches: IncomingBatch[];
     log: string[];
     roomState: RoomControlsState;
     announcement: Announcement | null;
@@ -183,9 +185,18 @@
       (a, b) => b.lastMessageAt - a.lastMessageAt || b.updatedAt - a.updatedAt,
     ),
   );
+  // One question at a time: a batch first, then single files.
+  const batch = $derived(view.batches[0] ?? null);
   const offer = $derived(view.offers[0] ?? null);
+  const incoming = $derived(
+    batch
+      ? { id: batch.id, conversationId: batch.conversationId, files: batch.files, refused: batch.refused }
+      : offer
+        ? { id: offer.id, conversationId: offer.conversationId, files: [offer], refused: [] }
+        : null,
+  );
   const offerFrom = $derived(
-    offer ? (chatList.find((c) => c.id === offer.conversationId)?.nick ?? "") : "",
+    incoming ? (chatList.find((c) => c.id === incoming.conversationId)?.nick ?? "") : "",
   );
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
@@ -233,6 +244,7 @@
       taken: session.taken,
       storageWarning: session.storageWarning,
       offers: session.offers,
+      batches: session.files?.pendingBatches ?? [],
       log: session.log,
       roomState: session.roomState,
       announcement: session.announcements?.current ?? null,
@@ -618,6 +630,13 @@
       notice = error instanceof Error ? error.message : String(error);
     }
     sync();
+  }
+
+  async function answerIncoming(id: string, accept: boolean): Promise<void> {
+    if (id === batch?.id) {
+      session.answerBatch(id, accept);
+      sync();
+    } else await (accept ? acceptFile(id) : declineFile(id));
   }
 
   async function acceptFile(id: string): Promise<void> {
@@ -1038,8 +1057,8 @@
                     selfId={view.self.id}
                     {online}
                     {typing}
-                    attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
-                      (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
+                    attachDisabled={!!activeId?.startsWith("grp:") &&
+                      session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined}
                     onback={() => (mobileChat = false)}
                     onsend={send}
                     onlinkpreview={(url, signal) => fetchLinkCard(url, { signal })}
@@ -1204,8 +1223,14 @@
   </div>
 {/if}
 
-{#if offer}
-  <FileOfferCard {offer} from={offerFrom} onaccept={acceptFile} ondecline={declineFile} />
+{#if incoming}
+  <FileOfferCard
+    files={incoming.files}
+    refused={incoming.refused}
+    from={offerFrom}
+    onaccept={() => answerIncoming(incoming.id, true)}
+    ondecline={() => answerIncoming(incoming.id, false)}
+  />
 {/if}
 
 {#if showStatusComposer}

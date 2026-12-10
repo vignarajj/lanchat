@@ -96,7 +96,7 @@ upgrade/rollback and known limits.
   instead, skipping anything already there. File bytes stay on the old
   device.
 - Files: no app limit between computers, 100 MiB on phones, 25 MiB in groups;
-  ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
+  ≤16 KiB chunks, consent before bytes, 5 min offer expiry,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
   from zero. Completed files have an explicit Download action.
 - Previews: completed pictures show inline and open full size; video and

@@ -71,7 +71,7 @@ online. You host the group, so it ends if you leave.
 
 | To | Do this |
 |---|---|
-| Send a file or photo | Press the paperclip. The other person must press **Accept** within 60 seconds. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
+| Send a file or photo | Press the paperclip. The other person must press **Accept** within 5 minutes. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
 | Open or keep a received file | **Open** shows pictures, PDFs and Markdown. **Save** downloads it. |
 | Send emoji or a sticker | Press the smiley. You can make a sticker from your own photo. |
 | Make messages disappear | Press the timer: 5 minutes to 7 days. One-to-one chats only. |

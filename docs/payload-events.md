@@ -41,7 +41,9 @@ messages and files are not queued.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| file-offer | `{…,id:transferId,name,size,fileType,chunkSize,totalChunks,ttl?}` | The receiver sets the size limit (phones 100 MiB, computers none; without disk storage 100 MiB) and declines with the reason; files over 25 MiB are written to private disk storage. Chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
+| file-offer | `{…,id:transferId,name,size,fileType,chunkSize,totalChunks,ttl?}` | The receiver sets the size limit (phones 100 MiB, computers none; without disk storage 100 MiB) and declines with the reason; files over 25 MiB are written to private disk storage. Chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 5 min. No bytes before accept. `ttl` marks a disappearing file. |
+| file-batch | `{…,id:batchId,files:[{id,name,size,fileType}]}` | One question for up to 100 files. Each file's own `file-offer` follows later under the same `id`, and is taken without asking only if name, size and type match, once. |
+| file-batch-reply | `{…,id:batchId,accepted:[id],refused:[{id,reason}]}` | Answer to a batch. The sender offers the accepted files one at a time; `file-cancel` with the batch or a file id withdraws it. |
 | file-accept | `{…,id:transferId}` | Receiver consent. |
 | file-decline | `{…,id:transferId,reason}` | Receiver declines, is busy, or cannot store. |
 | file-cancel | `{…,id:transferId,reason}` | Either side cancels; partial data is dropped. |

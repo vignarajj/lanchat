@@ -1,7 +1,10 @@
 // Bounded direct file transfer (plan §9 Phase 3).
 //
-// - offer precedes bytes; receiver consent required; offers expire in 60 s
-// - ≤25 MiB, ≤16 KiB chunks, one outgoing + one incoming transfer at a time
+// - offer precedes bytes; receiver consent required; offers expire in 5 min
+// - several files are one question (file-batch); only the files named in an
+//   accepted batch are then taken without asking, each once
+// - ≤16 KiB chunks; one transfer at a time per person in each direction, the
+//   rest wait their turn
 // - bounded backpressure: one chunk read/queued at a time, bounded channel
 //   buffer, yielding so chat frames stay responsive; the sender also waits
 //   for the receiver's progress, so a slow disk does not fill its memory
@@ -24,8 +27,8 @@ import { paceAfter, ProgressThrottle, SendPacer, yieldTask } from "./progress.ts
 import {
   CHUNK_BYTES,
   FILE_TYPE_FALLBACK,
+  MAX_BATCH_FILES,
   MAX_FILE_BYTES,
-  OFFER_TTL_MS,
   conversationIdFor,
   decodeChunk,
   decodeFrame,
@@ -37,6 +40,9 @@ import {
   validOfferShape,
   validSha256,
   validTtl,
+  type BatchFile,
+  type FileBatchFrame,
+  type FileBatchReplyFrame,
   type FileOfferFrame,
 } from "./wire.ts";
 
@@ -49,6 +55,10 @@ const CHUNKS_PER_READ = 64;
 export const TRANSFER_ACK_BYTES = 4 * 1024 * 1024;
 export const TRANSFER_STALL_MS = 30_000;
 const PROGRESS_PERSIST_EVERY = 32;
+/** How long a person has to answer. */
+export const DIRECT_OFFER_TTL_MS = 5 * 60_000;
+/** Unanswered batches one person may have waiting. */
+const PENDING_BATCHES_PER_PEER = 5;
 
 export interface FileSource {
   name: string;
@@ -67,9 +77,26 @@ export interface FileTransport {
   maxMessageSize(peerId: string): number;
 }
 
+export interface OutgoingFile {
+  source: FileSource;
+  blob?: Blob;
+}
+
+/** A batch put to this person, until they have answered. */
+export interface IncomingBatch {
+  id: string;
+  peerId: string;
+  conversationId: string;
+  files: { id: string; name: string; size: number; type: string }[];
+  /** Files this device cannot take, with why. */
+  refused: { id: string; name: string; size: number; reason: string }[];
+  expiresAt: number;
+}
+
 export interface FileManagerEvents {
   onChange?: () => void;
   onOffer?: (file: FileRecord, peerId: string) => void;
+  onBatch?: (batch: IncomingBatch, peerId: string) => void;
   onComplete?: (file: FileRecord) => void;
   onStorageError?: (operation: string, error: unknown) => void;
   onNotice?: (text: string) => void;
@@ -117,6 +144,13 @@ interface Outgoing {
   wake?: () => void;
 }
 
+/** An accepted batch: the offers still expected from it. */
+interface Expected {
+  peerId: string;
+  conversationId: string;
+  files: Map<string, BatchFile>;
+}
+
 interface Incoming {
   record: FileRecord;
   peerId: string;
@@ -153,8 +187,14 @@ export class FileTransferManager {
 
   private outgoing = new Map<string, Outgoing>();
   private incoming = new Map<string, Incoming>();
-  private activeOutgoing: string | null = null;
-  private activeIncoming: string | null = null;
+  /** One transfer at a time per person, in each direction (peer → transfer). */
+  private activeOutgoing = new Map<string, string>();
+  private activeIncoming = new Map<string, string>();
+  /** Transfers waiting for their turn, per person. */
+  private queues = new Map<string, string[]>();
+  private sentBatches = new Map<string, { peerId: string; ids: string[] }>();
+  private asked = new Map<string, IncomingBatch & { manifest: Map<string, BatchFile> }>();
+  private expected = new Map<string, Expected>();
   private offerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private stallTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private completeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -182,17 +222,23 @@ export class FileTransferManager {
   /** True while bytes are moving, so leaving the page would break something. */
   get transferring(): boolean {
     return (
+      [...this.queues.values()].some((queue) => queue.length > 0) ||
       [...this.outgoing.values()].some((o) => o.record.state === "sending" || o.record.state === "waiting") ||
       [...this.incoming.values()].some((i) => i.record.state === "receiving")
     );
   }
 
   get activeOutgoingId(): string | null {
-    return this.activeOutgoing;
+    return this.activeOutgoing.values().next().value ?? null;
   }
 
   get activeIncomingId(): string | null {
-    return this.activeIncoming;
+    return this.activeIncoming.values().next().value ?? null;
+  }
+
+  /** Batches waiting for this person's answer, newest first. */
+  get pendingBatches(): IncomingBatch[] {
+    return [...this.asked.values()].map(({ manifest: _manifest, ...batch }) => batch).reverse();
   }
 
   record(id: string): FileRecord | undefined {
@@ -205,19 +251,66 @@ export class FileTransferManager {
     source: FileSource,
     blob?: Blob,
   ): Promise<FileRecord> {
-    if (this.activeOutgoing) throw new Error("another outgoing transfer is active");
-    if (!this.transport.isOpen(peerId)) throw new Error("peer is offline");
-    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > this.maxSendBytes) {
-      throw new Error(`file is over the ${formatBytes(this.maxSendBytes)} limit`);
+    this.checkSendable(peerId, [source]);
+    const outgoing = await this.prepare(conversationId, peerId, { source, blob });
+    this.enqueue(peerId, outgoing.record.id);
+    this.startNext(peerId);
+    this.emitChange();
+    return outgoing.record;
+  }
+
+  /** Several files with one question for the receiver. */
+  async sendBatch(conversationId: string, peerId: string, files: OutgoingFile[]): Promise<FileRecord[]> {
+    if (files.length === 1) return [await this.sendFile(conversationId, peerId, files[0]!.source, files[0]!.blob)];
+    if (files.length === 0 || files.length > MAX_BATCH_FILES) {
+      throw new Error(`send between 1 and ${MAX_BATCH_FILES} files at a time`);
     }
-    const name = sanitizeFileName(source.name);
-    const type = safeFileType(source.type);
+    this.checkSendable(peerId, files.map((f) => f.source));
+    const prepared: Outgoing[] = [];
+    for (const file of files) prepared.push(await this.prepare(conversationId, peerId, file));
+
+    const id = randomId();
+    this.sentBatches.set(id, { peerId, ids: prepared.map((o) => o.record.id) });
+    const sent = this.transport.send(
+      peerId,
+      encodeFrame({
+        v: 1,
+        kind: "file-batch",
+        room: this.room,
+        conversationId,
+        sender: this.profile.id,
+        id,
+        ts: this.now(),
+        files: prepared.map(({ record }) => ({ id: record.id, name: record.name, size: record.size, fileType: record.type })),
+      }),
+    );
+    if (!sent) {
+      this.sentBatches.delete(id);
+      for (const outgoing of prepared) await this.failOutgoing(outgoing, "disconnected");
+    } else if (this.sentBatches.has(id)) {
+      this.setTimer(this.offerTimers, id, DIRECT_OFFER_TTL_MS, () => this.expireSentBatch(id));
+    }
+    this.emitChange();
+    return prepared.map((o) => o.record);
+  }
+
+  private checkSendable(peerId: string, sources: FileSource[]): void {
+    if (!this.transport.isOpen(peerId)) throw new Error("peer is offline");
+    for (const source of sources) {
+      if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > this.maxSendBytes) {
+        throw new Error(`${sanitizeFileName(source.name)} is over the ${formatBytes(this.maxSendBytes)} limit`);
+      }
+    }
     const negotiated = this.transport.maxMessageSize(peerId);
     if (negotiated > 0 && negotiated <= 256) throw new Error("channel message limit too small");
+  }
+
+  /** Record one file that is going to be sent. */
+  private async prepare(conversationId: string, peerId: string, file: OutgoingFile): Promise<Outgoing> {
+    const { source, blob } = file;
+    const negotiated = this.transport.maxMessageSize(peerId);
     const chunkSize =
       negotiated > 0 ? Math.max(1, Math.min(CHUNK_BYTES, negotiated - 64)) : CHUNK_BYTES;
-    const totalChunks = expectedChunks(source.size, chunkSize);
-
     const now = this.now();
     const chatTtl = this.ttlFor(conversationId);
     const ttl = validTtl(chatTtl) ? chatTtl : undefined;
@@ -225,12 +318,12 @@ export class FileTransferManager {
       id: randomId(),
       conversationId,
       direction: "out",
-      name,
+      name: sanitizeFileName(source.name),
       size: source.size,
-      type,
+      type: safeFileType(source.type),
       sha256: "",
       chunkSize,
-      totalChunks,
+      totalChunks: expectedChunks(source.size, chunkSize),
       state: "offering",
       progress: 0,
       createdAt: now,
@@ -243,7 +336,6 @@ export class FileTransferManager {
       this.events.onStorageError?.("putFile", error);
       throw new Error("could not store outgoing file metadata");
     }
-
     const outgoing: Outgoing = {
       record,
       peerId,
@@ -256,31 +348,224 @@ export class FileTransferManager {
       acked: 0,
     };
     this.outgoing.set(record.id, outgoing);
-    this.activeOutgoing = record.id;
-
-    const offer: FileOfferFrame = {
-      v: 1,
-      kind: "file-offer",
-      room: this.room,
-      conversationId,
-      sender: this.profile.id,
-      id: record.id,
-      ts: now,
-      name,
-      size: record.size,
-      fileType: type,
-      chunkSize,
-      totalChunks,
-      ...(ttl ? { ttl } : {}),
-    };
-    if (!this.transport.send(peerId, encodeFrame(offer))) {
-      await this.failOutgoing(outgoing, "disconnected");
-      return record;
-    }
-    this.armOfferTimer(record.id);
     if (record.expiresAt !== undefined) this.events.onExpiry?.(record.expiresAt);
+    return outgoing;
+  }
+
+  private enqueue(peerId: string, id: string): void {
+    const queue = this.queues.get(peerId);
+    if (queue) queue.push(id);
+    else this.queues.set(peerId, [id]);
+  }
+
+  /** Offer the next waiting file, if that person is free. */
+  private startNext(peerId: string): void {
+    if (this.activeOutgoing.has(peerId)) return;
+    const queue = this.queues.get(peerId) ?? [];
+    while (queue.length > 0) {
+      const outgoing = this.outgoing.get(queue.shift()!);
+      // Cancelled while it waited.
+      if (!outgoing || outgoing.record.state !== "offering") continue;
+      const { record } = outgoing;
+      this.activeOutgoing.set(peerId, record.id);
+      const offer: FileOfferFrame = {
+        v: 1,
+        kind: "file-offer",
+        room: this.room,
+        conversationId: record.conversationId,
+        sender: this.profile.id,
+        id: record.id,
+        ts: this.now(),
+        name: record.name,
+        size: record.size,
+        fileType: record.type,
+        chunkSize: record.chunkSize,
+        totalChunks: record.totalChunks,
+        ...(record.ttl ? { ttl: record.ttl } : {}),
+      };
+      // Armed first: the answer may arrive while the offer is being sent.
+      this.armOfferTimer(record.id);
+      if (!this.transport.send(peerId, encodeFrame(offer))) void this.failOutgoing(outgoing, "disconnected");
+      return;
+    }
+  }
+
+  private expireSentBatch(id: string): void {
+    const batch = this.sentBatches.get(id);
+    if (!batch) return;
+    this.sentBatches.delete(id);
+    const [first] = batch.ids;
+    const conversationId = first ? this.outgoing.get(first)?.record.conversationId : undefined;
+    if (conversationId) this.sendCancel(batch.peerId, conversationId, id, "offer expired");
+    for (const fileId of batch.ids) {
+      const outgoing = this.outgoing.get(fileId);
+      if (outgoing && outgoing.record.state === "offering") void this.cancelOutgoing(outgoing, "offer expired", false);
+    }
+  }
+
+  private handleBatchReply(peerId: string, frame: FileBatchReplyFrame): void {
+    const batch = this.sentBatches.get(frame.id);
+    if (!batch || batch.peerId !== peerId) return;
+    this.sentBatches.delete(frame.id);
+    this.clearTimer(this.offerTimers, frame.id);
+    const accepted = new Set(frame.accepted);
+    const reasons = new Map(frame.refused.map((r) => [r.id, r.reason]));
+    for (const fileId of batch.ids) {
+      const outgoing = this.outgoing.get(fileId);
+      if (!outgoing || outgoing.record.state !== "offering") continue;
+      if (accepted.has(fileId)) {
+        this.enqueue(peerId, fileId);
+        continue;
+      }
+      outgoing.cancelled = true;
+      outgoing.record.state = "declined";
+      outgoing.record.error = reasons.get(fileId) ?? "declined";
+      outgoing.record.updatedAt = this.now();
+      void this.persistFile(outgoing.record);
+    }
+    this.startNext(peerId);
     this.emitChange();
-    return record;
+  }
+
+  // ---- receiving a batch ----
+
+  private async handleBatch(peerId: string, frame: FileBatchFrame): Promise<void> {
+    if (this.asked.has(frame.id) || this.expected.has(frame.id)) return;
+    const files: IncomingBatch["files"] = [];
+    const refused: IncomingBatch["refused"] = [];
+    const manifest = new Map<string, BatchFile>();
+    const waiting = [...this.asked.values()].filter((b) => b.peerId === peerId).length;
+    // Disk space is shared, so each file is checked against what is left.
+    let spoken = 0;
+    for (const file of frame.files) {
+      const name = sanitizeFileName(file.name);
+      let reason = waiting >= PENDING_BATCHES_PER_PEER ? "busy" : await this.refusal(file.size, spoken);
+      if (!reason && (this.incoming.has(file.id) || (await this.storage.getFile(file.id).catch(() => undefined)))) {
+        reason = "busy";
+      }
+      if (reason) {
+        refused.push({ id: file.id, name, size: file.size, reason });
+        continue;
+      }
+      if (file.size > this.memoryBytes) spoken += file.size;
+      manifest.set(file.id, file);
+      files.push({ id: file.id, name, size: file.size, type: safeFileType(file.fileType) });
+    }
+    const batch = {
+      id: frame.id,
+      peerId,
+      conversationId: frame.conversationId,
+      files,
+      refused,
+      expiresAt: this.now() + DIRECT_OFFER_TTL_MS,
+      manifest,
+    };
+    if (files.length === 0) {
+      this.sendBatchReply(batch, [], refused);
+      this.events.onNotice?.(`Refused ${refused.length} file${refused.length === 1 ? "" : "s"}: ${refused[0]!.reason}.`);
+      return;
+    }
+    this.asked.set(frame.id, batch);
+    this.setTimer(this.offerTimers, frame.id, DIRECT_OFFER_TTL_MS, () => this.declineBatch(frame.id, "expired"));
+    this.events.onBatch?.(batch, peerId);
+    this.emitChange();
+  }
+
+  /** Receiver consent for every file in the batch that this device can take. */
+  acceptBatch(batchId: string): void {
+    const batch = this.asked.get(batchId);
+    if (!batch) return;
+    this.asked.delete(batchId);
+    this.clearTimer(this.offerTimers, batchId);
+    this.expected.set(batchId, {
+      peerId: batch.peerId,
+      conversationId: batch.conversationId,
+      files: batch.manifest,
+    });
+    this.sendBatchReply(batch, [...batch.manifest.keys()], batch.refused);
+    this.emitChange();
+  }
+
+  declineBatch(batchId: string, reason = "declined"): void {
+    const batch = this.asked.get(batchId);
+    if (!batch) return;
+    this.asked.delete(batchId);
+    this.clearTimer(this.offerTimers, batchId);
+    this.sendBatchReply(batch, [], [...batch.files.map((f) => ({ id: f.id, reason })), ...batch.refused]);
+    this.emitChange();
+  }
+
+  private sendBatchReply(
+    batch: { id: string; peerId: string; conversationId: string },
+    accepted: string[],
+    refused: { id: string; reason: string }[],
+  ): void {
+    this.transport.send(
+      batch.peerId,
+      encodeFrame({
+        v: 1,
+        kind: "file-batch-reply",
+        room: this.room,
+        conversationId: batch.conversationId,
+        sender: this.profile.id,
+        id: batch.id,
+        ts: this.now(),
+        accepted,
+        refused: refused.map(({ id, reason }) => ({ id, reason })),
+      }),
+    );
+  }
+
+  /** True when this offer is one the person already agreed to in a batch. */
+  private claimExpected(peerId: string, frame: FileOfferFrame): boolean {
+    for (const [batchId, batch] of this.expected) {
+      if (batch.peerId !== peerId || batch.conversationId !== frame.conversationId) continue;
+      const file = batch.files.get(frame.id);
+      if (!file) continue;
+      batch.files.delete(frame.id);
+      if (batch.files.size === 0) this.expected.delete(batchId);
+      return file.name === frame.name && file.size === frame.size && file.fileType === frame.fileType;
+    }
+    return false;
+  }
+
+  /** The sender withdrew a whole batch, or one file of it. */
+  private forgetFromBatches(peerId: string, id: string): void {
+    for (const batches of [this.asked, this.expected] as const) {
+      for (const [batchId, batch] of batches) {
+        if (batch.peerId !== peerId) continue;
+        if (batchId === id) {
+          batches.delete(batchId);
+          this.clearTimer(this.offerTimers, batchId);
+          this.emitChange();
+        } else if ("manifest" in batch && batch.manifest.delete(id)) {
+          batch.files = batch.files.filter((f) => f.id !== id);
+          if (batch.files.length === 0) {
+            batches.delete(batchId);
+            this.clearTimer(this.offerTimers, batchId);
+          }
+          this.emitChange();
+        } else if (!("manifest" in batch)) {
+          batch.files.delete(id);
+        }
+      }
+    }
+  }
+
+  private setTimer(
+    map: Map<string, ReturnType<typeof setTimeout>>,
+    id: string,
+    ms: number,
+    run: () => void,
+  ): void {
+    this.clearTimer(map, id);
+    map.set(
+      id,
+      setTimeout(() => {
+        map.delete(id);
+        run();
+      }, ms),
+    );
   }
 
   private armOfferTimer(id: string): void {
@@ -298,7 +583,7 @@ export class FileTransferManager {
         if (incoming && incoming.record.state === "waiting") {
           this.declineIncoming(incoming, "expired");
         }
-      }, OFFER_TTL_MS),
+      }, DIRECT_OFFER_TTL_MS),
     );
   }
 
@@ -306,11 +591,12 @@ export class FileTransferManager {
   async accept(transferId: string): Promise<void> {
     const incoming = this.incoming.get(transferId);
     if (!incoming || incoming.record.state !== "waiting") return;
-    if (this.activeIncoming && this.activeIncoming !== transferId) {
+    const busy = this.activeIncoming.get(incoming.peerId);
+    if (busy && busy !== transferId) {
       this.declineIncoming(incoming, "busy");
       return;
     }
-    this.activeIncoming = transferId;
+    this.activeIncoming.set(incoming.peerId, transferId);
     this.clearTimer(this.offerTimers, transferId);
     incoming.record.state = "receiving";
     incoming.record.updatedAt = this.now();
@@ -418,16 +704,16 @@ export class FileTransferManager {
     outgoing.record.error = reason;
     outgoing.record.updatedAt = this.now();
     if (notify && this.transport.isOpen(outgoing.peerId)) {
-      this.sendControl(outgoing.peerId, {
-        v: 1,
-        kind: "file-cancel",
-        room: this.room,
-        conversationId: outgoing.record.conversationId,
-        sender: this.profile.id,
-        id: outgoing.record.id,
-        ts: this.now(),
-        reason,
-      });
+      this.sendCancel(outgoing.peerId, outgoing.record.conversationId, outgoing.record.id, reason);
+    }
+    // A batch with nothing left to send takes its question back.
+    for (const [batchId, batch] of this.sentBatches) {
+      if (!batch.ids.every((id) => this.outgoing.get(id)?.record.state !== "offering")) continue;
+      this.sentBatches.delete(batchId);
+      this.clearTimer(this.offerTimers, batchId);
+      if (notify && this.transport.isOpen(batch.peerId)) {
+        this.sendCancel(batch.peerId, outgoing.record.conversationId, batchId, reason);
+      }
     }
     await this.persistFile(outgoing.record);
     this.releaseOutgoing(outgoing.record.id);
@@ -441,7 +727,6 @@ export class FileTransferManager {
     if (!["failed", "cancelled", "declined", "interrupted"].includes(outgoing.record.state)) {
       return undefined;
     }
-    if (this.activeOutgoing) throw new Error("another outgoing transfer is active");
     return this.sendFile(
       outgoing.record.conversationId,
       outgoing.peerId,
@@ -636,6 +921,12 @@ export class FileTransferManager {
       case "file-offer":
         void this.handleOffer(peerId, frame);
         break;
+      case "file-batch":
+        void this.handleBatch(peerId, frame);
+        break;
+      case "file-batch-reply":
+        this.handleBatchReply(peerId, frame);
+        break;
       case "file-accept": {
         const outgoing = this.outgoing.get(frame.id);
         if (!outgoing || outgoing.peerId !== peerId) return;
@@ -688,6 +979,7 @@ export class FileTransferManager {
           this.emitChange();
           return;
         }
+        this.forgetFromBatches(peerId, frame.id);
         const incoming = this.incoming.get(frame.id);
         if (incoming && incoming.peerId === peerId) {
           this.clearTimer(this.stallTimers, frame.id);
@@ -742,6 +1034,7 @@ export class FileTransferManager {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "invalid offer");
       return;
     }
+    const agreed = this.claimExpected(peerId, frame);
     const refusal = await this.refusal(frame.size);
     if (refusal) {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, refusal);
@@ -753,7 +1046,7 @@ export class FileTransferManager {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "busy");
       return;
     }
-    if (this.incoming.has(frame.id) || this.activeIncoming) {
+    if (this.incoming.has(frame.id) || this.activeIncoming.has(peerId)) {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "busy");
       return;
     }
@@ -774,9 +1067,12 @@ export class FileTransferManager {
       updatedAt: now,
       ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
     };
+    // Taken before the await, so two offers cannot both get the turn.
+    this.activeIncoming.set(peerId, record.id);
     try {
       await this.storage.putFile(record);
     } catch (error) {
+      this.activeIncoming.delete(peerId);
       this.events.onStorageError?.("putFile", error);
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "storage");
       return;
@@ -791,20 +1087,35 @@ export class FileTransferManager {
       takenBytes: 0,
       reportedBytes: 0,
     });
-    // Reserve the single incoming slot while the consent prompt is open.
-    this.activeIncoming = record.id;
     this.armOfferTimer(record.id);
     if (record.expiresAt !== undefined) this.events.onExpiry?.(record.expiresAt);
+    if (agreed) {
+      await this.accept(record.id);
+      return;
+    }
     this.events.onOffer?.(record, peerId);
     this.emitChange();
   }
 
   /** Why this device cannot take a file of this size, if it cannot. */
-  private async refusal(size: number): Promise<string | undefined> {
+  private async refusal(size: number, alreadySpoken = 0): Promise<string | undefined> {
     if (size > this.maxReceiveBytes) return `too large (limit ${formatBytes(this.maxReceiveBytes)} on that device)`;
     if (!this.store || size <= this.memoryBytes) return undefined;
     const free = await this.store.freeBytes();
-    return free !== undefined && size > free ? "not enough space" : undefined;
+    return free !== undefined && size + alreadySpoken > free ? "not enough space" : undefined;
+  }
+
+  private sendCancel(peerId: string, conversationId: string, id: string, reason: string): void {
+    this.sendControl(peerId, {
+      v: 1,
+      kind: "file-cancel",
+      room: this.room,
+      conversationId,
+      sender: this.profile.id,
+      id,
+      ts: this.now(),
+      reason,
+    });
   }
 
   private sendDeclineRaw(peerId: string, conversationId: string, id: string, reason: string): void {
@@ -823,8 +1134,9 @@ export class FileTransferManager {
   private handleChunk(peerId: string, data: ArrayBuffer): void {
     const decoded = decodeChunk(data);
     if (!decoded) {
-      const active = this.activeIncoming ? this.incoming.get(this.activeIncoming) : undefined;
-      if (active && active.peerId === peerId && active.record.state === "receiving") {
+      const id = this.activeIncoming.get(peerId);
+      const active = id ? this.incoming.get(id) : undefined;
+      if (active && active.record.state === "receiving") {
         void this.rejectIncoming(active, "malformed chunk");
       }
       return;
@@ -951,14 +1263,15 @@ export class FileTransferManager {
       delete record.blob;
       await this.persistFile(record);
       this.events.onStorageError?.("putFile", error);
-      this.sendComplete(peerId, record, false, "storage");
       this.releaseIncoming(record.id);
+      this.sendComplete(peerId, record, false, "storage");
       this.emitChange();
       return;
     }
+    // Free the turn first: the sender offers the next file on hearing this.
+    this.releaseIncoming(record.id);
     this.sendComplete(peerId, record, true, "");
     this.events.onComplete?.(record);
-    this.releaseIncoming(record.id);
     this.emitChange();
   }
 
@@ -1004,18 +1317,21 @@ export class FileTransferManager {
   }
 
   private releaseOutgoing(id: string): void {
+    const outgoing = this.outgoing.get(id);
+    if (!outgoing) return;
     // A pump waiting for progress must notice that the transfer is over.
-    this.outgoing.get(id)?.wake?.();
-    // Keep the record/source for the session so manual retry and the file
-    // card remain usable; only the single-flight slot is released.
-    if (this.activeOutgoing === id) this.activeOutgoing = null;
+    outgoing.wake?.();
+    // The record and source stay for manual retry; only the turn is given up.
+    if (this.activeOutgoing.get(outgoing.peerId) !== id) return;
+    this.activeOutgoing.delete(outgoing.peerId);
+    this.startNext(outgoing.peerId);
   }
 
   private releaseIncoming(id: string): void {
     const incoming = this.incoming.get(id);
     // Drop buffered chunks promptly; the metadata record stays readable.
     if (incoming && incoming.record.state !== "complete") void incoming.sink.abort();
-    if (this.activeIncoming === id) this.activeIncoming = null;
+    if (incoming && this.activeIncoming.get(incoming.peerId) === id) this.activeIncoming.delete(incoming.peerId);
   }
 
   private clearTimer(map: Map<string, ReturnType<typeof setTimeout>>, id: string): void {
@@ -1027,6 +1343,12 @@ export class FileTransferManager {
   /** Cancel in-memory transfers for a conversation; storage is cleared by
    * the data-controls layer in the same operation. */
   async cancelForConversation(conversationId: string): Promise<void> {
+    for (const batch of [...this.asked.values()]) {
+      if (batch.conversationId === conversationId) this.declineBatch(batch.id, "history cleared");
+    }
+    for (const [batchId, batch] of this.expected) {
+      if (batch.conversationId === conversationId) this.expected.delete(batchId);
+    }
     const work: Promise<void>[] = [];
     for (const outgoing of [...this.outgoing.values()]) {
       if (outgoing.record.conversationId === conversationId) {
@@ -1047,6 +1369,8 @@ export class FileTransferManager {
   }
 
   async cancelAll(): Promise<void> {
+    for (const batch of [...this.asked.values()]) this.declineBatch(batch.id, "history cleared");
+    this.expected.clear();
     const work: Promise<void>[] = [];
     for (const outgoing of [...this.outgoing.values()]) {
       work.push(this.cancelOutgoing(outgoing, "history cleared", false));
@@ -1063,6 +1387,20 @@ export class FileTransferManager {
   }
 
   handlePeerClose(peerId: string): void {
+    for (const [batchId, batch] of this.asked) {
+      if (batch.peerId !== peerId) continue;
+      this.asked.delete(batchId);
+      this.clearTimer(this.offerTimers, batchId);
+      this.emitChange();
+    }
+    for (const [batchId, batch] of this.expected) {
+      if (batch.peerId === peerId) this.expected.delete(batchId);
+    }
+    for (const [batchId, batch] of this.sentBatches) {
+      if (batch.peerId !== peerId) continue;
+      this.sentBatches.delete(batchId);
+      this.clearTimer(this.offerTimers, batchId);
+    }
     const live = new Set(["offering", "waiting", "sending", "receiving"]);
     for (const outgoing of [...this.outgoing.values()]) {
       if (outgoing.peerId === peerId && live.has(outgoing.record.state)) {
@@ -1077,6 +1415,7 @@ export class FileTransferManager {
   }
 
   dispose(): void {
+    this.queues.clear();
     for (const incoming of this.incoming.values()) {
       if (incoming.record.state !== "complete") void incoming.sink.abort();
     }

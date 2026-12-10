@@ -208,6 +208,28 @@ export interface FileOfferFrame extends EnvelopeBase {
   ttl?: number;
 }
 
+export const MAX_BATCH_FILES = 100;
+
+export interface BatchFile {
+  /** The transfer id the file's own offer will carry. */
+  id: string;
+  name: string;
+  size: number;
+  fileType: string;
+}
+
+/** Several files put to the receiver as one question. */
+export interface FileBatchFrame extends EnvelopeBase {
+  kind: "file-batch";
+  files: BatchFile[];
+}
+
+export interface FileBatchReplyFrame extends EnvelopeBase {
+  kind: "file-batch-reply";
+  accepted: string[];
+  refused: { id: string; reason: string }[];
+}
+
 /** Receiver → sender: this many bytes have been taken. Paces the sender. */
 export interface FileProgressFrame extends EnvelopeBase {
   kind: "file-progress";
@@ -419,6 +441,8 @@ export type Envelope =
   | FileEndFrame
   | FileCompleteFrame
   | FileProgressFrame
+  | FileBatchFrame
+  | FileBatchReplyFrame
   | GroupFrame
   | StatusFrame
   | RoomAnnounceFrame;
@@ -487,6 +511,9 @@ export function encodeFrame(frame: Frame): string {
 function isObj(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
 }
+
+const shortText = (value: unknown, max: number): boolean =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
 
 function baseValid(o: Record<string, unknown>): boolean {
   return (
@@ -587,6 +614,26 @@ export function decodeFrame(data: string): Frame | null {
       return o as unknown as FileEndFrame;
     case "file-complete":
       return o as unknown as FileCompleteFrame;
+    case "file-batch": {
+      if (!Array.isArray(o.files) || o.files.length < 1 || o.files.length > MAX_BATCH_FILES) return null;
+      const ids = new Set<string>();
+      for (const file of o.files as unknown[]) {
+        if (!isObj(file) || !shortText(file.id, 64) || ids.has(file.id as string)) return null;
+        if (typeof file.name !== "string" || file.name.length > 1024) return null;
+        if (typeof file.fileType !== "string" || file.fileType.length > 256) return null;
+        if (!Number.isSafeInteger(file.size) || (file.size as number) < 0) return null;
+        ids.add(file.id as string);
+      }
+      return o as unknown as FileBatchFrame;
+    }
+    case "file-batch-reply": {
+      const { accepted, refused } = o;
+      if (!Array.isArray(accepted) || accepted.length > MAX_BATCH_FILES) return null;
+      if (!accepted.every((id) => shortText(id, 64))) return null;
+      if (!Array.isArray(refused) || refused.length > MAX_BATCH_FILES) return null;
+      if (!(refused as unknown[]).every((r) => isObj(r) && shortText(r.id, 64) && shortText(r.reason, 200))) return null;
+      return o as unknown as FileBatchReplyFrame;
+    }
     case "file-progress":
       if (!Number.isSafeInteger(o.received) || (o.received as number) < 0) return null;
       return o as unknown as FileProgressFrame;
