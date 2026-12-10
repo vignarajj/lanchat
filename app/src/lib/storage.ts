@@ -238,6 +238,8 @@ export interface ChatStorage {
   putFile(file: FileRecord): Promise<void>;
   getFile(id: string): Promise<FileRecord | undefined>;
   listFiles(conversationId: string): Promise<FileRecord[]>;
+  /** Every chat's files, for the Files list. */
+  listAllFiles(): Promise<FileRecord[]>;
   patchFile(id: string, patch: Partial<FileRecord>): Promise<void>;
   deleteFile(id: string): Promise<void>;
   getGroup(id: string): Promise<GroupRecord | undefined>;

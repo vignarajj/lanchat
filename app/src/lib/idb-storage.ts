@@ -147,6 +147,10 @@ export class IdbChatStorage implements ChatStorage {
     return this.db.get("files", id);
   }
 
+  async listAllFiles(): Promise<FileRecord[]> {
+    return this.db.getAll("files");
+  }
+
   async listFiles(conversationId: string): Promise<FileRecord[]> {
     return this.db.getAllFromIndex("files", "byConversation", conversationId);
   }

@@ -11,6 +11,7 @@ export const screens = {
   statusViewer: () => import("./StatusViewer.svelte"),
   emojiPicker: () => import("./EmojiPicker.svelte"),
   sendSheet: () => import("./SendSheet.svelte"),
+  files: () => import("./FilesPanel.svelte"),
   fileViewer: () => import("./FileViewer.svelte"),
   improveDraft: () => import("./ImproveDraft.svelte"),
 };

@@ -11,6 +11,7 @@
   import FilePreview from "./FilePreview.svelte";
   import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
   import { carriesFiles, filesFrom } from "./send-files.ts";
+  import { canSave, fileState } from "./file-label.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
   import { now } from "./today.svelte.ts";
@@ -432,29 +433,6 @@
   const active = new Set(["offering", "waiting", "sending", "receiving"]);
   const terminal = new Set(["failed", "cancelled", "declined", "interrupted"]);
 
-  /** "declined" alone, or with the reason when it says more. */
-  function ended(file: FileRecord): string {
-    return file.error && file.error !== file.state ? `${file.state} · ${file.error}` : file.state;
-  }
-
-  function fileState(file: FileRecord): string {
-    switch (file.state) {
-      // Not offered yet, or offered and unanswered.
-      case "offering": return "waiting to send…";
-      case "waiting": return file.direction === "in" ? "accept to receive" : "waiting for consent…";
-      case "sending": return `sending · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
-      case "receiving": return `receiving · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
-      case "complete":
-        // The sender still has its original, so only a received file can be lost.
-        return file.direction === "in" && !file.blob && !file.onDisk ? "complete · bytes no longer stored" : "complete";
-      case "declined":
-      case "cancelled":
-      case "interrupted":
-      case "failed": return ended(file);
-      default: return file.state;
-    }
-  }
-
   function messageState(message: MessageRecord): string {
     if (group && message.direction === "out" && message.receipts) {
       const entries = Object.entries(message.receipts);
@@ -752,7 +730,7 @@
                   <Icon name="expand" size={14} /> Open
                 </button>
               {/if}
-              {#if file.state === "complete" && (file.blob !== undefined || file.onDisk)}
+              {#if canSave(file)}
                 <button class="btn btn-secondary btn-sm" onclick={() => ondownload(file.id)}>
                   <Icon name="download" size={14} /> Save
                 </button>

@@ -89,7 +89,7 @@
   /** Direct conversations whose person is connected, for the list's dots. */
   let onlineChats = $state<ReadonlySet<string>>(new Set());
   let typing = $state(false);
-  let tab = $state<"chats" | "groups" | "people" | "settings">("chats");
+  let tab = $state<"chats" | "groups" | "people" | "files" | "settings">("chats");
   let copied = $state(false);
   let activeId = $state<string | null>(null);
   let filter = $state("");
@@ -236,11 +236,12 @@
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
 
-  type Tab = "chats" | "groups" | "people" | "settings";
+  type Tab = "chats" | "groups" | "people" | "files" | "settings";
   const NAV: { id: Tab; label: string; icon: IconName }[] = [
     { id: "chats", label: "Chats", icon: "chats" },
     { id: "groups", label: "Groups", icon: "groups" },
     { id: "people", label: "People", icon: "people" },
+    { id: "files", label: "Files", icon: "file" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
 
@@ -372,6 +373,7 @@
       online = false;
       typing = false;
     }
+    if (tab === "files") void refreshAllFiles();
     if (!view.self && view.error?.code === "removed") clearResume();
     continueResume();
     // The server says who owns the room just after letting us in.
@@ -380,6 +382,32 @@
       toRepin = "";
       if (session.isOwner) session.postAnnouncement(text);
     }
+  }
+
+  // The Files list: every chat's files, read again as transfers move.
+  let allFiles = $state.raw<FileRecord[]>([]);
+  let allFilesRefresh = 0;
+
+  async function refreshAllFiles(): Promise<void> {
+    const token = ++allFilesRefresh;
+    const list = (await session.storage?.listAllFiles()) ?? [];
+    if (token === allFilesRefresh) allFiles = list;
+  }
+
+  $effect(() => {
+    if (tab === "files") untrack(() => void refreshAllFiles());
+  });
+
+  function askRemoveFile(file: FileRecord): void {
+    confirm = {
+      title: `Remove ${file.name}?`,
+      body: "It is deleted from this browser, including its place in the chat. A copy you saved stays where you saved it.",
+      label: "Remove",
+      action: async () => {
+        await session.removeFile(file);
+        await refreshAllFiles();
+      },
+    };
   }
 
   async function refreshFiles(conversationId: string): Promise<void> {
@@ -1231,6 +1259,19 @@
               />
             </div>
           </div>
+        {:else if tab === "files"}
+          <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
+            {#await screens.files() then m}
+              <m.default
+                files={allFiles}
+                names={Object.fromEntries([...conversations.map((c) => [c.id, c.nick]), ...groups.map((g) => [g.id, g.name])])}
+                onsave={downloadFile}
+                onremove={askRemoveFile}
+              />
+            {:catch}
+              <LoadFailed />
+            {/await}
+          </div>
         {:else if tab === "people"}
           <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
             {#await screens.people() then m}
@@ -1287,7 +1328,7 @@
       <!-- Mobile tab bar -->
       {#if !(tab === "chats" && mobileChat)}
         <nav
-          class="grid grid-cols-4 border-t border-line bg-surface-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+          class="grid grid-cols-5 border-t border-line bg-surface-1 pb-[env(safe-area-inset-bottom)] md:hidden"
           aria-label="Main"
         >
           {#each NAV as item (item.id)}

@@ -152,6 +152,11 @@ export class MemoryChatStorage implements ChatStorage {
     return clone(this.files.get(id));
   }
 
+  async listAllFiles(): Promise<FileRecord[]> {
+    this.guard("listFiles");
+    return [...this.files.values()].map(clone);
+  }
+
   async listFiles(conversationId: string): Promise<FileRecord[]> {
     this.guard("listFiles");
     return [...this.files.values()].filter((f) => f.conversationId === conversationId).map(clone);

@@ -927,6 +927,20 @@ export class LanChatSession {
     return this.files.sendFile(conversationId, peerId, source, blob);
   }
 
+  /** Delete one file from this browser: its chat entry and its bytes. */
+  async removeFile(file: FileRecord): Promise<void> {
+    // Anything still moving or waiting is ended first, so nothing writes it back.
+    if (["offering", "waiting", "sending", "receiving"].includes(file.state)) await this.cancelTransfer(file.id);
+    this.offers = this.offers.filter((f) => f.id !== file.id);
+    try {
+      await this.storage?.deleteFile(file.id);
+      await this.fileStore?.remove(file.id);
+    } catch (error) {
+      this.storageError("deleteFile", error);
+    }
+    this.emit();
+  }
+
   async cancelTransfer(transferId: string): Promise<void> {
     if (this.groupFiles?.record(transferId)) await this.groupFiles.cancel(transferId);
     else await this.files?.cancel(transferId);

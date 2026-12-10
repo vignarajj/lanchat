@@ -74,6 +74,7 @@ online. You host the group, so it ends if you leave.
 | Send a file or photo | Press the paperclip, or **Send files** beside a person under People. You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
 | Send several files, or to several people | Choose the files, tick the people, press **Send**. Each person is asked once for the whole list and accepts or declines for themselves. |
 | Notice a file while you are in another tab | The tab title shows who is sending. On a computer, turn on **Settings → Alerts** for a browser notification. |
+| Find a file again | Open **Files**: everything sent and received, newest first, with **Save** and **Remove**. Remove deletes it from this browser only. |
 | Open or keep a received file | **Open** shows pictures, PDFs and Markdown. **Save** downloads it. |
 | Send emoji or a sticker | Press the smiley. You can make a sticker from your own photo. |
 | Make messages disappear | Press the timer: 5 minutes to 7 days. One-to-one chats only. |

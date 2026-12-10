@@ -219,7 +219,7 @@ build does not know is still readable by it.
 | 3 | Batches | Done | Yes | Yes | Yes | Group offers still wait 60 s |
 | 4 | Send flow | Done | Yes | Yes | Yes | Browser check: 3 files to 2 people, drop, paste, remove, decline |
 | 5 | Confirmation and alerts | Done | Yes | Yes | Yes | Notification checked with a stand-in, not a real OS notification |
-| 6 | Files list | Not Started | No | No | No | |
+| 6 | Files list | Done | Yes | Yes | Yes | Browser check: list, Save, Remove, large file deleted from disk |
 | 7 | Polish | Not Started | No | No | No | |
 
 ## 11. Done when
