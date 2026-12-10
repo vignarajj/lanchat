@@ -24,6 +24,8 @@
   import { downloadBlob } from "./lib/data-controls.ts";
   import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
   import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
+  import { clearResume, loadResume, saveResume, type Resume } from "./lib/resume.ts";
+  import { roomFromSearch } from "./lib/invite.ts";
   import { AiService } from "./lib/ai-service.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import { preloadScreens, screens } from "./lib/screens.ts";
@@ -103,6 +105,71 @@
   let confirm = $state<null | { title: string; body: string; label: string; action: () => Promise<void> }>(null);
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let fileRefresh = 0;
+
+  /** The room to go back to after a reload. An invite to another room wins. */
+  function roomToResume(): Resume | null {
+    if (moveSecretFromHash(location.hash) || !profileSaved()) return null;
+    const saved = loadResume();
+    const invited = roomFromSearch(location.search);
+    return saved && (!invited || invited === saved.room) ? saved : null;
+  }
+  // Read before the first render, so a reload never flashes the join form.
+  let resuming = $state<Resume | null>(roomToResume());
+  /** A room that could not be rejoined, left in the join form's code box. */
+  let failedRoom = $state("");
+  /** My announcement from before the refresh, to pin again once I am the owner. */
+  let toRepin = "";
+
+  $effect(() => {
+    if (!view.self || !view.room || resuming) return;
+    // A tab that lost its seat to another one must not take it back by itself.
+    if (view.taken) clearResume();
+    else {
+      const mine = view.announcement?.author === profile.id ? view.announcement.text : toRepin;
+      saveResume({ url: session.serverUrl, room: view.room, tab, chat: activeId, chatOpen: mobileChat, pinned: mine });
+    }
+  });
+
+  /** Called on every change while a reload is being undone. */
+  function continueResume(): void {
+    const saved = resuming;
+    if (!saved) return;
+    if (view.self) {
+      resuming = null;
+      toRepin = saved.pinned;
+      const known = [...conversations, ...groups].some((c) => c.id === saved.chat);
+      if (saved.tab === "chats" && saved.chat && known) {
+        openConversation(saved.chat);
+        mobileChat = saved.chatOpen;
+      } else {
+        tab = saved.tab;
+      }
+    } else if (view.taken || view.phase === "dead") {
+      // Kept: reloading again retries.
+      resuming = null;
+      failedRoom = saved.room;
+    } else if (view.error && view.phase === "idle") {
+      // The room turned us away (locked, full, passcode, removed).
+      resuming = null;
+      failedRoom = saved.room;
+      clearResume();
+    }
+  }
+
+  /** Rejoining cannot even start: show the join form with the code filled in. */
+  function abandonResume(): void {
+    if (!resuming) return;
+    failedRoom = resuming.room;
+    resuming = null;
+  }
+
+  async function cancelResume(): Promise<void> {
+    failedRoom = resuming?.room ?? "";
+    resuming = null;
+    clearResume();
+    await session.leave();
+    sync();
+  }
 
   const activeDirect = $derived(conversations.find((c) => c.id === activeId) ?? null);
   const activeGroup = $derived(groups.find((g) => g.id === activeId) ?? null);
@@ -255,6 +322,14 @@
       online = false;
       typing = false;
     }
+    if (!view.self && view.error?.code === "removed") clearResume();
+    continueResume();
+    // The server says who owns the room just after letting us in.
+    if (toRepin && view.self && view.roomState.owner !== null) {
+      const text = toRepin;
+      toRepin = "";
+      if (session.isOwner) session.postAnnouncement(text);
+    }
   }
 
   async function refreshFiles(conversationId: string): Promise<void> {
@@ -277,9 +352,13 @@
     void session
       .init()
       .then(() => session.loadStickers())
-      .then(sync)
+      .then(() => {
+        sync();
+        if (resuming) return join(resuming.url, resuming.room, session.profile.nick, undefined, undefined, true);
+      })
       .catch((error) => {
         notice = `Local storage unavailable: ${error instanceof Error ? error.message : String(error)}`;
+        abandonResume();
         sync();
       });
     const media = typeof matchMedia !== "undefined" ? matchMedia("(prefers-color-scheme: dark)") : null;
@@ -300,7 +379,13 @@
   /** Reload so every chat and manager starts from the merged history. */
   function reloadSoon(): void {
     setTimeout(() => {
-      void session.leave().finally(() => location.reload());
+      // Back to the join screen: rejoining by itself could take the seat from
+      // the device the history came from.
+      void session.leave().finally(() => {
+        view = snapshot();
+        clearResume();
+        location.reload();
+      });
     }, 2_500);
   }
 
@@ -349,11 +434,19 @@
     if (answering.some((id) => !open.has(id))) answering = answering.filter((id) => open.has(id));
   });
 
-  async function join(url: string, room: string, nick: string, passcode?: string, admit?: string): Promise<void> {
+  async function join(
+    url: string,
+    room: string,
+    nick: string,
+    passcode?: string,
+    admit?: string,
+    resumed = false,
+  ): Promise<void> {
     try {
-      await session.join(url, room, nick, passcode, admit);
+      await session.join(url, room, nick, passcode, admit, resumed);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
+      abandonResume();
     }
     sync();
   }
@@ -408,6 +501,8 @@
   async function leave(): Promise<void> {
     await session.leave();
     sync();
+    // After the sync, so nothing still showing the room can save it again.
+    clearResume();
   }
 
   function openConversation(id: string): void {
@@ -660,7 +755,19 @@
 {/snippet}
 
 <div class="flex h-dvh bg-surface-0 text-ink">
-  {#if !view.self}
+  {#if !view.self && resuming}
+    <div class="grid flex-1 place-items-center p-6 text-center">
+      <div class="flex flex-col items-center gap-3" role="status">
+        <Logo px={56} />
+        <h1 class="text-2xl font-semibold tracking-tight">LAN Chat</h1>
+        <p class="flex items-center gap-2 text-sm text-ink-dim">
+          <Icon name="retry" size={16} class="animate-spin [animation-duration:1.2s]" />
+          Rejoining room <span class="font-mono font-semibold tracking-[0.18em] text-ink">{resuming.room}</span>
+        </p>
+        <button class="btn btn-secondary mt-2" onclick={cancelResume}>Cancel</button>
+      </div>
+    </div>
+  {:else if !view.self}
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <JoinCard
         phase={view.phase}
@@ -669,6 +776,7 @@
         taken={view.taken}
         initialNick={hasChosenName || view.phase !== "idle" ? profile.nick : ""}
         profileId={profile.id}
+        initialCode={failedRoom}
         storageWarning={view.storageWarning}
         moveNotice={moveReceive
           ? moveReceive.phase === "failed"

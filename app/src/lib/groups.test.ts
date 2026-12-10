@@ -247,6 +247,36 @@ describe("GroupManager", () => {
     expect(peers[1]!.groups.getMessages(group.id).some((m) => m.system && /ended/.test(m.text))).toBe(true);
   });
 
+  it("keeps a hosted group across a refresh of the same room, and ends it on any other load", async () => {
+    const { peers } = mesh(3);
+    const host = peers[0]!;
+    const group = await host.groups.createGroup("Refresh", ["profile-1", "profile-2"]);
+    await host.groups.sendText(group.id, "before");
+    const transport = {
+      isOpen: () => true,
+      send: () => true,
+      peerIdForProfile: () => undefined,
+      peerProfileId: () => undefined,
+      peerInfo: () => undefined,
+      bufferedAmount: () => 0,
+      waitForDrain: () => Promise.resolve(),
+      maxMessageSize: () => 0,
+    };
+    const load = async (room: string, resumeHosted: boolean) => {
+      const manager = new GroupManager({ storage: host.storage, profile: host.profile, room, transport, resumeHosted });
+      await manager.init();
+      return manager;
+    };
+
+    const refreshed = await load(group.room, true);
+    expect(refreshed.getGroup(group.id)?.state).toBe("active");
+    expect(refreshed.getMessages(group.id).some((m) => m.text === "before")).toBe(true);
+
+    expect((await load(group.room, false)).getGroup(group.id)?.state).toBe("ended");
+    // Once over, a later refresh does not bring it back.
+    expect((await load(group.room, true)).getGroup(group.id)?.state).toBe("ended");
+  });
+
   it("relays typing without persisting it", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Typing", ["profile-1", "profile-2"]);

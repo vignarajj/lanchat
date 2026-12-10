@@ -10,15 +10,7 @@ import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RoomStore } from "../src/rooms.ts";
 import { startServer, type RunningServer } from "../src/index.ts";
-import {
-  DISCOVERY_BATCH_MS,
-  DISCOVERY_LIST_MAX,
-  PROTOCOL_VERSION,
-  ROOM_MAX_PEERS,
-  ROOM_NAME_MAX,
-  parseClientMessage,
-  validRoomName,
-} from "../src/protocol.ts";
+import { DISCOVERY_BATCH_MS, DISCOVERY_LIST_MAX, PROTOCOL_VERSION, ROOM_MAX_PEERS, ROOM_NAME_MAX, parseClientMessage, validRoomName, EMPTY_ROOM_GRACE_MS } from "../src/protocol.ts";
 
 const ROOM = "ABC123";
 
@@ -146,7 +138,7 @@ describe("RoomStore listing", () => {
     store.setName("p1", "Old name");
     store.setVisible("p1", true);
     store.remove("p1");
-    advance(100);
+    advance(EMPTY_ROOM_GRACE_MS);
     store.sweep();
     store.join(ROOM, "p2", "bob", "pidB");
     expect(store.listing()).toEqual([]);

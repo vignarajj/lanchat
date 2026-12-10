@@ -99,8 +99,10 @@ everyone online.
 
 - Your chats are saved only in your browser. Clearing browser data deletes them.
   Export anything you want to keep.
-- A room ends when everyone has left, or when the server restarts. Make a new
-  one.
+- Refreshing the page keeps you in the room, on the same screen.
+- A room ends when everyone has left, or when the server restarts. (A room with
+  a lock, passcode or listing is held for 30 seconds, so its only member can
+  refresh.) Make a new one.
 - Use one tab at a time. Opening LAN Chat again moves your seat to the new tab.
 
 ## If something goes wrong

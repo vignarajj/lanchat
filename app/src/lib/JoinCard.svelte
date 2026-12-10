@@ -18,6 +18,7 @@
     taken,
     initialNick,
     profileId,
+    initialCode = "",
     storageWarning = "",
     moveNotice = "",
     themePref,
@@ -31,6 +32,8 @@
     initialNick: string;
     /** This browser's profile id, sent with a request to join a nearby room. */
     profileId: string;
+    /** A room to start with in the code box (one that could not be rejoined). */
+    initialCode?: string;
     storageWarning?: string;
     /** Shown while this device waits to receive history from another one. */
     moveNotice?: string;
@@ -44,7 +47,7 @@
   // An invite link (QR code) carries the room code: fill it in, but still
   // let the person check their name and press Join themselves.
   const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
-  let code = $state(invited ?? "");
+  let code = $state(untrack(() => invited ?? initialCode));
   let nick = $state(untrack(() => initialNick));
   // Both choices are on screen from the start: joining needs a code, creating does not.
   let mode = $state<"join" | "create">("join");

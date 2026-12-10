@@ -298,7 +298,8 @@ describe("ending requests", () => {
     store.remove("p2");
     advance(100);
     store.sweep();
-    expect(store.expireRequests()).toMatchObject([{ outcome: "closed", room: undefined }]);
+    // Closed at once, even while the room's settings are still being held.
+    expect(store.expireRequests()).toMatchObject([{ outcome: "closed" }]);
   });
 
   it("forgets expired tokens, cooldowns and rate entries", () => {

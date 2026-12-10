@@ -130,6 +130,8 @@ export class LanChatSession {
   private readonly openDbOptions: OpenDbOptions;
   private dbReady: Promise<void> | null = null;
   private roomReady: Promise<void> = Promise.resolve();
+  /** The room being rejoined after a refresh, if any. */
+  private resumedRoom = "";
 
   constructor(options: SessionOptions = {}) {
     this.signaling = options.signaling ?? new SignalingClient();
@@ -356,6 +358,7 @@ export class LanChatSession {
       storage: this.storage,
       profile: this.profile,
       room,
+      resumeHosted: this.resumedRoom === room,
       transport: {
         isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
         send: (peerId, data) => this.sendOnChannel(peerId, data),
@@ -752,8 +755,16 @@ export class LanChatSession {
    * `admit` is the one-time token from an approved join request; it takes the
    * place of the passcode for this first join.
    */
-  async join(url: string, roomCode: string, nick: string, passcode?: string, admit?: string): Promise<void> {
+  async join(
+    url: string,
+    roomCode: string,
+    nick: string,
+    passcode?: string,
+    admit?: string,
+    resumed = false,
+  ): Promise<void> {
     await this.init();
+    this.resumedRoom = resumed ? roomCode : "";
     this.error = null;
     this.taken = "";
     this.log = [];

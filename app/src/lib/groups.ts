@@ -59,6 +59,8 @@ export interface GroupManagerOptions {
   ackTimeoutMs?: number;
   typingThrottleMs?: number;
   typingTtlMs?: number;
+  /** This load is the same tab coming back after a refresh: groups it hosts in this room carry on. */
+  resumeHosted?: boolean;
 }
 
 const GROUP_NAME_MAX = 48;
@@ -87,6 +89,7 @@ export class GroupManager {
   private readonly ackTimeoutMs: number;
   private readonly typingThrottleMs: number;
   private readonly typingTtlMs: number;
+  private readonly resumeHosted: boolean;
 
   private groups = new Map<string, GroupRecord>();
   private messages = new Map<string, MessageRecord[]>();
@@ -100,6 +103,7 @@ export class GroupManager {
     this.storage = options.storage;
     this.profile = options.profile;
     this.room = options.room;
+    this.resumeHosted = options.resumeHosted === true;
     this.transport = options.transport;
     this.events = options.events ?? {};
     this.now = options.now ?? (() => Date.now());
@@ -113,9 +117,11 @@ export class GroupManager {
     for (const stored of groups) {
       const group = { ...stored, members: stored.members.map((m) => ({ ...m })) };
       if (group.hostId === this.profile.id) {
-        // The relay host is the browser session that created the group. A
-        // reload ends that session; there is no host migration.
-        if (group.state !== "ended") group.state = "ended";
+        // The relay host is the browser session that created the group; there
+        // is no host migration. A refresh that rejoins the room is the same
+        // session. Any other load is a new one, and the group is over.
+        const carriesOn = this.resumeHosted && group.room === this.room;
+        if (!carriesOn && group.state !== "ended") group.state = "ended";
       } else if (group.state !== "ended") {
         // Nonhost: unavailable until the host's channel is observed again.
         group.state = "unavailable";

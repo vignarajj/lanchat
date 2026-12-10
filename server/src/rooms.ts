@@ -18,6 +18,7 @@ import {
   MAX_ROOMS,
   ROOM_NAME_MAX,
   OWNER_GRACE_MS,
+  EMPTY_ROOM_GRACE_MS,
   PASSCODE_ATTEMPTS,
   PASSCODE_WINDOW_MS,
   REQUESTS_PER_ADDRESS,
@@ -46,6 +47,8 @@ export interface Room {
   ownerKey?: string;
   /** Set while the owner is disconnected; ownership passes after OWNER_GRACE_MS. */
   ownerLeftAt?: number;
+  /** When the last person went; see EMPTY_ROOM_GRACE_MS. */
+  emptiedAt?: number;
   locked: boolean;
   /** SHA-256 of the passcode; the passcode itself is never stored or sent. */
   passcodeHash?: Buffer;
@@ -166,12 +169,9 @@ export class RoomStore {
     }
     const key = identityKey(nick, pid);
     let room = this.rooms.get(code);
-    if (room && room.peers.size === 0) {
-      // Everyone left and the sweep has not run yet: the room is gone, so its
-      // controls must not outlive it. The next joiner starts it afresh.
-      this.forget(room.code);
-      room = undefined;
-    }
+    // Everyone left and nothing keeps the room: it is gone, so the next joiner
+    // starts it afresh.
+    if (room && this.dropIfOver(room)) room = undefined;
     if (room) {
       if (room.removed.has(key)) {
         return { ok: false, code: "removed", message: "the room owner removed you from this room" };
@@ -217,6 +217,7 @@ export class RoomStore {
     if (room.peers.size >= ROOM_MAX_PEERS) {
       return { ok: false, code: "room-full", message: "room already has 5 peers" };
     }
+    room.emptiedAt = undefined;
     room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
     room.members.add(key);
     room.admitted.delete(key);
@@ -364,7 +365,8 @@ export class RoomStore {
     const ended: { request: PendingRequest; room: Room | undefined; outcome: "expired" | "closed" }[] = [];
     for (const request of [...this.pending.values()]) {
       const room = this.rooms.get(request.code);
-      if (!room) {
+      if (!room || room.peers.size === 0) {
+        // Nobody is there to answer, even if the room is being held for a moment.
         this.pending.delete(request.id);
         ended.push({ request, room, outcome: "closed" });
       } else if (now - request.createdAt >= REQUEST_TTL_MS) {
@@ -414,6 +416,7 @@ export class RoomStore {
       if (peer) {
         room.peers.delete(id);
         this.noteOwnerLeft(room, peer);
+        if (room.peers.size === 0) room.emptiedAt = this.now();
         return { room, changed: true };
       }
     }
@@ -578,7 +581,7 @@ export class RoomStore {
           dropped = true;
         }
       }
-      if (room.peers.size === 0) this.forget(room.code);
+      this.dropIfOver(room);
       let transferred = false;
       if (
         this.rooms.has(room.code) &&
@@ -611,6 +614,17 @@ export class RoomStore {
       }
     }
     return changed;
+  }
+
+  /** Forget an empty room, unless it has settings and was only just left. */
+  private dropIfOver(room: Room): boolean {
+    if (room.peers.size > 0) return false;
+    room.emptiedAt ??= this.now();
+    const hasSettings =
+      room.locked || room.passcodeHash !== undefined || room.visible || room.name !== undefined || room.removed.size > 0;
+    if (hasSettings && this.now() - room.emptiedAt < EMPTY_ROOM_GRACE_MS) return false;
+    this.forget(room.code);
+    return true;
   }
 
   private forget(code: string): void {

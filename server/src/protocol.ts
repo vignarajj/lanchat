@@ -295,6 +295,12 @@ export const PASSCODE_WINDOW_MS = 60_000;
  * reconnect window, so a Wi-Fi blip does not hand the room to someone else.
  */
 export const OWNER_GRACE_MS = 30_000;
+/**
+ * How long an emptied room that has owner settings (lock, passcode, name,
+ * listing, removed people) is kept, so that someone alone in it can refresh
+ * the page and find it as it was. A room without settings goes at once.
+ */
+export const EMPTY_ROOM_GRACE_MS = 30_000;
 
 /** Room name bounds (characters, after trimming). */
 export const ROOM_NAME_MAX = 40;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RoomStore } from "../src/rooms.ts";
-import { OWNER_GRACE_MS, PASSCODE_ATTEMPTS, PASSCODE_WINDOW_MS, parseClientMessage, validPasscode } from "../src/protocol.ts";
+import { EMPTY_ROOM_GRACE_MS, OWNER_GRACE_MS, PASSCODE_ATTEMPTS, PASSCODE_WINDOW_MS, parseClientMessage, validPasscode } from "../src/protocol.ts";
 
 // Room controls (0.5 phase 2): the creator owns the room; the owner can lock
 // it, require a passcode from newcomers and remove members. Ownership passes
@@ -65,11 +65,12 @@ describe("room ownership", () => {
     expect(store.state(store.roomOf(ROOM)!).owner).toBe("p3");
   });
 
-  it("starts an emptied room afresh, so its controls do not outlive it", () => {
-    const { store } = clockStore();
+  it("starts an emptied room afresh once the wait is over, so its controls do not outlive it", () => {
+    const { store, advance } = clockStore();
     store.join(ROOM, "p1", "alice", "pidA");
     store.setLocked("p1", true);
     store.remove("p1");
+    advance(EMPTY_ROOM_GRACE_MS);
     const joined = store.join(ROOM, "p2", "bob", "pidB");
     expect(joined.ok).toBe(true);
     expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p2", locked: false, passcode: false, name: null, visible: false });
@@ -177,5 +178,40 @@ describe("removing a member", () => {
     expect(store.removePeer("p1", "p1")).toMatchObject({ ok: false, code: "unknown-peer" });
     expect(store.removePeer("p1", "p9")).toMatchObject({ ok: false, code: "unknown-peer" });
     expect(store.liveRoster(store.roomOf(ROOM)!)).toHaveLength(2);
+  });
+});
+
+describe("an emptied room", () => {
+  it("keeps its settings long enough for its only member to refresh", () => {
+    const { store, advance } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA");
+    store.setLocked("p1", true);
+    store.setVisible("p1", true);
+    store.remove("p1");
+    advance(EMPTY_ROOM_GRACE_MS - 1);
+    store.sweep();
+    expect(store.listing()).toEqual([]);
+    expect(store.join(ROOM, "p9", "mallory", "pidM")).toMatchObject({ ok: false, code: "room-locked" });
+    expect(store.join(ROOM, "p2", "alice", "pidA").ok).toBe(true);
+    expect(store.state(store.roomOf(ROOM)!)).toMatchObject({ owner: "p2", locked: true, visible: true });
+  });
+
+  it("is forgotten once the wait is over", () => {
+    const { store, advance } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA");
+    store.setLocked("p1", true);
+    store.remove("p1");
+    advance(EMPTY_ROOM_GRACE_MS);
+    store.sweep();
+    expect(store.roomOf(ROOM)).toBeUndefined();
+    expect(store.join(ROOM, "p2", "bob", "pidB").ok).toBe(true);
+  });
+
+  it("with no settings goes at once, as before", () => {
+    const { store } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA");
+    store.remove("p1");
+    store.sweep();
+    expect(store.roomOf(ROOM)).toBeUndefined();
   });
 });
