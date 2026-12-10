@@ -57,21 +57,21 @@ straight in, unless the owner has set a passcode or locked the room.
 There is no single chat for the whole room. You chat with one person, or with a
 small group.
 
-**One person:** open **People** and press **Message** next to their name. Type in
+**One person:** open **People** and press **Message** next to their name (on a phone, the speech bubble). Type in
 the **Message** box and send. Your conversations stay under **Chats**.
 
-![The People screen, with a Message button next to each person](user-guide/3-people.png)
+![The People screen, with Send files and Message buttons next to each person](user-guide/3-people.png)
 
 **A group:** open **People** and press **New group**. Pick 2 to 4 others who are
 online. You host the group, so it ends if you leave.
 
 ## 4. In a chat
 
-![A chat with messages and a file waiting to be accepted](user-guide/4-chat.png)
+![A chat with messages and two files waiting to be accepted](user-guide/4-chat.png)
 
 | To | Do this |
 |---|---|
-| Send a file or photo | Press the paperclip, or **Send files** beside a person under People. You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
+| Send a file or photo | Press the paperclip, or **Send files** beside a person under People (on a phone, the paperclip there). You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
 | Send several files, or to several people | Choose the files, tick the people, press **Send**. Each person is asked once for the whole list and accepts or declines for themselves. |
 | Notice a file while you are in another tab | The tab title shows who is sending. On a computer, turn on **Settings → Alerts** for a browser notification. |
 | Find a file again | Open **Files**: everything sent and received, newest first, with **Save** and **Remove**. Remove deletes it from this browser only. |
