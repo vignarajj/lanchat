@@ -24,21 +24,16 @@
   import { downloadBlob } from "./lib/data-controls.ts";
   import { AiService } from "./lib/ai-service.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
+  import { preloadScreens, screens } from "./lib/screens.ts";
+  import LoadFailed from "./lib/LoadFailed.svelte";
   import JoinCard from "./lib/JoinCard.svelte";
   import ChatList from "./lib/ChatList.svelte";
-  import ChatView from "./lib/ChatView.svelte";
-  import PeoplePanel from "./lib/PeoplePanel.svelte";
-  import SettingsPanel from "./lib/SettingsPanel.svelte";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
-  import GroupCreate from "./lib/GroupCreate.svelte";
   import StatusStrip from "./lib/StatusStrip.svelte";
-  import StatusComposer from "./lib/StatusComposer.svelte";
-  import StatusViewer from "./lib/StatusViewer.svelte";
   import Icon, { type IconName } from "./lib/Icon.svelte";
   import Logo from "./lib/Logo.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import FileOfferCard from "./lib/FileOfferCard.svelte";
-  import InviteDialog from "./lib/InviteDialog.svelte";
 
   const session = new LanChatSession({
     events: {
@@ -124,11 +119,11 @@
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
 
   type Tab = "chats" | "groups" | "people" | "settings";
-  const NAV: { id: Tab; label: string; icon: IconName; hue: string }[] = [
-    { id: "chats", label: "Chats", icon: "chats", hue: "text-hue-blue" },
-    { id: "groups", label: "Groups", icon: "groups", hue: "text-hue-violet" },
-    { id: "people", label: "People", icon: "people", hue: "text-hue-green" },
-    { id: "settings", label: "Settings", icon: "settings", hue: "text-hue-amber" },
+  const NAV: { id: Tab; label: string; icon: IconName }[] = [
+    { id: "chats", label: "Chats", icon: "chats" },
+    { id: "groups", label: "Groups", icon: "groups" },
+    { id: "people", label: "People", icon: "people" },
+    { id: "settings", label: "Settings", icon: "settings" },
   ];
 
   $effect(() => {
@@ -243,6 +238,7 @@
 
   onMount(() => {
     applyTheme(themePref);
+    preloadScreens();
     void ai.init();
     // Opened from a "move to another device" QR code: the secret is in the
     // fragment (never sent to the server). Keep it in memory only.
@@ -599,16 +595,16 @@
   };
   const stateDot: Record<SignalingState, string> = {
     idle: "bg-ink-faint",
-    connecting: "bg-hue-amber animate-pulse",
-    online: "bg-hue-green",
-    reconnecting: "bg-hue-amber animate-pulse",
-    dead: "bg-hue-rose",
+    connecting: "bg-warn animate-pulse",
+    online: "bg-good",
+    reconnecting: "bg-warn animate-pulse",
+    dead: "bg-bad",
   };
 </script>
 
 {#snippet roomPill(compact: boolean)}
   <button
-    class="group flex min-w-0 items-center gap-2 rounded-full border border-line bg-surface-1 py-1 pr-1.5 pl-3 text-xs transition hover:border-line-strong"
+    class="group flex min-w-0 items-center gap-2 rounded-full border border-line-strong py-1 pr-1.5 pl-3 text-xs transition hover:border-ink-faint hover:bg-surface-2"
     onclick={copyRoom}
     title="Copy room code"
     aria-label={`Room ${view.room}, ${stateLabel[view.phase]}. Copy room code`}
@@ -616,7 +612,7 @@
     <span class="size-2 shrink-0 rounded-full {stateDot[view.phase]}"></span>
     {#if !compact}<span class="text-ink-dim">{stateLabel[view.phase]}</span>{/if}
     <span class="font-mono font-semibold tracking-[0.18em]">{view.room}</span>
-    <span class="chip size-6 rounded-full! {copied ? 'text-hue-green' : 'text-hue-blue'}">
+    <span class="grid size-6 shrink-0 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
       <Icon name={copied ? "check" : "copy"} size={13} stroke={2} />
     </span>
   </button>
@@ -663,16 +659,16 @@
       <nav class="flex flex-col gap-1 px-3" aria-label="Main">
         {#each NAV as item (item.id)}
           <button
-            class="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm transition {tab === item.id
+            class="flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition {tab === item.id
               ? 'bg-surface-3 font-semibold text-ink'
               : 'text-ink-dim hover:bg-surface-2 hover:text-ink'}"
             aria-current={tab === item.id ? "page" : undefined}
             onclick={() => selectTab(item.id)}
           >
-            <span class="chip size-8 {item.hue}"><Icon name={item.icon} size={18} /></span>
+            <Icon name={item.icon} size={18} stroke={tab === item.id ? 2.2 : 1.8} />
             <span class="flex-1 text-left">{item.label}</span>
             {#if item.id === "chats" && totalUnread > 0}
-              <span class="grid min-w-5 place-items-center rounded-full bg-solid-blue px-1.5 text-[11px] font-semibold text-white">
+              <span class="count">
                 {totalUnread}
               </span>
             {/if}
@@ -680,9 +676,9 @@
         {/each}
       </nav>
       <div class="mt-auto space-y-3 p-3">
-        <div class="rounded-2xl border border-line bg-surface-0 p-3">
+        <div class="card p-3">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-medium tracking-wider text-ink-faint uppercase">Room</span>
+            <span class="text-xs font-semibold">Room</span>
             <span class="flex items-center gap-1.5 text-[11px] text-ink-dim">
               <span class="size-1.5 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
             </span>
@@ -697,7 +693,7 @@
               <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
               {#if view.roomState.locked || view.roomState.passcode}
                 <span
-                  class={view.roomState.locked ? "text-hue-rose" : "text-hue-amber"}
+                  class={view.roomState.locked ? "text-bad" : "text-warn"}
                   title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
                   aria-label={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
                   role="img"
@@ -706,7 +702,7 @@
                 </span>
               {/if}
             </span>
-            <span class="chip size-7 {copied ? 'text-hue-green' : 'text-hue-blue'}">
+            <span class="grid size-7 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
               <Icon name={copied ? "check" : "copy"} size={15} />
             </span>
           </button>
@@ -714,20 +710,20 @@
             {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
           </p>
           <button
-            class="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3"
+            class="btn btn-secondary btn-sm mt-2.5 w-full"
             onclick={() => (showInvite = true)}
           >
-            <span class="text-hue-cyan"><Icon name="qr" size={14} /></span> Invite with QR code
+            <Icon name="qr" size={14} /> Invite with QR code
           </button>
         </div>
-        <div class="flex items-center gap-3 rounded-2xl px-1.5 py-1">
-          <Avatar avatar={profile.avatar} nick={profile.nick} seed={profile.id} px={36} />
+        <div class="flex items-center gap-3 px-1.5 py-1">
+          <Avatar avatar={profile.avatar} nick={profile.nick} px={36} />
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm font-semibold">{profile.nick}</div>
             <div class="text-xs text-ink-dim">You</div>
           </div>
           <button
-            class="chip size-9 text-hue-rose transition hover:brightness-125"
+            class="icon-btn icon-btn-danger"
             onclick={askLeave}
             title="Leave room"
             aria-label="Leave room"
@@ -745,10 +741,10 @@
           <Logo px={30} />
           <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">LAN Chat</span>
           {@render roomPill(true)}
-          <button class="chip size-9 text-hue-cyan" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
+          <button class="icon-btn" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
             <Icon name="qr" size={18} />
           </button>
-          <button class="chip size-9 text-hue-rose" onclick={askLeave} aria-label="Leave room" title="Leave room">
+          <button class="icon-btn icon-btn-danger" onclick={askLeave} aria-label="Leave room" title="Leave room">
             <Icon name="logout" size={18} />
           </button>
         </header>
@@ -756,12 +752,10 @@
 
       {#if view.phase === "reconnecting" || view.phase === "dead"}
         <div
-          class="mx-3 mt-3 flex animate-rise items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm md:mx-6 {view.phase === 'dead'
-            ? 'border-hue-rose/30 bg-hue-rose/10'
-            : 'border-hue-amber/30 bg-hue-amber/10'}"
+          class="banner mx-3 mt-3 animate-rise md:mx-6 {view.phase === 'dead' ? 'banner-bad' : 'banner-warn'}"
           role="status"
         >
-          <span class={view.phase === "dead" ? "text-hue-rose" : "text-hue-amber"}>
+          <span class="banner-icon">
             <Icon name={view.phase === "dead" ? "alert" : "retry"} size={18} class={view.phase === "reconnecting" ? "animate-spin [animation-duration:1.6s]" : ""} />
           </span>
           <span class="min-w-0 flex-1">
@@ -775,7 +769,7 @@
           </span>
           {#if view.phase === "dead"}
             <button
-              class="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+              class="btn btn-primary btn-sm"
               onclick={retryConnection}
             >
               <Icon name="retry" size={14} /> {view.taken ? "Use here" : "Retry"}
@@ -786,14 +780,14 @@
 
       {#if view.announcement && dismissedAnnouncement !== view.announcement.postedAt}
         <div
-          class="mx-3 mt-3 flex animate-rise items-start gap-3 rounded-2xl border border-hue-blue/30 bg-hue-blue/10 px-4 py-2.5 text-sm md:mx-6"
+          class="banner banner-info mx-3 mt-3 animate-rise items-start! md:mx-6"
           role="status"
           aria-label="Room announcement"
         >
-          <span class="mt-0.5 text-hue-blue"><Icon name="megaphone" size={18} /></span>
+          <span class="banner-icon mt-0.5"><Icon name="megaphone" size={18} /></span>
           <span class="max-h-24 min-w-0 flex-1 overflow-y-auto break-words whitespace-pre-wrap">{view.announcement.text}</span>
           <button
-            class="grid size-7 shrink-0 place-items-center rounded-lg text-ink-dim transition hover:bg-surface-2 hover:text-ink"
+            class="icon-btn size-7"
             aria-label="Hide announcement"
             onclick={() => (dismissedAnnouncement = view.announcement?.postedAt ?? null)}
           >
@@ -804,35 +798,37 @@
 
       {#each view.joinRequests as request (request.id)}
         <div
-          class="mx-3 mt-3 flex animate-rise items-center gap-3 rounded-2xl border border-hue-violet/30 bg-hue-violet/10 px-4 py-2.5 text-sm md:mx-6"
+          class="banner banner-info mx-3 mt-3 animate-rise flex-wrap md:mx-6"
           role="status"
           aria-label="Join request"
         >
-          <span class="text-hue-violet"><Icon name="people" size={18} /></span>
-          <span class="min-w-0 flex-1">
+          <span class="banner-icon"><Icon name="people" size={18} /></span>
+          <span class="min-w-0 flex-1 basis-52">
             <span class="font-semibold break-words">{request.nick}</span> wants to join this room.
             <span class="block text-xs text-ink-dim">Anyone in the room can answer.</span>
           </span>
-          <button
-            class="shrink-0 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3 disabled:opacity-40"
-            disabled={answering.includes(request.id)}
-            onclick={() => answerRequest(request.id, false)}
-          >
-            Decline
-          </button>
-          <button
-            class="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
-            disabled={answering.includes(request.id)}
-            onclick={() => answerRequest(request.id, true)}
-          >
-            Let in
-          </button>
+          <span class="ml-auto flex shrink-0 gap-2">
+            <button
+              class="btn btn-secondary btn-sm shrink-0"
+              disabled={answering.includes(request.id)}
+              onclick={() => answerRequest(request.id, false)}
+            >
+              Decline
+            </button>
+            <button
+              class="btn btn-primary btn-sm shrink-0"
+              disabled={answering.includes(request.id)}
+              onclick={() => answerRequest(request.id, true)}
+            >
+              Let in
+            </button>
+          </span>
         </div>
       {/each}
 
       {#if view.storageWarning}
-        <p class="mx-3 mt-3 flex items-center gap-2 rounded-2xl border border-hue-amber/30 bg-hue-amber/10 px-4 py-2.5 text-sm md:mx-6" role="alert">
-          <span class="text-hue-amber"><Icon name="database" size={18} /></span>
+        <p class="banner banner-warn mx-3 mt-3 md:mx-6" role="alert">
+          <span class="banner-icon"><Icon name="database" size={18} /></span>
           {view.storageWarning}
         </p>
       {/if}
@@ -860,55 +856,59 @@
             </div>
             <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
               {#if activeConversation}
-                <ChatView
-                  {ai}
-                  onaisettings={() => (tab = "settings")}
-                  conversation={activeConversation}
-                  {messages}
-                  {files}
-                  group={activeGroup}
-                  selfProfileId={session.profile.id}
-                  selfId={view.self.id}
-                  {online}
-                  {typing}
-                  attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
-                    (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
-                  onback={() => (mobileChat = false)}
-                  onsend={send}
-                  onlinkpreview={(url, signal) => fetchLinkCard(url, { signal })}
-                  onretry={retry}
-                  oncancelqueued={cancelQueued}
-                  ontyping={() => {
-                    if (!activeId) return;
-                    if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);
-                    else session.messenger?.notifyTyping(activeId);
-                  }}
-                  ondraft={saveDraft}
-                  onflushdraft={flushDraft}
-                  onattach={attach}
-                  onaccept={acceptFile}
-                  ondecline={declineFile}
-                  oncancel={cancelFile}
-                  onretryfile={retryFile}
-                  ondownload={downloadFile}
-                  onclear={askClearConversation}
-                  onexport={exportConversation}
-                  stickers={customStickers}
-                  onsticker={sendSticker}
-                  onaddsticker={addSticker}
-                  ondeletesticker={deleteSticker}
-                  ontimer={setTimer}
-                />
+                {#await screens.chat() then m}
+                  <m.default
+                    {ai}
+                    onaisettings={() => (tab = "settings")}
+                    conversation={activeConversation}
+                    {messages}
+                    {files}
+                    group={activeGroup}
+                    selfProfileId={session.profile.id}
+                    selfId={view.self.id}
+                    {online}
+                    {typing}
+                    attachDisabled={(session.files?.activeOutgoingId !== null && session.files?.activeOutgoingId !== undefined) ||
+                      (session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined)}
+                    onback={() => (mobileChat = false)}
+                    onsend={send}
+                    onlinkpreview={(url, signal) => fetchLinkCard(url, { signal })}
+                    onretry={retry}
+                    oncancelqueued={cancelQueued}
+                    ontyping={() => {
+                      if (!activeId) return;
+                      if (activeId.startsWith("grp:")) session.groupManager?.notifyTyping(activeId);
+                      else session.messenger?.notifyTyping(activeId);
+                    }}
+                    ondraft={saveDraft}
+                    onflushdraft={flushDraft}
+                    onattach={attach}
+                    onaccept={acceptFile}
+                    ondecline={declineFile}
+                    oncancel={cancelFile}
+                    onretryfile={retryFile}
+                    ondownload={downloadFile}
+                    onclear={askClearConversation}
+                    onexport={exportConversation}
+                    stickers={customStickers}
+                    onsticker={sendSticker}
+                    onaddsticker={addSticker}
+                    ondeletesticker={deleteSticker}
+                    ontimer={setTimer}
+                  />
+                {:catch}
+                  <LoadFailed />
+                {/await}
               {:else}
                 <div class="grid flex-1 place-items-center p-8 text-center">
                   <div class="max-w-xs animate-fade">
-                    <span class="chip mx-auto size-16 rounded-3xl! text-hue-blue"><Icon name="chats" size={30} /></span>
+                    <span class="chip mx-auto size-16 rounded-2xl!"><Icon name="chats" size={30} /></span>
                     <h2 class="mt-4 text-lg font-semibold tracking-tight">Pick a conversation</h2>
                     <p class="mt-1 text-sm text-ink-dim">
                       Messages go straight from device to device. Nothing is stored on the server.
                     </p>
                     <button
-                      class="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+                      class="btn btn-primary mt-5"
                       onclick={() => selectTab("people")}
                     >
                       <Icon name="people" size={16} /> People in {view.room}
@@ -923,7 +923,7 @@
             <div class="flex items-start justify-between gap-4">
               {@render pageHeader("Groups", "Small groups of 3–5, hosted by whoever creates them.")}
               <button
-                class="flex shrink-0 items-center gap-1.5 rounded-xl bg-solid-violet px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110"
+                class="btn btn-primary shrink-0"
                 onclick={() => (showGroupCreate = true)}
               >
                 <Icon name="plus" size={16} stroke={2.2} /> New group
@@ -943,42 +943,50 @@
           </div>
         {:else if tab === "people"}
           <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
-            <PeoplePanel
-              peers={view.peers}
-              selfId={view.self.id}
-              room={view.room}
-              channelStates={view.channelStates}
-              {profiles}
-              {copied}
-              oncopy={copyRoom}
-              oninvite={() => (showInvite = true)}
-              onmessage={openPeer}
-              onnewgroup={() => (showGroupCreate = true)}
-              roomState={view.roomState}
-              announcement={view.announcement}
-              onlock={(locked) => session.setRoomLocked(locked)}
-              onpasscode={(passcode) => session.setRoomPasscode(passcode)}
-              onname={(name) => session.setRoomName(name)}
-              onvisible={(visible) => session.setRoomVisible(visible)}
-              onannounce={(text) => session.postAnnouncement(text)}
-              onclearannounce={() => session.clearAnnouncement()}
-              onremove={askRemove}
-            />
+            {#await screens.people() then m}
+              <m.default
+                peers={view.peers}
+                selfId={view.self.id}
+                room={view.room}
+                channelStates={view.channelStates}
+                {profiles}
+                {copied}
+                oncopy={copyRoom}
+                oninvite={() => (showInvite = true)}
+                onmessage={openPeer}
+                onnewgroup={() => (showGroupCreate = true)}
+                roomState={view.roomState}
+                announcement={view.announcement}
+                onlock={(locked) => session.setRoomLocked(locked)}
+                onpasscode={(passcode) => session.setRoomPasscode(passcode)}
+                onname={(name) => session.setRoomName(name)}
+                onvisible={(visible) => session.setRoomVisible(visible)}
+                onannounce={(text) => session.postAnnouncement(text)}
+                onclearannounce={() => session.clearAnnouncement()}
+                onremove={askRemove}
+              />
+            {:catch}
+              <LoadFailed />
+            {/await}
           </div>
         {:else}
           <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
-            <SettingsPanel
-              {profile}
-              {themePref}
-              storageWarning={view.storageWarning}
-              {ai}
-              onsave={(patch) => session.updateProfile(patch)}
-              ontheme={setTheme}
-              onexport={exportAll}
-              onclear={askClearAll}
-              onimport={importFile}
-              onmove={openMove}
-            />
+            {#await screens.settings() then m}
+              <m.default
+                {profile}
+                {themePref}
+                storageWarning={view.storageWarning}
+                {ai}
+                onsave={(patch) => session.updateProfile(patch)}
+                ontheme={setTheme}
+                onexport={exportAll}
+                onclear={askClearAll}
+                onimport={importFile}
+                onmove={openMove}
+              />
+            {:catch}
+              <LoadFailed />
+            {/await}
           </div>
         {/if}
       </main>
@@ -986,7 +994,7 @@
       <!-- Mobile tab bar -->
       {#if !(tab === "chats" && mobileChat)}
         <nav
-          class="grid grid-cols-4 border-t border-line bg-surface-1/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          class="grid grid-cols-4 border-t border-line bg-surface-1 pb-[env(safe-area-inset-bottom)] md:hidden"
           aria-label="Main"
         >
           {#each NAV as item (item.id)}
@@ -995,12 +1003,12 @@
               aria-current={tab === item.id ? "page" : undefined}
               onclick={() => selectTab(item.id)}
             >
-              <span class="grid h-7 w-12 place-items-center rounded-full transition {tab === item.id ? `chip ${item.hue}` : item.hue}">
+              <span class="grid h-7 w-14 place-items-center rounded-full transition-colors {tab === item.id ? 'bg-accent text-accent-ink' : ''}">
                 <Icon name={item.icon} size={19} />
               </span>
               {item.label}
               {#if item.id === "chats" && totalUnread > 0}
-                <span class="absolute top-1 left-[calc(50%+6px)] grid min-w-4 place-items-center rounded-full bg-solid-blue px-1 text-[10px] font-semibold text-white">
+                <span class="count absolute top-0.5 left-[calc(50%+12px)] min-w-4 px-1 text-[10px] leading-4 ring-2 ring-surface-1">
                   {totalUnread}
                 </span>
               {/if}
@@ -1014,12 +1022,12 @@
 
 {#if notice}
   <div
-    class="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md animate-rise items-center gap-3 rounded-2xl border border-line-strong bg-surface-1 px-4 py-3 text-sm shadow-2xl shadow-black/30"
+    class="floating fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md animate-rise items-center gap-3 px-4 py-3 text-sm"
     role="status"
   >
-    <span class="text-hue-blue"><Icon name="info" size={18} /></span>
+    <span class="text-info"><Icon name="info" size={18} /></span>
     <span class="min-w-0 flex-1">{notice}</span>
-    <button class="rounded-lg p-1 text-ink-dim hover:bg-surface-2 hover:text-ink" aria-label="Dismiss" onclick={() => (notice = "")}>
+    <button class="icon-btn size-7" aria-label="Dismiss" onclick={() => (notice = "")}>
       <Icon name="x" size={16} />
     </button>
   </div>
@@ -1030,52 +1038,68 @@
 {/if}
 
 {#if showStatusComposer}
-  <StatusComposer
-    hasExisting={statuses.some((s) => s.authorId === session.profile.id)}
-    onpublish={publishStatus}
-    onclose={() => (showStatusComposer = false)}
-  />
+  {#await screens.statusComposer() then m}
+    <m.default
+      hasExisting={statuses.some((s) => s.authorId === session.profile.id)}
+      onpublish={publishStatus}
+      onclose={() => (showStatusComposer = false)}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 {#if statusViewer}
-  <StatusViewer
-    statuses={statuses}
-    startAuthorId={statusViewer}
-    onclose={() => (statusViewer = null)}
-  />
+  {#await screens.statusViewer() then m}
+    <m.default
+      statuses={statuses}
+      startAuthorId={statusViewer}
+      onclose={() => (statusViewer = null)}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 {#if showInvite && view.room}
-  <InviteDialog
-    room={view.room}
-    origin={location.origin}
-    serverUrl={session.serverUrl}
-    onclose={() => (showInvite = false)}
-  />
+  {#await screens.invite() then m}
+    <m.default
+      room={view.room}
+      origin={location.origin}
+      serverUrl={session.serverUrl}
+      onclose={() => (showInvite = false)}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 {#if showMove && view.room && moveSecret}
-  <InviteDialog
-    room={view.room}
-    origin={location.origin}
-    serverUrl={session.serverUrl}
-    move={{ secret: moveSecret, state: moveSend }}
-    onclose={closeMove}
-    onclearlocal={() => {
-      closeMove();
-      askClearAll();
-    }}
-  />
+  {#await screens.invite() then m}
+    <m.default
+      room={view.room}
+      origin={location.origin}
+      serverUrl={session.serverUrl}
+      move={{ secret: moveSecret, state: moveSend }}
+      onclose={closeMove}
+      onclearlocal={() => {
+        closeMove();
+        askClearAll();
+      }}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 {#if moveReceive && view.self}
   <div
-    class="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-rise items-start gap-3 rounded-2xl border border-line-strong bg-surface-1 px-4 py-3 text-sm shadow-2xl shadow-black/30"
+    class="floating fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-rise items-start gap-3 px-4 py-3 text-sm"
     role="status"
     aria-live="polite"
     aria-label="Receiving your chats"
   >
-    <span class="text-hue-violet"><Icon name="devices" size={18} /></span>
+    <span class="text-info"><Icon name="devices" size={18} /></span>
     <span class="min-w-0 flex-1">
       {#if moveReceive.phase === "looking"}
         Looking for your other device in this room… Keep its QR code open.
@@ -1084,14 +1108,14 @@
       {:else if moveReceive.phase === "importing"}
         Saving your chats…
       {:else if moveReceive.phase === "done"}
-        <span class="font-medium text-hue-green">Your chats are here.</span> {moveReceive.summary} Reloading…
+        <span class="font-medium text-good">Your chats are here.</span> {moveReceive.summary} Reloading…
       {:else}
-        <span class="text-hue-rose">{moveReceive.error}</span>
+        <span class="text-bad">{moveReceive.error}</span>
       {/if}
     </span>
     {#if moveReceive.phase === "failed" || moveReceive.phase === "looking"}
       <button
-        class="rounded-lg p-1 text-ink-dim hover:bg-surface-2 hover:text-ink"
+        class="icon-btn size-7"
         aria-label="Stop waiting for history"
         onclick={() => {
           session.dismissMoveReceiver();
@@ -1105,13 +1129,17 @@
 {/if}
 
 {#if showGroupCreate}
-  <GroupCreate
-    peers={view.peers}
-    selfId={view.self?.id ?? ""}
-    {profiles}
-    oncreate={createGroup}
-    oncancel={() => (showGroupCreate = false)}
-  />
+  {#await screens.groupCreate() then m}
+    <m.default
+      peers={view.peers}
+      selfId={view.self?.id ?? ""}
+      {profiles}
+      oncreate={createGroup}
+      oncancel={() => (showGroupCreate = false)}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 <ConfirmDialog

@@ -30,27 +30,27 @@
 <svelte:window onkeydown={keydown} />
 
 {#if open}
-  <div class="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/60 p-4 backdrop-blur-sm" role="presentation">
+  <div class="scrim grid animate-fade place-items-center p-4" role="presentation">
     <div
-      class="w-full max-w-sm animate-pop rounded-card border border-line-strong bg-surface-1 p-6 shadow-2xl"
+      class="dialog w-full max-w-sm animate-pop p-6"
       use:modalFocus
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-title"
       aria-describedby="confirm-body"
     >
-      <span class="chip size-11 {danger ? 'text-hue-rose' : 'text-hue-blue'}">
+      <span class="chip size-11 {danger ? 'text-bad' : 'text-info'}">
         <Icon name={danger ? "alert" : "info"} size={22} />
       </span>
       <h2 id="confirm-title" class="mt-4 text-lg font-semibold tracking-tight">{title}</h2>
       <p id="confirm-body" class="mt-1.5 text-sm text-ink-dim">{body}</p>
       <div class="mt-6 grid grid-cols-2 gap-2">
-        <button class="rounded-xl bg-surface-2 px-4 py-2.5 text-sm font-medium transition hover:bg-surface-3" onclick={oncancel}>
+        <button class="btn btn-secondary" onclick={oncancel}>
           Cancel
         </button>
         <button
           bind:this={confirmButton}
-          class="rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:brightness-110 {danger ? 'bg-solid-rose text-white' : 'bg-accent text-accent-ink'}"
+          class="btn {danger ? 'btn-danger' : 'btn-primary'}"
           onclick={onconfirm}
         >
           {confirmLabel}

@@ -76,27 +76,27 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="fixed inset-0 z-50 grid animate-fade place-items-end bg-black/60 backdrop-blur-sm sm:place-items-center sm:p-4" role="presentation">
+<div class="scrim grid animate-fade place-items-end sm:place-items-center sm:p-4" role="presentation">
   <div
-    class="w-full animate-rise rounded-t-card border border-line-strong bg-surface-1 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-card sm:p-6"
+    class="dialog w-full animate-rise rounded-b-none p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-card sm:p-6"
     use:modalFocus
     role="dialog"
     aria-modal="true"
     aria-labelledby="status-title"
   >
     <div class="flex items-start gap-3">
-      <span class="chip size-11 text-hue-pink"><Icon name="image" size={22} /></span>
+      <span class="chip size-11"><Icon name="image" size={22} /></span>
       <div class="min-w-0 flex-1">
         <h2 id="status-title" class="text-lg font-semibold tracking-tight">{hasExisting ? "Replace your status" : "New status"}</h2>
         <p class="text-xs text-ink-dim">Seen by people in this room for 24 hours.</p>
       </div>
-      <button class="grid size-8 place-items-center rounded-lg text-ink-dim hover:bg-surface-2 hover:text-ink" onclick={onclose} aria-label="Close">
+      <button class="icon-btn size-8" onclick={onclose} aria-label="Close">
         <Icon name="x" size={18} />
       </button>
     </div>
     <label
       class="mt-5 grid min-h-44 place-items-center rounded-2xl border-2 border-dashed p-4 text-center transition outline-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-ink {dragging
-        ? 'border-hue-blue bg-hue-blue/10'
+        ? 'border-ink bg-surface-2'
         : 'border-line-strong bg-surface-0 hover:border-ink-faint'}"
       ondragover={(e) => { e.preventDefault(); dragging = true; }}
       ondragleave={() => (dragging = false)}
@@ -106,8 +106,8 @@
         <img src={preview} alt="Status preview" class="max-h-60 rounded-xl object-contain" />
       {:else}
         <span>
-          <span class="chip mx-auto size-12 rounded-full! text-hue-blue"><Icon name="export" size={22} /></span>
-          <span class="mt-3 block text-sm font-medium">Drop a photo or <span class="text-hue-blue">browse</span></span>
+          <span class="chip mx-auto size-12 rounded-full!"><Icon name="export" size={22} /></span>
+          <span class="mt-3 block text-sm font-medium">Drop a photo or <span class="underline underline-offset-4">browse</span></span>
           <span class="mt-1 block text-xs text-ink-faint">JPEG or PNG, up to 5 MiB</span>
         </span>
       {/if}
@@ -119,16 +119,16 @@
     </div>
     <input
       id="status-caption"
-      class="mt-1.5 w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
+      class="field mt-1.5"
       maxlength={STATUS_CAPTION_MAX}
       placeholder="What's happening?"
       bind:value={caption}
     />
-    {#if error}<p class="mt-2 text-xs text-hue-rose">{error}</p>{/if}
+    {#if error}<p class="mt-2 text-xs text-bad">{error}</p>{/if}
     <div class="mt-5 grid grid-cols-2 gap-2">
-      <button class="rounded-xl bg-surface-2 px-4 py-2.5 text-sm font-medium transition hover:bg-surface-3" onclick={onclose}>Cancel</button>
+      <button class="btn btn-secondary" onclick={onclose}>Cancel</button>
       <button
-        class="flex items-center justify-center gap-1.5 rounded-xl bg-solid-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+        class="btn btn-primary"
         disabled={!file || busy}
         onclick={publish}
       >

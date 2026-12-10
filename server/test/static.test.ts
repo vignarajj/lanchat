@@ -26,12 +26,14 @@ afterEach(() => {
   }
 });
 
-async function serve(): Promise<string> {
-  const dir = mkdtempSync(path.join(tmpdir(), "lanchat-static-"));
+const BIG_SCRIPT = "console.log('lan chat');\n".repeat(400);
+
+async function serve(dir = mkdtempSync(path.join(tmpdir(), "lanchat-static-"))): Promise<string> {
   dirs.push(dir);
   mkdirSync(path.join(dir, "assets"));
   writeFileSync(path.join(dir, "index.html"), INDEX_HTML);
   writeFileSync(path.join(dir, "assets", "app.js"), "console.log('ok')");
+  writeFileSync(path.join(dir, "assets", "big.js"), BIG_SCRIPT);
   mkdirSync(path.join(dir, "pdfjs", "wasm"), { recursive: true });
   writeFileSync(path.join(dir, "pdfjs", "wasm", "openjpeg.wasm"), Buffer.from([0, 0x61, 0x73, 0x6d]));
   const server = createServer(serveStatic(dir));
@@ -103,6 +105,44 @@ describe("static bundle", () => {
     expect(asset.headers.get("content-security-policy")).toBeNull();
     const missing = await fetch(`${base}/assets/missing.js`);
     expect(missing.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("compresses large text files for clients that accept it", async () => {
+    const base = await serve();
+    const get = (file: string, accept: string) => fetch(`${base}/assets/${file}`, { headers: { "accept-encoding": accept } });
+
+    for (const [accept, encoding] of [["gzip, deflate, br", "br"], ["gzip", "gzip"], ["br;q=0, gzip;q=0.5", "gzip"]] as const) {
+      const res = await get("big.js", accept);
+      expect(res.headers.get("content-encoding")).toBe(encoding);
+      expect(res.headers.get("vary")).toBe("accept-encoding");
+      expect(Number(res.headers.get("content-length"))).toBeLessThan(BIG_SCRIPT.length / 4);
+      expect(await res.text()).toBe(BIG_SCRIPT);
+    }
+
+    const plain = await get("big.js", "identity");
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(plain.headers.get("vary")).toBe("accept-encoding");
+    expect(await plain.text()).toBe(BIG_SCRIPT);
+
+    // Too small to be worth it.
+    const small = await get("app.js", "br");
+    expect(small.headers.get("content-encoding")).toBeNull();
+  });
+
+  it("serves a rewritten file afresh and lets hashed assets be cached for good", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lanchat-static-"));
+    const base = await serve(dir);
+    const get = () => fetch(`${base}/assets/big.js`, { headers: { "accept-encoding": "br" } });
+
+    const first = await get();
+    expect(first.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(await first.text()).toBe(BIG_SCRIPT);
+
+    writeFileSync(path.join(dir, "assets", "big.js"), `${BIG_SCRIPT}// changed\n`);
+    expect(await (await get()).text()).toBe(`${BIG_SCRIPT}// changed\n`);
+
+    expect((await fetch(`${base}/`)).headers.get("cache-control")).toBe("no-cache");
+    expect((await fetch(`${base}/pdfjs/wasm/openjpeg.wasm`)).headers.get("cache-control")).toBe("public, max-age=3600");
   });
 
   it("hashes inline scripts only, normalizing CRLF like the HTML parser", () => {

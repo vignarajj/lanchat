@@ -98,13 +98,13 @@
 </script>
 
 <div>
-  <h2 class="mb-2 px-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">AI assist</h2>
-  <div class="rounded-card border border-line bg-surface-1 p-4 sm:p-5" data-testid="ai-section">
+  <h2 class="section-title">AI assist</h2>
+  <div class="card bg-surface-1 p-4 sm:p-5" data-testid="ai-section">
     {#if status === "checking"}
       <p class="text-sm text-ink-dim">Checking what this server allows…</p>
     {:else if status === "off"}
       <div class="flex items-start gap-3">
-        <span class="chip size-10 shrink-0 text-hue-amber"><Icon name="sparkles" size={19} /></span>
+        <span class="chip size-10"><Icon name="sparkles" size={19} /></span>
         <div class="text-sm">
           <p class="font-medium">Turned off by the operator</p>
           <p class="mt-0.5 text-xs text-ink-dim">
@@ -114,7 +114,7 @@
       </div>
     {:else}
       <div class="flex items-start gap-3">
-        <span class="chip size-10 shrink-0 text-hue-violet"><Icon name="sparkles" size={19} /></span>
+        <span class="chip size-10"><Icon name="sparkles" size={19} /></span>
         <p class="text-xs text-ink-dim">
           Improve your drafts with a model you choose. Your draft goes straight from this browser to the model; this server never sees it. Nothing is
           read until you ask, and the result only fills the message box.
@@ -125,8 +125,8 @@
         {#each [{ id: "ollama", label: "Ollama", sub: "On this device" }, { id: "openai", label: "Cloud model", sub: "OpenAI-style API" }] as option (option.id)}
           <button
             type="button"
-            class="rounded-xl border px-3 py-2.5 text-left text-sm transition {provider === option.id
-              ? 'border-ink bg-surface-0 font-semibold'
+            class="rounded-control border px-3 py-2.5 text-left text-sm transition {provider === option.id
+              ? 'border-ink bg-surface-0 font-semibold ring-1 ring-ink'
               : 'border-line bg-surface-0 text-ink-dim hover:border-line-strong hover:text-ink'}"
             role="radio"
             aria-checked={provider === option.id}
@@ -142,7 +142,7 @@
         <label class="block text-xs font-medium text-ink-dim" for="ai-url">Address</label>
         <input
           id="ai-url"
-          class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none focus:border-ink"
+          class="field text-sm"
           placeholder={provider === "ollama" ? "http://localhost:11434" : "The provider's API address, ending in /v1"}
           autocomplete="off"
           spellcheck="false"
@@ -150,9 +150,9 @@
           oninput={() => (result = null)}
         />
         {#if !check.ok && address.trim() !== ""}
-          <p class="text-xs text-hue-amber" role="alert">{check.error}</p>
+          <p class="text-xs text-warn" role="alert">{check.error}</p>
         {:else if gate && !gate.allowed}
-          <p class="text-xs text-hue-amber" role="alert" data-testid="ai-not-allowed">
+          <p class="text-xs text-warn" role="alert" data-testid="ai-not-allowed">
             This server does not allow calls to {gate.origin}. Ask the person who runs it to add that address to AI_ORIGINS.
           </p>
         {/if}
@@ -175,7 +175,7 @@
         <label class="block text-xs font-medium text-ink-dim" for="ai-model">Model</label>
         <input
           id="ai-model"
-          class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none focus:border-ink"
+          class="field text-sm"
           placeholder={provider === "ollama" ? "llama3" : "model name"}
           list="ai-models"
           autocomplete="off"
@@ -195,7 +195,7 @@
           <input
             id="ai-key"
             type="password"
-            class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none focus:border-ink"
+            class="field text-sm"
             placeholder={hasKey ? "A key is set. Type to replace it." : "Paste your key"}
             autocomplete="off"
             spellcheck="false"
@@ -215,7 +215,7 @@
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-30"
+          class="btn btn-primary"
           disabled={!check.ok || testing}
           onclick={test}
         >
@@ -223,39 +223,39 @@
         </button>
         <button
           type="button"
-          class="rounded-xl border border-line px-4 py-2 text-sm transition hover:bg-surface-2 disabled:opacity-30"
+          class="btn btn-secondary"
           disabled={!canSave || testing}
           onclick={save}
         >
           Save
         </button>
         <span class="flex-1"></span>
-        <button type="button" class="rounded-xl px-3 py-2 text-xs text-hue-rose transition hover:bg-surface-2" onclick={remove}>
+        <button type="button" class="btn btn-danger-quiet btn-sm" onclick={remove}>
           Remove AI settings
         </button>
       </div>
 
       {#if saved && !dirty && !result}
-        <p class="mt-3 flex items-center gap-1.5 text-xs text-hue-green" role="status"><Icon name="check" size={14} /> Saved</p>
+        <p class="mt-3 flex items-center gap-1.5 text-xs text-good" role="status"><Icon name="check" size={14} /> Saved</p>
       {/if}
       {#if result?.ok}
         <div class="mt-3 space-y-1.5" role="status">
           <p class="flex flex-wrap items-center gap-2 text-sm">
-            <span class="text-hue-green"><Icon name="check" size={16} /></span>
+            <span class="text-good"><Icon name="check" size={16} /></span>
             Connected. {result.models.length} model{result.models.length === 1 ? "" : "s"} found.
             <span
-              class="rounded-full px-2 py-0.5 text-[11px] font-semibold {result.target.kind === 'local' ? 'bg-hue-green/15 text-hue-green' : 'bg-hue-amber/15 text-hue-amber'}"
+              class="tag {result.target.kind === 'local' ? 'text-good' : 'text-warn'}"
               data-testid="ai-badge">{result.target.label}</span
             >
           </p>
           {#if model.trim() === ""}
             <p class="text-xs text-ink-dim">Now choose a model: click the Model box to see the list.</p>
           {:else if !result.modelFound}
-            <p class="text-xs text-hue-amber">That model is not on the server. Pick one from the list in the Model box.</p>
+            <p class="text-xs text-warn">That model is not on the server. Pick one from the list in the Model box.</p>
           {/if}
         </div>
       {:else if result && !result.ok}
-        <p class="mt-3 flex items-start gap-1.5 text-xs text-hue-amber" role="alert" data-testid="ai-error">
+        <p class="mt-3 flex items-start gap-1.5 text-xs text-warn" role="alert" data-testid="ai-error">
           <span class="mt-0.5"><Icon name="info" size={14} /></span>{result.error.message}
         </p>
       {/if}

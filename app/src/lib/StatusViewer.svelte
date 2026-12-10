@@ -86,7 +86,7 @@
       {/each}
     </div>
     <header class="flex items-center gap-3 px-4 py-3">
-      <Avatar avatar={current.authorAvatar} nick={current.authorNick} seed={current.authorId} px={38} />
+      <Avatar avatar={current.authorAvatar} nick={current.authorNick} px={38} />
       <div class="min-w-0 flex-1">
         <div class="truncate font-semibold">{current.authorNick}</div>
         <div class="text-xs text-white/70">{remaining(current)}{paused ? " · paused" : ""}</div>

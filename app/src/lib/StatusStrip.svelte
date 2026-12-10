@@ -14,7 +14,8 @@
 
   const mine = $derived(statuses.find((s) => s.authorId === selfId));
   const others = $derived(statuses.filter((s) => s.authorId !== selfId));
-  const RING = "bg-[conic-gradient(from_200deg,var(--color-hue-pink),var(--color-hue-amber),var(--color-hue-violet),var(--color-hue-blue),var(--color-hue-pink))]";
+  // A solid ink ring marks a status that can be opened.
+  const RING = "bg-ink";
 </script>
 
 <!-- shrink-0: a horizontal scroller in a flex column would otherwise shrink and clip its labels. -->
@@ -26,10 +27,10 @@
   >
     <span class="relative rounded-full p-[2.5px] {mine ? RING : 'bg-line-strong'}">
       <span class="block rounded-full bg-surface-0 p-[2px]">
-        <Avatar avatar={selfAvatar} nick={selfNick} seed={selfId} px={50} />
+        <Avatar avatar={selfAvatar} nick={selfNick} px={50} />
       </span>
       <span
-        class="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-solid-blue text-white ring-2 ring-surface-0"
+        class="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-accent text-accent-ink ring-2 ring-surface-0"
         aria-hidden="true"
       >
         <Icon name="plus" size={12} stroke={3} />
@@ -41,7 +42,7 @@
     <button class="flex w-16 shrink-0 flex-col items-center gap-1.5" onclick={() => onview(status.authorId)}>
       <span class="rounded-full p-[2.5px] {RING}">
         <span class="block rounded-full bg-surface-0 p-[2px]">
-          <Avatar avatar={status.authorAvatar} nick={status.authorNick} seed={status.authorId} px={50} />
+          <Avatar avatar={status.authorAvatar} nick={status.authorNick} px={50} />
         </span>
       </span>
       <span class="w-full truncate text-center text-[11px]">{status.authorNick}</span>

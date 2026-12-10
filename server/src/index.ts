@@ -7,7 +7,7 @@
 // on this process; the spike pages enforce that contract over DataChannels.
 
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer as createHttps, type Server as HttpsServer } from "node:https";
 import { networkInterfaces } from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -15,6 +15,7 @@ import type { Duplex } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
+import { createCompressor, isCompressible, pickEncoding } from "./compress.ts";
 import { RoomStore, type PendingRequest, type Room } from "./rooms.ts";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "./link-preview.ts";
 import {
@@ -144,22 +145,32 @@ export function contentSecurityPolicy(html: string, aiOrigins: readonly string[]
  */
 export function serveStatic(rootDir: string = staticRoot, options: { aiOrigins?: readonly string[] } = {}) {
   const aiOrigins = options.aiOrigins ?? [];
-  const sendFile = (target: string, res: ServerResponse): void => {
-    readFile(path.join(rootDir, target))
-      .then((body) => {
+  const compress = createCompressor();
+  const sendFile = (target: string, accept: string | undefined, res: ServerResponse): void => {
+    const full = path.join(rootDir, target);
+    Promise.all([readFile(full), stat(full)])
+      .then(async ([body, info]) => {
         const ext = path.extname(target).toLowerCase();
         const isHtml = ext === ".html";
+        // Vite puts a content hash in every name under assets/, so those
+        // files never change and a returning visitor need not ask again.
+        const hashed = path.relative(rootDir, full).startsWith(`assets${path.sep}`);
+        const compressible = isCompressible(ext, body.length);
+        const encoding = compressible ? pickEncoding(accept) : null;
+        const payload = encoding ? await compress(body, info, encoding) : body;
         res.writeHead(200, {
           ...SECURITY_HEADERS,
           "content-type": MIME[ext] ?? "application/octet-stream",
-          "cache-control": isHtml ? "no-cache" : "public, max-age=3600",
+          "cache-control": isHtml ? "no-cache" : hashed ? "public, max-age=31536000, immutable" : "public, max-age=3600",
+          ...(compressible ? { vary: "accept-encoding" } : {}),
+          ...(encoding ? { "content-encoding": encoding, "content-length": payload.length } : {}),
           ...(isHtml ? { "content-security-policy": contentSecurityPolicy(body.toString("utf8"), aiOrigins) } : {}),
         });
-        res.end(body);
+        res.end(payload);
       })
       .catch(() => {
         if (path.extname(target) === "" && target !== "index.html") {
-          sendFile("index.html", res);
+          sendFile("index.html", accept, res);
         } else {
           res.writeHead(404, SECURITY_HEADERS).end("not found");
         }
@@ -172,7 +183,7 @@ export function serveStatic(rootDir: string = staticRoot, options: { aiOrigins?:
       return;
     }
     const target = filePath.endsWith("/") || filePath === "/" ? "index.html" : filePath.replace(/^\/+/, "");
-    sendFile(target, res);
+    sendFile(target, req.headers?.["accept-encoding"], res);
   };
 }
 

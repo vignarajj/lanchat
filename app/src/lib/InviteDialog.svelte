@@ -114,14 +114,14 @@
 {/snippet}
 
 <div
-  class="fixed inset-0 z-50 grid animate-fade place-items-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm"
+  class="scrim grid animate-fade place-items-center overflow-y-auto p-4"
   role="presentation"
   onclick={(event) => {
     if (event.target === event.currentTarget) onclose();
   }}
 >
   <div
-    class="w-full max-w-sm animate-pop rounded-card border border-line-strong bg-surface-1 p-5 shadow-2xl sm:p-6"
+    class="dialog w-full max-w-sm animate-pop p-5 sm:p-6"
     use:modalFocus
     role="dialog"
     aria-modal="true"
@@ -140,7 +140,7 @@
           <p class="mt-1 text-sm text-ink-dim">Scan with a phone camera on this network to open the room.</p>
         {/if}
       </div>
-      <button class="rounded-lg p-1.5 text-ink-dim hover:bg-surface-2 hover:text-ink" aria-label="Close" onclick={onclose}>
+      <button class="icon-btn size-8" aria-label="Close" onclick={onclose}>
         <Icon name="x" size={18} />
       </button>
     </div>
@@ -148,8 +148,8 @@
     {#if loopback && (lookup === "idle" || lookup === "loading")}
       <p class="mt-5 text-center text-sm text-ink-dim">Finding this computer's network address…</p>
     {:else if !reachable}
-      <p class="mt-5 flex items-start gap-2 rounded-2xl border border-hue-amber/30 bg-hue-amber/10 px-3.5 py-3 text-sm" role="alert">
-        <span class="text-hue-amber"><Icon name="alert" size={18} /></span>
+      <p class="banner banner-warn mt-5 items-start!" role="alert">
+        <span class="banner-icon"><Icon name="alert" size={18} /></span>
         This page is open as {new URL(origin).hostname}, which other devices cannot reach, and no network address was
         found. Open LAN Chat with this computer's network address, then invite again.
       </p>
@@ -164,7 +164,7 @@
           <li>Reload the room link. It should open with no warning.</li>
         </ol>
         <button
-          class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-surface-2 px-4 py-2.5 text-sm font-medium transition hover:bg-surface-3"
+          class="btn btn-secondary mt-4 w-full"
           onclick={() => (showSetup = false)}
         >
           <Icon name="back" size={16} /> Back to the room QR code
@@ -178,7 +178,7 @@
           <label class="mt-3 flex items-center justify-center gap-2 text-xs text-ink-dim">
             Network address
             <select
-              class="rounded-lg border border-line bg-surface-0 px-2 py-1 font-mono text-xs text-ink"
+              class="field min-h-8 w-auto py-1 font-mono text-xs text-ink"
               bind:value={address}
             >
               {#each addresses as option (option)}<option value={option}>{option}</option>{/each}
@@ -187,7 +187,7 @@
         {/if}
       </div>
       {#if move}
-        <div class="mt-4 rounded-2xl border border-line px-3.5 py-3 text-sm" role="status" aria-live="polite">
+        <div class="card mt-4 px-3.5 py-3 text-sm" role="status" aria-live="polite">
           {#if movePhase === "waiting"}
             <p class="text-ink-dim">Waiting for the new device… The code works once, for 10 minutes.</p>
           {:else if movePhase === "sending"}
@@ -195,36 +195,36 @@
           {:else if movePhase === "sent"}
             <p>Sent. Waiting for the new device to save it…</p>
           {:else if movePhase === "done"}
-            <p class="font-medium text-hue-green">Done: your chats are on the new device.</p>
+            <p class="font-medium text-good">Done: your chats are on the new device.</p>
             <p class="mt-1 text-xs text-ink-dim">
               Use one device at a time. This one keeps its copy; clear it if you no longer need it. File contents stay
               on this device.
             </p>
             {#if onclearlocal}
               <button
-                class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-hue-rose/10 px-4 py-2 text-sm font-medium text-hue-rose transition hover:bg-hue-rose/20"
+                class="btn btn-secondary mt-3 w-full text-bad!"
                 onclick={onclearlocal}
               >
                 <Icon name="trash" size={15} /> Clear this device's history
               </button>
             {/if}
           {:else if movePhase === "expired"}
-            <p class="text-hue-amber">This code has expired. Close this and start again.</p>
+            <p class="text-warn">This code has expired. Close this and start again.</p>
           {:else if movePhase === "failed"}
-            <p class="text-hue-rose">The move did not finish: {move.state?.error}. Close this and try again.</p>
+            <p class="text-bad">The move did not finish: {move.state?.error}. Close this and try again.</p>
           {/if}
         </div>
       {/if}
       <div class="mt-4 grid {move ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
         <button
-          class="flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90"
+          class="btn btn-primary"
           onclick={() => copy(link, "link")}
         >
           <Icon name={copied === "link" ? "check" : "copy"} size={15} /> {copied === "link" ? "Copied" : "Copy link"}
         </button>
         {#if !move}
         <button
-          class="flex items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-medium transition hover:bg-surface-3"
+          class="btn btn-secondary"
           onclick={() => copy(room, "code")}
         >
           <Icon name={copied === "code" ? "check" : "copy"} size={15} /> {copied === "code" ? "Copied" : "Copy code"}
@@ -233,10 +233,10 @@
       </div>
       {#if certQr}
         <button
-          class="mt-4 flex w-full items-center gap-3 rounded-2xl border border-line px-3.5 py-3 text-left text-sm transition hover:border-line-strong"
+          class="card mt-4 flex w-full items-center gap-3 px-3.5 py-3 text-left text-sm transition hover:border-ink-faint"
           onclick={() => (showSetup = true)}
         >
-          <span class="chip size-9 text-hue-green"><Icon name="shield" size={18} /></span>
+          <span class="chip size-9"><Icon name="shield" size={18} /></span>
           <span class="min-w-0 flex-1">
             <span class="block font-medium">New device?</span>
             <span class="block text-xs text-ink-dim">Install the server certificate first</span>

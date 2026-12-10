@@ -114,13 +114,11 @@
       <Logo px={32} />
       <span class="font-semibold tracking-tight">LAN Chat</span>
     </div>
-    <div class="flex rounded-full border border-line bg-surface-1 p-0.5" role="radiogroup" aria-label="Theme">
+    <div class="segmented" role="radiogroup" aria-label="Theme">
       {#each themes as option (option.id)}
         <button
           type="button"
-          class="grid size-8 place-items-center rounded-full transition {themePref === option.id
-            ? 'bg-surface-3 text-ink'
-            : 'text-ink-faint hover:text-ink'}"
+          class="size-8"
           role="radio"
           aria-checked={themePref === option.id}
           aria-label={option.label}
@@ -135,31 +133,31 @@
 
   <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
     <div class="animate-rise">
-      <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">Chat on your network.</h1>
+      <h1 class="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">Chat on your network.</h1>
       <p class="mt-2 text-ink-dim">
         Messages, files and photos go device to device. No accounts, no cloud.
       </p>
       <ul class="mt-5 flex flex-wrap gap-2 text-xs font-medium">
-        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
-          <span class="text-hue-green"><Icon name="shield" size={14} /></span> Private
+        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
+          <Icon name="shield" size={14} /> Private
         </li>
-        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
-          <span class="text-hue-amber"><Icon name="zap" size={14} /></span> Direct
+        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
+          <Icon name="zap" size={14} /> Direct
         </li>
-        <li class="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1">
-          <span class="text-hue-blue"><Icon name="wifi" size={14} /></span> LAN only
+        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
+          <Icon name="wifi" size={14} /> LAN only
         </li>
       </ul>
     </div>
 
     {#if moveNotice}
-      <p class="mt-8 flex items-start gap-2.5 rounded-2xl border border-hue-blue/30 bg-hue-blue/10 px-4 py-3 text-sm" role="status">
-        <span class="text-hue-blue"><Icon name="devices" size={18} /></span>
+      <p class="banner banner-info mt-8 items-start!" role="status">
+        <span class="banner-icon"><Icon name="devices" size={18} /></span>
         <span>{moveNotice}</span>
       </p>
     {/if}
     <form
-      class="mt-8 animate-rise space-y-5 rounded-card border border-line bg-surface-1 p-5 shadow-2xl shadow-black/10 sm:p-6"
+      class="card mt-8 animate-rise space-y-5 bg-surface-1 p-5 sm:p-6"
       onsubmit={submit}
     >
       <div class="space-y-1.5">
@@ -167,7 +165,7 @@
         <input
           bind:this={nickInput}
           id="nick"
-          class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
+          class="field"
           bind:value={nick}
           maxlength="32"
           placeholder="How others will see you"
@@ -188,7 +186,7 @@
           <label class="text-sm font-medium" for="code">Room code</label>
           <button
             type="button"
-            class="flex items-center gap-1 text-xs font-semibold text-hue-violet hover:underline"
+            class="flex items-center gap-1 text-xs font-semibold underline-offset-4 hover:underline"
             onclick={generate}
           >
             <Icon name="sparkles" size={14} /> New code
@@ -196,7 +194,7 @@
         </div>
         <input
           id="code"
-          class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 font-mono text-lg tracking-[0.35em] uppercase transition outline-none placeholder:tracking-[0.35em] placeholder:text-ink-faint focus:border-ink"
+          class="field font-mono text-lg tracking-[0.35em] uppercase placeholder:tracking-[0.35em]"
           bind:value={code}
           oninput={() => {
             created = false;
@@ -225,7 +223,7 @@
             bind:this={passcodeInput}
             id="passcode"
             type="password"
-            class="w-full rounded-xl border border-line bg-surface-0 px-3.5 py-2.5 transition outline-none placeholder:text-ink-faint focus:border-ink"
+            class="field"
             bind:value={passcode}
             maxlength="32"
             placeholder="From the room owner"
@@ -238,7 +236,7 @@
       <button
         type="submit"
         disabled={!ready}
-        class="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+        class="btn btn-primary min-h-12 w-full text-base"
       >
         {#if busy}
           <Icon name="retry" size={18} class="animate-spin [animation-duration:1.2s]" />
@@ -250,20 +248,20 @@
       </button>
 
       {#if phase === "dead" && !error && !taken}
-        <p class="flex items-start gap-2 text-sm text-hue-rose" role="alert">
+        <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> Couldn't reach the room server. Check the address under Advanced, then try again.
         </p>
       {/if}
       {#if taken}
-        <p class="flex items-start gap-2 text-sm text-hue-amber" role="alert"><Icon name="info" size={18} /> {taken}</p>
+        <p class="flex items-start gap-2 text-sm text-warn" role="alert"><Icon name="info" size={18} /> {taken}</p>
       {/if}
       {#if error}
-        <p class="flex items-start gap-2 text-sm text-hue-rose" role="alert">
+        <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> {ERROR_TEXT[error.code] ?? error.message}
         </p>
       {/if}
       {#if storageWarning}
-        <p class="flex items-start gap-2 text-sm text-hue-amber" role="alert">
+        <p class="flex items-start gap-2 text-sm text-warn" role="alert">
           <Icon name="database" size={18} /> {storageWarning}
         </p>
       {/if}
@@ -276,7 +274,7 @@
           <label class="text-xs text-ink-dim" for="url">Room server address</label>
           <input
             id="url"
-            class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 font-mono text-sm transition outline-none focus:border-ink"
+            class="field font-mono text-sm"
             bind:value={url}
             spellcheck="false"
           />

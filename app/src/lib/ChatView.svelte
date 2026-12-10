@@ -6,15 +6,13 @@
   import LinkCardView from "./LinkCardView.svelte";
   import { emojiOnlyCount } from "./emoji.ts";
   import Avatar from "./Avatar.svelte";
-  import EmojiPicker from "./EmojiPicker.svelte";
-  import ImproveDraft from "./ImproveDraft.svelte";
   import type { AiService } from "./ai-service.ts";
   import StickerView from "./StickerView.svelte";
   import FilePreview from "./FilePreview.svelte";
-  import FileViewer from "./FileViewer.svelte";
   import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
   import Icon, { type IconName } from "./Icon.svelte";
-  import { HUE_TEXT, hueFor } from "./hue.ts";
+  import { screens } from "./screens.ts";
+  import LoadFailed from "./LoadFailed.svelte";
 
   let {
     conversation,
@@ -239,12 +237,11 @@
     return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
 
-  function fileIcon(file: FileRecord): { icon: IconName; hue: string } {
-    if (file.type.startsWith("image/")) return { icon: "image", hue: "text-hue-pink" };
-    if (file.type.startsWith("video/") || file.type.startsWith("audio/")) return { icon: "play", hue: "text-hue-orange" };
-    if (/zip|tar|gzip|compressed|7z|rar/.test(file.type)) return { icon: "database", hue: "text-hue-amber" };
-    if (file.type === "application/pdf") return { icon: "file", hue: "text-hue-rose" };
-    return { icon: "file", hue: "text-hue-blue" };
+  function fileIcon(file: FileRecord): IconName {
+    if (file.type.startsWith("image/")) return "image";
+    if (file.type.startsWith("video/") || file.type.startsWith("audio/")) return "play";
+    if (/zip|tar|gzip|compressed|7z|rar/.test(file.type)) return "database";
+    return "file";
   }
 
   function tick(message: MessageRecord): IconName {
@@ -456,7 +453,7 @@
 <section class="flex h-full min-h-0 min-w-0 flex-col">
   <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
-      class="grid size-9 place-items-center rounded-xl text-ink-dim transition hover:bg-surface-2 hover:text-ink md:hidden"
+      class="icon-btn md:hidden"
       onclick={onback}
       aria-label="Back to conversations"
     >
@@ -465,7 +462,7 @@
     <Avatar
       avatar={conversation.avatar}
       nick={conversation.nick}
-      seed={group ? conversation.id : conversation.peerId}
+     
       icon={group && !conversation.avatar ? "groups" : undefined}
       px={40}
     />
@@ -476,9 +473,9 @@
       </div>
       <div class="flex items-center gap-1.5 text-xs text-ink-dim">
         {#if typing}
-          <span class="font-medium text-hue-green">typing…</span>
+          <span class="font-medium text-good">typing…</span>
         {:else}
-          <span class="size-1.5 rounded-full {online ? 'bg-hue-green' : 'bg-ink-faint'}"></span>
+          <span class="size-1.5 rounded-full {online ? 'bg-good' : 'bg-ink-faint'}"></span>
           <span class="truncate">
             {#if group}
               {group.state === "active"
@@ -499,7 +496,7 @@
       <div class="relative">
         <button
           bind:this={timerButton}
-          class="chip size-9 transition hover:brightness-125 {timer ? 'text-hue-violet' : 'text-ink-dim'}"
+          class="icon-btn {timer ? 'bg-surface-2 text-ink!' : ''}"
           onclick={openTimer}
           title={timer ? `Disappearing messages: ${disappearLabel(timer)}` : "Disappearing messages: off"}
           aria-label="Disappearing messages"
@@ -514,7 +511,7 @@
             role="menu"
             aria-label="Disappearing messages"
             tabindex="-1"
-            class="absolute top-11 right-0 z-30 w-60 rounded-2xl border border-line bg-surface-1 p-1.5 shadow-xl"
+            class="floating absolute top-11 right-0 z-30 w-60 p-1.5"
           >
             <p class="px-2.5 pt-1.5 pb-2 text-xs text-ink-dim">
               New messages and files disappear this long after delivery, on both devices.
@@ -523,7 +520,7 @@
               <button
                 role="menuitemradio"
                 aria-checked={choice === timer}
-                class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2"
+                class="flex w-full items-center justify-between rounded-control px-2.5 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2"
                 onclick={() => chooseTimer(choice)}
               >
                 <span class="first-letter:uppercase">{disappearLabel(choice)}</span>
@@ -535,7 +532,7 @@
       </div>
     {/if}
     <button
-      class="chip size-9 text-hue-blue transition hover:brightness-125"
+      class="icon-btn"
       onclick={onexport}
       title="Export chat (JSON)"
       aria-label="Export chat"
@@ -543,7 +540,7 @@
       <Icon name="export" size={18} />
     </button>
     <button
-      class="chip size-9 text-hue-rose transition hover:brightness-125"
+      class="icon-btn icon-btn-danger"
       onclick={onclear}
       title="Clear chat history"
       aria-label="Clear chat history"
@@ -564,7 +561,7 @@
       {@const item = row.item}
       {#if row.showDate}
         <div class="my-4 flex justify-center first:mt-0">
-          <span class="rounded-full border border-line bg-surface-1 px-3 py-1 text-[11px] font-medium text-ink-dim">
+          <span class="rounded-full bg-surface-2 px-3 py-1 text-[11px] font-medium text-ink-dim">
             {dayLabel(item.ts)}
           </span>
         </div>
@@ -594,7 +591,7 @@
             >
               {#if group && !out && !row.joinPrev}
                 {@const author = message.authorId ?? message.senderId}
-                <div class="mb-0.5 text-xs font-semibold {HUE_TEXT[hueFor(author)]}">{memberNick(author)}</div>
+                <div class="mb-0.5 text-xs font-bold">{memberNick(author)}</div>
               {/if}
               {#if message.sticker}
                 <StickerView sticker={message.sticker} px={128} />
@@ -623,7 +620,7 @@
                 {/if}
                 <span>{clock(message.ts)}</span>
                 {#if out}
-                  <span title={messageState(message)} class={message.state === "failed" ? "text-hue-rose" : ""}>
+                  <span title={messageState(message)}>
                     <Icon name={tick(message)} size={13} stroke={2.2} />
                   </span>
                 {/if}
@@ -634,7 +631,7 @@
             <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-ink-dim">
               <Icon name="clock" size={12} stroke={2.2} /> Waiting for {conversation.nick}
               <button
-                class="rounded-full px-1.5 py-0.5 font-semibold text-hue-rose hover:bg-hue-rose/10"
+                class="rounded-full px-1.5 py-0.5 font-semibold text-bad hover:bg-bad/10"
                 onclick={() => oncancelqueued(message.id)}
                 aria-label="Cancel this waiting message"
               >
@@ -645,7 +642,7 @@
           {#if out && message.state === "failed"}
             <div class="mt-1 flex justify-end">
               <button
-                class="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-hue-rose hover:bg-hue-rose/10"
+                class="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-bad hover:bg-bad/10"
                 onclick={() => onretry(message.id)}
               >
                 <Icon name="retry" size={12} stroke={2.2} /> Not delivered{message.error ? ` (${message.error})` : ""}. Retry
@@ -658,16 +655,16 @@
         {@const look = fileIcon(file)}
         {@const kind = file.state === "complete" && file.blob ? previewKind(file) : null}
         <div class="mt-3 flex animate-fade {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
-          <div class="w-full max-w-sm rounded-2xl border border-line bg-surface-1 p-3">
+          <div class="card w-full max-w-sm bg-surface-1 p-3">
             <div class="flex items-start gap-3">
-              <span class="chip size-11 {look.hue}"><Icon name={look.icon} size={22} /></span>
+              <span class="chip size-11"><Icon name={look} size={22} /></span>
               <div class="min-w-0 flex-1">
                 <div class="truncate text-sm font-semibold" title={file.name}>{file.name}</div>
                 <div class="text-xs text-ink-faint">{formatBytes(file.size)} · {file.type || "file"}</div>
                 <div class="mt-0.5 text-xs {file.state === 'failed' || file.state === 'interrupted'
-                  ? 'text-hue-rose'
+                  ? 'text-bad'
                   : file.state === 'complete'
-                    ? 'text-hue-green'
+                    ? 'text-good'
                     : 'text-ink-dim'}">
                   {fileState(file)}
                   {#if file.groupRecipients}<span> · {recipientSummary(file)}</span>{/if}
@@ -681,38 +678,38 @@
             {#if active.has(file.state)}
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
                 <div
-                  class="h-full rounded-full bg-solid-blue transition-[width] duration-200"
+                  class="h-full rounded-full bg-ink transition-[width] duration-200"
                   style={`width:${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`}
                 ></div>
               </div>
             {/if}
             <div class="mt-3 flex flex-wrap gap-2 empty:hidden">
               {#if file.direction === "in" && file.state === "waiting"}
-                <button class="flex items-center gap-1.5 rounded-lg bg-solid-green px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110" onclick={() => onaccept(file.id)}>
+                <button class="btn btn-primary btn-sm" onclick={() => onaccept(file.id)}>
                   <Icon name="download" size={14} /> Accept
                 </button>
-                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => ondecline(file.id)}>
+                <button class="btn btn-secondary btn-sm" onclick={() => ondecline(file.id)}>
                   <Icon name="x" size={14} /> Decline
                 </button>
               {/if}
               {#if active.has(file.state)}
-                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => oncancel(file.id)}>
+                <button class="btn btn-secondary btn-sm" onclick={() => oncancel(file.id)}>
                   <Icon name="x" size={14} /> Cancel
                 </button>
               {/if}
               {#if kind === "pdf" || kind === "markdown"}
-                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => openViewer(file)}>
-                  <span class="text-hue-violet"><Icon name="expand" size={14} /></span> Open
+                <button class="btn btn-secondary btn-sm" onclick={() => openViewer(file)}>
+                  <Icon name="expand" size={14} /> Open
                 </button>
               {/if}
               {#if file.state === "complete" && file.blob !== undefined}
-                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => ondownload(file.id)}>
-                  <span class="text-hue-blue"><Icon name="download" size={14} /></span> Save
+                <button class="btn btn-secondary btn-sm" onclick={() => ondownload(file.id)}>
+                  <Icon name="download" size={14} /> Save
                 </button>
               {/if}
               {#if file.direction === "out" && terminal.has(file.state)}
-                <button class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3" onclick={() => onretryfile(file.id)}>
-                  <span class="text-hue-amber"><Icon name="retry" size={14} /></span> Send again
+                <button class="btn btn-secondary btn-sm" onclick={() => onretryfile(file.id)}>
+                  <Icon name="retry" size={14} /> Send again
                 </button>
               {/if}
             </div>
@@ -721,11 +718,11 @@
       {/if}
     {:else}
       <div class="grid h-full place-items-center text-center">
-        <div class="animate-fade">
+        <div class="grid animate-fade justify-items-center">
           <Avatar
             avatar={conversation.avatar}
             nick={conversation.nick}
-            seed={group ? conversation.id : conversation.peerId}
+           
             icon={group && !conversation.avatar ? "groups" : undefined}
             px={64}
           />
@@ -738,7 +735,7 @@
 
   <div class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
-      <p class="mb-2 flex items-center gap-1.5 text-xs text-hue-amber">
+      <p class="mb-2 flex items-center gap-1.5 text-xs text-warn">
         <Icon name="info" size={14} />
         {#if group}
           {conversation.nick} is offline. Your draft is saved.
@@ -753,14 +750,14 @@
           {#if draftCard}
             <LinkCardView card={draftCard} compact />
           {:else}
-            <div class="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-xs text-ink-dim">
+            <div class="flex items-center gap-2 rounded-control border border-dashed border-line-strong px-3 py-2 text-xs text-ink-dim">
               <Icon name="link" size={14} /> Getting a preview of {plainCard(draftLink).site}…
             </div>
           {/if}
         </div>
         <button
           type="button"
-          class="grid size-8 shrink-0 place-items-center rounded-full text-ink-dim hover:bg-surface-2 hover:text-ink"
+          class="icon-btn size-8 rounded-full"
           aria-label="Remove link preview"
           onclick={removeDraftLink}
         >
@@ -770,22 +767,26 @@
     {/if}
     {#if improveOpen}
       {#key conversation.id}
-        <ImproveDraft
-          {ai}
-          draft={text}
-          onuse={useImproved}
-          onclose={() => {
-            improveOpen = false;
-            composer?.focus({ preventScroll: true });
-          }}
-          onsettings={onaisettings}
-        />
+        {#await screens.improveDraft() then m}
+          <m.default
+            {ai}
+            draft={text}
+            onuse={useImproved}
+            onclose={() => {
+              improveOpen = false;
+              composer?.focus({ preventScroll: true });
+            }}
+            onsettings={onaisettings}
+          />
+        {:catch}
+          <LoadFailed />
+        {/await}
       {/key}
     {/if}
     <div class="relative flex items-end gap-2">
       <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
       <button
-        class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
+        class="icon-btn size-11 rounded-full"
         disabled={!online || attachDisabled}
         title={attachDisabled ? "Finish the current transfer first" : "Send a file (up to 25 MiB)"}
         onclick={() => fileInput?.click()}
@@ -795,7 +796,7 @@
       </button>
       <button
         bind:this={pickerButton}
-        class="chip size-11 rounded-full! text-hue-amber transition hover:brightness-125 disabled:opacity-40"
+        class="icon-btn size-11 rounded-full"
         disabled={!canWrite}
         title="Emoji and stickers"
         aria-label="Emoji and stickers"
@@ -807,7 +808,7 @@
       </button>
       {#if aiOffered}
         <button
-          class="chip size-11 rounded-full! text-hue-violet transition hover:brightness-125 disabled:opacity-40"
+          class="icon-btn size-11 rounded-full"
           disabled={!canWrite || (text.trim() === "" && !improveOpen)}
           title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
           aria-label="Improve my draft"
@@ -819,7 +820,7 @@
       {/if}
       <textarea
         bind:this={composer}
-        class="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-line bg-surface-1 px-4 py-2.5 text-[15px] transition outline-none placeholder:text-ink-faint focus:border-ink-faint disabled:opacity-50"
+        class="field max-h-32 min-h-11 flex-1 resize-none rounded-3xl bg-surface-1 px-4 py-2.5 text-[15px] focus:border-ink-faint focus:shadow-none"
         placeholder={canWrite ? "Message" : "Waiting for them to come online"}
         aria-label="Message"
         rows="1"
@@ -830,7 +831,7 @@
         onpointerdown={typeWithKeyboard}
       ></textarea>
       <button
-        class="grid size-11 shrink-0 place-items-center rounded-full bg-solid-blue text-white transition hover:brightness-110 disabled:bg-surface-3 disabled:text-ink-faint"
+        class="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
         disabled={!canWrite || text.trim().length === 0}
         onclick={submit}
         aria-label="Send message"
@@ -841,18 +842,26 @@
     </div>
     <!-- Docked under the composer: the chat above makes room for it. -->
     {#if pickerOpen}
-      <EmojiPicker
-        {stickers}
-        onemoji={insertEmoji}
-        onsticker={sendSticker}
-        {onaddsticker}
-        {ondeletesticker}
-        onclose={closePicker}
-      />
+      {#await screens.emojiPicker() then m}
+        <m.default
+          {stickers}
+          onemoji={insertEmoji}
+          onsticker={sendSticker}
+          {onaddsticker}
+          {ondeletesticker}
+          onclose={closePicker}
+        />
+      {:catch}
+        <LoadFailed />
+      {/await}
     {/if}
   </div>
 </section>
 
 {#if viewing}
-  <FileViewer file={viewing.file} blob={viewing.blob} kind={viewing.kind} {ondownload} onclose={() => (viewing = null)} />
+  {#await screens.fileViewer() then m}
+    <m.default file={viewing.file} blob={viewing.blob} kind={viewing.kind} {ondownload} onclose={() => (viewing = null)} />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}

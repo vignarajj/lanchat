@@ -108,7 +108,7 @@
       </p>
     </div>
     <button
-      class="flex shrink-0 items-center gap-1.5 rounded-xl bg-solid-violet px-3.5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+      class="btn btn-primary shrink-0"
       disabled={onlineCount < 2}
       title={onlineCount < 2 ? "Groups need at least 2 other people online" : "Create a group"}
       onclick={onnewgroup}
@@ -117,24 +117,24 @@
     </button>
   </div>
 
-  <div class="mt-5 flex items-center gap-4 rounded-card border border-line bg-surface-1 p-4">
-    <span class="chip size-12 text-hue-cyan"><Icon name="wifi" size={24} /></span>
+  <div class="card mt-5 flex items-center gap-4 bg-surface-1 p-4">
+    <span class="chip size-12 max-sm:hidden"><Icon name="wifi" size={24} /></span>
     <span class="min-w-0 flex-1">
       <span class="block text-xs text-ink-dim">Invite people on this network with the room code</span>
       <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="font-mono text-2xl font-semibold tracking-[0.3em]">{room}</span>
         {#if roomState.locked}
-          <span class="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-hue-rose">
+          <span class="tag text-bad">
             <Icon name="lock" size={12} /> Locked
           </span>
         {:else if roomState.passcode}
-          <span class="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-hue-amber">
+          <span class="tag text-warn">
             <Icon name="lock" size={12} /> Passcode
           </span>
         {/if}
         {#if roomState.visible}
           <span
-            class="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-hue-green"
+            class="tag text-good"
             title="Listed by name for everyone on this network"
           >
             <Icon name="wifi" size={12} /> Listed
@@ -143,38 +143,38 @@
       </span>
       {#if ownerName}
         <span class="mt-1 flex items-center gap-1 text-xs text-ink-dim">
-          <span class="text-hue-amber"><Icon name="crown" size={13} /></span> Room owner: {ownerName}
+          <Icon name="crown" size={13} /> Room owner: {ownerName}
         </span>
       {/if}
     </span>
     <span class="flex shrink-0 flex-col gap-1.5 sm:flex-row">
       <button
-        class="flex items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3 {copied ? 'text-hue-green' : ''}"
+        class="btn btn-secondary btn-sm {copied ? 'text-good!' : ''}"
         onclick={oncopy}
         aria-label={`Copy room code ${room}`}
       >
         <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
       </button>
       <button
-        class="flex items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3"
+        class="btn btn-secondary btn-sm"
         onclick={oninvite}
       >
-        <span class="text-hue-cyan"><Icon name="qr" size={14} /></span> QR code
+        <Icon name="qr" size={14} /> QR code
       </button>
     </span>
   </div>
 
   {#if isOwner}
-    <div class="mt-5 rounded-card border border-line bg-surface-1 p-4" aria-labelledby="room-controls-title">
+    <div class="card mt-5 bg-surface-1 p-4" aria-labelledby="room-controls-title">
       <h2 id="room-controls-title" class="flex items-center gap-2 font-semibold">
-        <span class="text-hue-amber"><Icon name="crown" size={18} /></span> Room controls
+        <Icon name="crown" size={18} /> Room controls
       </h2>
       <p class="mt-1 text-xs text-ink-dim">
         You created this room, so you decide who comes in. People already here can always come back.
       </p>
 
       <div class="mt-4 flex items-center gap-3">
-        <span class="chip size-9 {roomState.locked ? 'text-hue-rose' : 'text-hue-green'}">
+        <span class="chip size-9 {roomState.locked ? 'text-bad' : ''}">
           <Icon name={roomState.locked ? "lock" : "unlock"} size={18} />
         </span>
         <span class="min-w-0 flex-1">
@@ -188,18 +188,14 @@
           role="switch"
           aria-checked={roomState.locked}
           aria-labelledby="lock-label"
-          class="relative h-7 w-12 shrink-0 rounded-full transition {roomState.locked ? 'bg-solid-violet' : 'bg-surface-3'}"
+          class="switch"
           onclick={() => onlock(!roomState.locked)}
-        >
-          <span
-            class="absolute top-1 left-1 size-5 rounded-full bg-white shadow transition {roomState.locked ? 'translate-x-5' : ''}"
-          ></span>
-        </button>
+        ></button>
       </div>
 
       <div class="mt-4 border-t border-line pt-4">
         <div class="flex items-center gap-3">
-          <span class="chip size-9 text-hue-amber"><Icon name="shield" size={18} /></span>
+          <span class="chip size-9"><Icon name="shield" size={18} /></span>
           <span class="min-w-0 flex-1">
             <span class="block text-sm font-semibold">Passcode</span>
             <span class="block text-xs text-ink-dim">
@@ -210,14 +206,14 @@
             <span class="flex shrink-0 gap-1.5">
               <button
                 type="button"
-                class="rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold transition hover:bg-surface-3"
+                class="btn btn-secondary btn-sm"
                 onclick={() => (editingPasscode = true)}
               >
                 Change
               </button>
               <button
                 type="button"
-                class="rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold text-hue-rose transition hover:bg-surface-3"
+                class="btn btn-danger-quiet btn-sm"
                 onclick={() => onpasscode(null)}
               >
                 Remove
@@ -230,7 +226,7 @@
             <label class="sr-only" for="room-passcode">New passcode</label>
             <input
               id="room-passcode"
-              class="min-w-0 flex-1 rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none placeholder:text-ink-faint focus:border-ink"
+              class="field min-w-0 flex-1 text-sm"
               bind:value={passcodeDraft}
               maxlength={PASSCODE_MAX}
               placeholder={`${PASSCODE_MIN}–${PASSCODE_MAX} characters`}
@@ -239,7 +235,7 @@
             />
             <button
               type="submit"
-              class="shrink-0 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+              class="btn btn-primary shrink-0"
               disabled={!passcodeOk}
             >
               Set
@@ -247,7 +243,7 @@
             {#if editingPasscode}
               <button
                 type="button"
-                class="shrink-0 rounded-xl bg-surface-2 px-3 py-2 text-sm font-semibold transition hover:bg-surface-3"
+                class="btn btn-secondary shrink-0"
                 onclick={() => {
                   editingPasscode = false;
                   passcodeDraft = "";
@@ -264,7 +260,7 @@
       {#if roomState.discovery}
         <div class="mt-4 border-t border-line pt-4">
           <div class="flex items-center gap-3">
-            <span class="chip size-9 {roomState.visible ? 'text-hue-green' : 'text-hue-cyan'}"><Icon name="wifi" size={18} /></span>
+            <span class="chip size-9 {roomState.visible ? 'text-good' : ''}"><Icon name="wifi" size={18} /></span>
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-semibold" id="visible-label">Visible on this network</span>
               <span class="block text-xs text-ink-dim">
@@ -278,20 +274,16 @@
               role="switch"
               aria-checked={roomState.visible}
               aria-labelledby="visible-label"
-              class="relative h-7 w-12 shrink-0 rounded-full transition {roomState.visible ? 'bg-solid-violet' : 'bg-surface-3'}"
+              class="switch"
               onclick={() => onvisible(!roomState.visible)}
-            >
-              <span
-                class="absolute top-1 left-1 size-5 rounded-full bg-white shadow transition {roomState.visible ? 'translate-x-5' : ''}"
-              ></span>
-            </button>
+            ></button>
           </div>
           {#if roomState.visible}
             <form class="mt-3 flex gap-2" onsubmit={saveName}>
               <label class="sr-only" for="room-name">Room name</label>
               <input
                 id="room-name"
-                class="min-w-0 flex-1 rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none placeholder:text-ink-faint focus:border-ink"
+                class="field min-w-0 flex-1 text-sm"
                 bind:value={nameDraft}
                 maxlength={ROOM_NAME_MAX}
                 placeholder={`${selfNick}'s room`}
@@ -301,7 +293,7 @@
               />
               <button
                 type="submit"
-                class="shrink-0 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+                class="btn btn-primary shrink-0"
                 disabled={!nameChanged || !nameOk}
               >
                 Save
@@ -316,18 +308,18 @@
 
       <form class="mt-4 border-t border-line pt-4" onsubmit={postAnnouncement}>
         <div class="flex items-center gap-3">
-          <span class="chip size-9 text-hue-blue"><Icon name="megaphone" size={18} /></span>
+          <span class="chip size-9"><Icon name="megaphone" size={18} /></span>
           <span class="min-w-0 flex-1">
             <label class="block text-sm font-semibold" for="room-announcement">Announcement</label>
             <span class="block text-xs text-ink-dim">Pinned at the top for everyone in the room.</span>
           </span>
         </div>
         {#if announcement}
-          <p class="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-sm break-words whitespace-pre-wrap">{announcement.text}</p>
+          <p class="mt-3 rounded-control bg-surface-2 px-3 py-2 text-sm break-words whitespace-pre-wrap">{announcement.text}</p>
         {/if}
         <textarea
           id="room-announcement"
-          class="mt-3 block w-full resize-none rounded-xl border border-line bg-surface-0 px-3 py-2 text-sm transition outline-none placeholder:text-ink-faint focus:border-ink"
+          class="field mt-3 block resize-none text-sm"
           rows="2"
           bind:value={announceDraft}
           maxlength={ANNOUNCEMENT_MAX}
@@ -339,7 +331,7 @@
             {#if announcement}
               <button
                 type="button"
-                class="rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-semibold text-hue-rose transition hover:bg-surface-3"
+                class="btn btn-danger-quiet btn-sm"
                 onclick={onclearannounce}
               >
                 Clear
@@ -347,7 +339,7 @@
             {/if}
             <button
               type="submit"
-              class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-40"
+              class="btn btn-primary btn-sm"
               disabled={announceLength === 0}
             >
               Post
@@ -358,34 +350,34 @@
     </div>
   {/if}
 
-  <ul class="mt-5 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-1">
+  <ul class="card mt-5 divide-y divide-line overflow-hidden bg-surface-1">
     {#each others as peer (peer.id)}
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}
       <li class="flex items-center gap-3 px-4 py-3">
         <span class="relative">
-          <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} seed={profile?.profileId ?? peer.nick} px={44} />
+          <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} px={44} />
           <span
             class="absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-surface-1 {state === 'open'
-              ? 'bg-hue-green'
+              ? 'bg-good'
               : state === 'failed'
-                ? 'bg-hue-rose'
-                : 'animate-pulse bg-hue-amber'}"
+                ? 'bg-bad'
+                : 'animate-pulse bg-warn'}"
           ></span>
         </span>
         <span class="min-w-0 flex-1">
           <span class="flex items-center gap-1.5">
             <span class="truncate font-semibold">{profile?.nick ?? peer.nick}</span>
             {#if peer.id === roomState.owner}
-              <span class="shrink-0 text-hue-amber" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+              <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
             {/if}
           </span>
-          <span class="block text-xs {state === 'open' ? 'text-hue-green' : state === 'failed' ? 'text-hue-rose' : 'text-ink-dim'}">
+          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
             {state === "open" ? "Connected" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
         </span>
         <button
-          class="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-30"
+          class="btn btn-primary btn-sm"
           disabled={!profile || state !== "open"}
           onclick={() => onmessage(peer.id)}
         >
@@ -393,7 +385,7 @@
         </button>
         {#if isOwner}
           <button
-            class="grid size-8 shrink-0 place-items-center rounded-xl text-ink-faint transition hover:bg-surface-2 hover:text-hue-rose"
+            class="icon-btn icon-btn-danger size-8"
             aria-label={`Remove ${profile?.nick ?? peer.nick} from the room`}
             title="Remove from room"
             onclick={() => onremove(peer.id, profile?.nick ?? peer.nick)}
@@ -404,7 +396,7 @@
       </li>
     {:else}
       <li class="px-6 py-12 text-center">
-        <span class="chip mx-auto size-14 rounded-2xl! text-hue-green"><Icon name="people" size={26} /></span>
+        <span class="chip mx-auto size-14 rounded-2xl!"><Icon name="people" size={26} /></span>
         <p class="mt-3 font-semibold">It's quiet in here</p>
         <p class="mt-1 text-sm text-ink-dim">Share the room code above. People appear here as they join.</p>
       </li>

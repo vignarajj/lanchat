@@ -78,15 +78,15 @@
     }
   }
 
-  const themes: { id: ThemePref; label: string; icon: IconName; hue: string }[] = [
-    { id: "light", label: "Light", icon: "sun", hue: "text-hue-amber" },
-    { id: "dark", label: "Dark", icon: "moon", hue: "text-hue-violet" },
-    { id: "system", label: "System", icon: "monitor", hue: "text-hue-blue" },
+  const themes: { id: ThemePref; label: string; icon: IconName }[] = [
+    { id: "light", label: "Light", icon: "sun" },
+    { id: "dark", label: "Dark", icon: "moon" },
+    { id: "system", label: "System", icon: "monitor" },
   ];
 </script>
 
 {#snippet sectionTitle(text: string)}
-  <h2 class="mb-2 px-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{text}</h2>
+  <h2 class="section-title">{text}</h2>
 {/snippet}
 
 <section class="space-y-7">
@@ -96,19 +96,19 @@
   </div>
 
   {#if storageWarning}
-    <p class="flex items-center gap-2 rounded-2xl border border-hue-amber/30 bg-hue-amber/10 px-4 py-3 text-sm" role="alert">
-      <span class="text-hue-amber"><Icon name="database" size={18} /></span>{storageWarning}
+    <p class="banner banner-warn" role="alert">
+      <span class="banner-icon"><Icon name="database" size={18} /></span>{storageWarning}
     </p>
   {/if}
 
   <div>
     {@render sectionTitle("Profile")}
-    <div class="rounded-card border border-line bg-surface-1 p-4 sm:p-5">
+    <div class="card bg-surface-1 p-4 sm:p-5">
       <div class="flex items-center gap-4">
         <div class="relative">
-          <Avatar {avatar} {nick} seed={profile.id} px={72} />
+          <Avatar {avatar} {nick} px={72} />
           <label
-            class="absolute -right-1 -bottom-1 grid size-8 place-items-center rounded-full bg-solid-blue text-white ring-4 ring-surface-1 transition outline-offset-2 hover:brightness-110 has-focus-visible:outline-2 has-focus-visible:outline-ink"
+            class="absolute -right-1 -bottom-1 grid size-8 place-items-center rounded-full bg-accent text-accent-ink ring-4 ring-surface-1 transition outline-offset-2 hover:opacity-85 has-focus-visible:outline-2 has-focus-visible:outline-ink"
             title="Upload a photo"
           >
             <Icon name="camera" size={15} />
@@ -120,15 +120,15 @@
           <label class="block text-xs font-medium text-ink-dim" for="profile-nick">Display name</label>
           <input
             id="profile-nick"
-            class="w-full rounded-xl border border-line bg-surface-0 px-3 py-2 transition outline-none focus:border-ink"
+            class="field"
             maxlength="32"
             bind:value={nick}
           />
         </div>
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 rounded-xl border border-line bg-surface-0 py-1 pr-1 pl-3 text-xs text-ink-dim">
-          <span class="text-hue-amber"><Icon name="smile" size={15} /></span>
+        <label class="flex items-center gap-2 rounded-control border border-line-strong bg-surface-0 py-1 pr-1 pl-3 text-xs text-ink-dim">
+          <Icon name="smile" size={15} />
           Emoji
           <input
             class="w-14 rounded-lg bg-surface-2 px-2 py-1 text-center text-base text-ink outline-none focus:ring-1 focus:ring-ink"
@@ -140,18 +140,18 @@
           />
         </label>
         {#if avatar}
-          <button class="rounded-xl px-3 py-1.5 text-xs text-ink-dim hover:bg-surface-2 hover:text-ink" onclick={() => (avatar = "")}>
+          <button class="btn btn-ghost btn-sm" onclick={() => (avatar = "")}>
             Use initial
           </button>
         {/if}
         <span class="flex-1"></span>
         {#if message}
-          <span class="flex items-center gap-1 text-xs {message.ok ? 'text-hue-green' : 'text-hue-rose'}" role="status">
+          <span class="flex items-center gap-1 text-xs {message.ok ? 'text-good' : 'text-bad'}" role="status">
             <Icon name={message.ok ? "check" : "alert"} size={14} />{message.text}
           </span>
         {/if}
         <button
-          class="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-30"
+          class="btn btn-primary"
           disabled={!dirty}
           onclick={save}
         >
@@ -166,14 +166,14 @@
     <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
       {#each themes as option (option.id)}
         <button
-          class="flex flex-col items-center gap-2 rounded-2xl border px-3 py-4 text-sm transition {themePref === option.id
-            ? 'border-ink bg-surface-1 font-semibold'
+          class="flex flex-col items-center gap-2 rounded-card border px-3 py-4 text-sm transition {themePref === option.id
+            ? 'border-ink bg-surface-1 font-semibold ring-1 ring-ink'
             : 'border-line bg-surface-1 text-ink-dim hover:border-line-strong hover:text-ink'}"
           role="radio"
           aria-checked={themePref === option.id}
           onclick={() => ontheme(option.id)}
         >
-          <span class="chip size-10 {option.hue}"><Icon name={option.icon} size={20} /></span>
+          <span class="chip size-10 {themePref === option.id ? 'bg-accent! text-accent-ink' : ''}"><Icon name={option.icon} size={20} /></span>
           {option.label}
         </button>
       {/each}
@@ -184,9 +184,9 @@
 
   <div>
     {@render sectionTitle("Data & history")}
-    <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-1">
+    <div class="card divide-y divide-line overflow-hidden bg-surface-1">
       <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onexport}>
-        <span class="chip size-10 text-hue-blue"><Icon name="export" size={19} /></span>
+        <span class="chip size-10"><Icon name="export" size={19} /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Export all chats</span>
           <span class="block text-xs text-ink-dim">Messages and file details as a JSON file</span>
@@ -194,7 +194,7 @@
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
       </button>
       <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onmove}>
-        <span class="chip size-10 text-hue-violet"><Icon name="devices" size={19} /></span>
+        <span class="chip size-10"><Icon name="devices" size={19} /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Move to another device</span>
           <span class="block text-xs text-ink-dim">Scan a QR code on the new device to send it your chats</span>
@@ -203,7 +203,7 @@
       </button>
       <input bind:this={importInput} type="file" accept=".json,application/json" class="hidden" onchange={picked} aria-label="History file" />
       <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={() => importInput?.click()}>
-        <span class="chip size-10 text-hue-green"><Icon name="download" size={19} /></span>
+        <span class="chip size-10"><Icon name="download" size={19} /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Import history</span>
           <span class="block text-xs text-ink-dim">Add chats from an export file; nothing is duplicated</span>
@@ -211,9 +211,9 @@
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
       </button>
       <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onclear}>
-        <span class="chip size-10 text-hue-rose"><Icon name="trash" size={19} /></span>
+        <span class="chip size-10 text-bad"><Icon name="trash" size={19} /></span>
         <span class="min-w-0 flex-1">
-          <span class="block font-medium text-hue-rose">Clear all history</span>
+          <span class="block font-medium text-bad">Clear all history</span>
           <span class="block text-xs text-ink-dim">Removes chats and files from this browser only</span>
         </span>
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
@@ -224,15 +224,15 @@
     </p>
   </div>
 
-  <div class="flex items-start gap-3 rounded-card border border-line p-4">
-    <span class="chip size-10 text-hue-green"><Icon name="shield" size={20} /></span>
+  <div class="card flex items-start gap-3 p-4">
+    <span class="chip size-10"><Icon name="shield" size={20} /></span>
     <div class="min-w-0 text-sm">
       <p class="font-medium">Stays on your network</p>
       <p class="mt-0.5 text-xs text-ink-dim">
         No accounts and no cloud. The server only introduces devices; messages travel directly between them.
       </p>
       {#if aiCloud}
-        <p class="mt-1.5 text-xs text-hue-amber" data-testid="ai-footer-cloud">
+        <p class="mt-1.5 text-xs text-warn" data-testid="ai-footer-cloud">
           Exception: AI assist is set to a cloud model. A draft you choose to improve is sent to {aiCloud.host}.
         </p>
       {/if}

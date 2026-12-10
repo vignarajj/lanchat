@@ -60,7 +60,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/70 backdrop-blur-sm sm:p-6" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) onclose(); }}>
+<div class="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/70 sm:p-6" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) onclose(); }}>
   <div
     class="flex h-dvh w-full flex-col overflow-hidden bg-surface-1 shadow-2xl sm:h-[min(56rem,92dvh)] sm:max-w-4xl sm:rounded-card sm:border sm:border-line-strong"
     role="dialog"
@@ -76,14 +76,14 @@
       </div>
       <button
         type="button"
-        class="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium hover:bg-surface-3"
+        class="btn btn-secondary btn-sm"
         onclick={() => ondownload(file.id)}
       >
-        <span class="text-hue-blue"><Icon name="download" size={14} /></span> Save
+        <Icon name="download" size={14} /> Save
       </button>
       <button
         type="button"
-        class="grid size-9 place-items-center rounded-lg text-ink-dim hover:bg-surface-2 hover:text-ink"
+        class="icon-btn"
         aria-label="Close viewer"
         onclick={onclose}
       >

@@ -140,7 +140,7 @@
     <div class="flex items-center gap-1">
       <button
         type="button"
-        class="grid size-8 place-items-center rounded-lg hover:bg-surface-2 disabled:opacity-40"
+        class="icon-btn size-8"
         aria-label="Zoom out"
         disabled={zoomIndex === 0 || pages === 0}
         onclick={() => (zoomIndex = Math.max(0, zoomIndex - 1))}
@@ -150,7 +150,7 @@
       <span class="w-12 text-center tabular-nums" aria-live="polite">{Math.round(ZOOMS[zoomIndex]! * 100)}%</span>
       <button
         type="button"
-        class="grid size-8 place-items-center rounded-lg hover:bg-surface-2 disabled:opacity-40"
+        class="icon-btn size-8"
         aria-label="Zoom in"
         disabled={zoomIndex === ZOOMS.length - 1 || pages === 0}
         onclick={() => (zoomIndex = Math.min(ZOOMS.length - 1, zoomIndex + 1))}

@@ -1,0 +1,50 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Colleagues on one office network, on their own phones and laptops. They open a
+link, join a room and send quick messages and files. Confirmed by the owner.
+
+## Product Purpose
+
+Self-hosted browser chat for a trusted LAN: direct messages, small groups,
+consent-based file transfer, history kept only on the device, and 24-hour photo
+statuses. Success is that a colleague gets into a room and sends something
+without help.
+
+## Positioning
+
+No cloud at runtime. The signaling server never carries message or file
+contents; they go directly between devices.
+
+## Operating Context
+
+Phone and desktop browsers on the same Wi-Fi or wired network, served over
+HTTPS with a self-signed certificate that each device installs once. Rooms are
+held in server memory and disappear when empty or when the server restarts.
+
+## Capabilities and Constraints
+
+- Rooms hold at most 5 people. Groups are 3 to 5 and end when the host leaves.
+- Files up to 25 MiB; the receiver must accept.
+- The server sends a strict Content Security Policy that must not be loosened.
+- Everything is served from the one origin: no CDN fonts, scripts or images.
+
+## Brand Commitments
+
+- Name: LAN Chat.
+- Interface is black and white, in a light and a dark theme.
+- Colour only carries function: errors, warnings, success and system messages.
+  Photos, emoji, stickers and shared files keep their own colours.
+
+## Product Principles
+
+- Say plainly what happened and what the person can do next.
+- Never receive anything without consent.
+- Load fast on a phone on office Wi-Fi.

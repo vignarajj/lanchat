@@ -306,7 +306,7 @@
       <input
         id="emoji-search"
         data-autofocus
-        class="w-full rounded-xl border border-line bg-surface-0 px-3 py-1.5 text-sm outline-none placeholder:text-ink-faint focus:border-ink-faint"
+        class="field min-h-9 py-1.5 text-sm"
         placeholder="Search emoji"
         bind:value={query}
         autocomplete="off"
@@ -343,13 +343,13 @@
       {:else}
         {#if frequentEntries.length > 0}
           <section data-section="frequent">
-            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">Frequently used</h3>
+            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-xs font-semibold text-ink-dim">Frequently used</h3>
             {@render emojiGrid(frequentEntries)}
           </section>
         {/if}
         {#each shownCategories as category (category.id)}
           <section data-section={category.id}>
-            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-[11px] font-semibold tracking-wider text-ink-faint uppercase">{category.name}</h3>
+            <h3 class="sticky top-0 z-10 bg-surface-1 px-1 py-1 text-xs font-semibold text-ink-dim">{category.name}</h3>
             {@render emojiGrid(category.emoji)}
           </section>
         {/each}
@@ -440,7 +440,7 @@
               {#if editing}
                 <button
                   type="button"
-                  class="absolute -top-1 -right-1 grid size-6 place-items-center rounded-full bg-solid-rose text-white shadow"
+                  class="absolute -top-1 -right-1 grid size-6 place-items-center rounded-full bg-solid-bad text-white shadow"
                   aria-label="Delete this sticker"
                   onclick={() => ondeletesticker(item.id)}
                 >
@@ -451,7 +451,7 @@
           {/each}
         </div>
         {#if addError}
-          <p class="mt-2 flex items-start gap-1.5 text-xs text-hue-rose" role="alert"><Icon name="alert" size={14} /> {addError}</p>
+          <p class="mt-2 flex items-start gap-1.5 text-xs text-bad" role="alert"><Icon name="alert" size={14} /> {addError}</p>
         {/if}
       {/if}
     </div>
@@ -462,7 +462,7 @@
       bind:this={toneEl}
       role="group"
       aria-label="Skin tone for {toneMenu.entry.name}"
-      class="fixed z-50 flex animate-pop gap-0.5 rounded-2xl border border-line-strong bg-surface-1 p-1 shadow-2xl shadow-black/25"
+      class="floating fixed z-50 flex animate-pop gap-0.5 p-1"
       style="left: {toneMenu.left}px; top: {toneMenu.top}px"
     >
       {#each toneOptions as option (option.label)}
