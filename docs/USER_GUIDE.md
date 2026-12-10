@@ -1,0 +1,132 @@
+# LAN Chat user guide
+
+LAN Chat runs in your browser. There is nothing to install and no account to
+create. Your phone or computer must be on the **same network** as the computer
+running LAN Chat.
+
+## 1. Open the app
+
+Open the address you were given, for example `https://192.168.1.20:8443`.
+
+The first time, the browser warns that the connection is not private. That is
+because the server uses its own certificate. To remove the warning, install the
+certificate once on each device: open the same address with `/lanchat.crt` on
+the end, then:
+
+- **Android:** Settings → Security → Encryption & credentials → Install a
+  certificate → CA certificate, and pick the file.
+- **iPhone / iPad:** allow the profile, install it in Settings → General → VPN &
+  Device Management, then turn on full trust in Settings → General → About →
+  Certificate Trust Settings.
+- **Computer:** add the file to the system's trusted certificates.
+
+Only do this for a server you trust. Then reload the page.
+
+## 2. Find or create a room
+
+Everyone chats inside a **room**. A room holds up to **5 people**.
+
+Type **Your name** first. Then use whichever applies:
+
+| You have | Do this |
+|---|---|
+| A QR code or invite link | Scan or open it. The code is already filled in. Press **Join room**. |
+| A 6-character room code | Type it in **Room code** and press **Join room**. |
+| Neither, but the room is listed | Under **Nearby rooms**, press **Ask to join** and wait to be let in. |
+| Neither, and you are the first | Press **New code**, then **Create room**. Share the code. |
+
+![The start screen, with one room listed under Nearby rooms](user-guide/1-find-a-room.png)
+
+**Why don't I see any room?** Rooms are private by default. A room appears under
+**Nearby rooms** only after its owner (the person who created it) goes to
+**People** and turns on **Visible on this network**. The list shows the room's
+name and head count, never its code or who is inside.
+
+**Waiting to be let in.** Anyone already in the room can press **Let in** or
+**Decline**. A request waits for 2 minutes. If you are declined, wait 5 minutes
+before asking that room again.
+
+![Someone in the room answering a join request](user-guide/2-let-someone-in.png)
+
+You only need approval when you use **Ask to join**. With a code or link you go
+straight in, unless the owner has set a passcode or locked the room.
+
+## 3. Start chatting
+
+There is no single chat for the whole room. You chat with one person, or with a
+small group.
+
+**One person:** open **People** and press **Message** next to their name. Type in
+the **Message** box and send. Your conversations stay under **Chats**.
+
+![The People screen, with a Message button next to each person](user-guide/3-people.png)
+
+**A group:** open **People** and press **New group**. Pick 2 to 4 others who are
+online. You host the group, so it ends if you leave.
+
+## 4. In a chat
+
+![A chat with messages and a file waiting to be accepted](user-guide/4-chat.png)
+
+| To | Do this |
+|---|---|
+| Send a file or photo | Press the paperclip. The other person must press **Accept** within 60 seconds. Up to 25 MB. |
+| Open or keep a received file | **Open** shows pictures, PDFs and Markdown. **Save** downloads it. |
+| Send emoji or a sticker | Press the smiley. You can make a sticker from your own photo. |
+| Make messages disappear | Press the timer: 5 minutes to 7 days. One-to-one chats only. |
+| Save a copy of a chat | Press the export button at the top. Files are listed, not included. |
+| Delete a chat from your device | Press the bin at the top. |
+
+If the other person is offline, a one-to-one text message waits on your device
+and goes out when you are both online again. Files and group messages need
+everyone online.
+
+## 5. Other things you can do
+
+- **Status:** press **Add status** under **Chats** to share a photo with the room
+  for 24 hours.
+- **Invite someone:** press the QR button at the top.
+- **Room owner:** under **People**, lock the room, set a passcode, remove
+  someone, pin an announcement or list the room.
+- **Settings:** change your name, picture and theme; export or import your
+  history; move it to another device with a QR code.
+- **Leave:** press the exit button at the top.
+
+## Good to know
+
+- Your chats are saved only in your browser. Clearing browser data deletes them.
+  Export anything you want to keep.
+- A room ends when everyone has left, or when the server restarts. Make a new
+  one.
+- Use one tab at a time. Opening LAN Chat again moves your seat to the new tab.
+
+## If something goes wrong
+
+| What you see | What to try |
+|---|---|
+| The page does not open | Check you are on the same Wi-Fi as the server, and that the address starts with `https://`. |
+| "Couldn't reach the room server" | Install the certificate (step 1), then reload. |
+| The room is full or closed | It already has 5 people, or the owner locked it. |
+| A file was not received | Send it again, and accept it within 60 seconds. |
+
+## For the person running the server
+
+In the project folder, once:
+
+```sh
+pnpm install
+pnpm gen:certs
+```
+
+Each time:
+
+```sh
+pnpm --filter @lanchat/app build
+pnpm start
+```
+
+Share `https://<this computer's network address>:8443`. Anyone on your network
+who has the address can open the app. Press Ctrl+C to stop. The certificate
+lasts 30 days and covers the addresses the computer had when it was made, so run
+`pnpm gen:certs` again if it expires or the address changes. For a packaged
+install, see `OPERATOR_RUNBOOK.md`.

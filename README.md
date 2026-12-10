@@ -13,6 +13,9 @@ inventory and operator/rollback runbook. Release requires explicit
 authorization — see `docs/RELEASE_READINESS.md`. Evidence:
 `docs/PHASE_0_REPORT.md` through `docs/PHASE_6_REPORT.md` and `results/`.
 
+New to the app? See the [user guide](docs/USER_GUIDE.md): finding a room,
+joining and chatting, with screenshots.
+
 ## Layout
 
 ```
