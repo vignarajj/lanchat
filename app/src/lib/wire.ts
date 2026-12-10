@@ -202,11 +202,16 @@ export interface FileOfferFrame extends EnvelopeBase {
   name: string;
   size: number;
   fileType: string;
-  sha256: string;
   chunkSize: number;
   totalChunks: number;
   /** Disappearing file: deleted this long after it completes (0.5). */
   ttl?: number;
+}
+
+/** Receiver → sender: this many bytes have been taken. Paces the sender. */
+export interface FileProgressFrame extends EnvelopeBase {
+  kind: "file-progress";
+  received: number;
 }
 
 export interface FileAcceptFrame extends EnvelopeBase {
@@ -413,6 +418,7 @@ export type Envelope =
   | FileCancelFrame
   | FileEndFrame
   | FileCompleteFrame
+  | FileProgressFrame
   | GroupFrame
   | StatusFrame
   | RoomAnnounceFrame;
@@ -565,7 +571,6 @@ export function decodeFrame(data: string): Frame | null {
       return { ...(o as unknown as TypingFrame), typing: o.typing === true };
     case "file-offer": {
       if (typeof o.name !== "string" || typeof o.fileType !== "string") return null;
-      if (!validSha256(o.sha256)) return null;
       const offer = o as unknown as FileOfferFrame;
       if (!validOfferShape(offer)) return null;
       if (offer.ttl !== undefined && !validTtl(offer.ttl)) return null;
@@ -582,6 +587,9 @@ export function decodeFrame(data: string): Frame | null {
       return o as unknown as FileEndFrame;
     case "file-complete":
       return o as unknown as FileCompleteFrame;
+    case "file-progress":
+      if (!Number.isSafeInteger(o.received) || (o.received as number) < 0) return null;
+      return o as unknown as FileProgressFrame;
     case "group-invite": {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.name !== "string" || o.name.length === 0 || o.name.length > 64) return null;

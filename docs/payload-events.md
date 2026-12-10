@@ -41,11 +41,12 @@ messages and files are not queued.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| file-offer | `{…,id:transferId,name,size,fileType,sha256,chunkSize,totalChunks,ttl?}` | ≤25 MiB, chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
+| file-offer | `{…,id:transferId,name,size,fileType,chunkSize,totalChunks,ttl?}` | ≤25 MiB, chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
 | file-accept | `{…,id:transferId}` | Receiver consent. |
 | file-decline | `{…,id:transferId,reason}` | Receiver declines, is busy, or cannot store. |
 | file-cancel | `{…,id:transferId,reason}` | Either side cancels; partial data is dropped. |
-| file-end | `{…,id:transferId,totalBytes,totalChunks,sha256}` | Sender finished all chunks. |
+| file-end | `{…,id:transferId,totalBytes,totalChunks,sha256}` | Sender finished all chunks. `sha256` is the SHA-256 of the SHA-256 digests of each 4 MiB segment of the file, in order. |
+| file-progress | `{…,id:transferId,received}` | Receiver → sender, about every 4 MiB taken. The sender stays at most 16 MiB ahead, and gives up if no report arrives within the stall window. |
 | file-complete | `{…,id:transferId,ok,error}` | Receiver persisted the validated blob, or failed (storage/integrity/incomplete). Sender shows delivered only on `ok:true`. |
 
 Binary chunk frame (ArrayBuffer):

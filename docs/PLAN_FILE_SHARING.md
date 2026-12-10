@@ -214,7 +214,7 @@ build does not know is still readable by it.
 
 | Phase | Work item | Status | Tests | Docs | Commit | Notes |
 |---|---|---|---|---|---|---|
-| 1 | Streaming transfer | Not Started | No | No | No | |
+| 1 | Streaming transfer | Done | Yes | Yes | Yes | Older tabs must refresh to receive files |
 | 2 | Disk storage and limits | Not Started | No | No | No | |
 | 3 | Batches | Not Started | No | No | No | |
 | 4 | Send flow | Not Started | No | No | No | |

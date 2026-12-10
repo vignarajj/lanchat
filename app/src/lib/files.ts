@@ -3,17 +3,21 @@
 // - offer precedes bytes; receiver consent required; offers expire in 60 s
 // - ≤25 MiB, ≤16 KiB chunks, one outgoing + one incoming transfer at a time
 // - bounded backpressure: one chunk read/queued at a time, bounded channel
-//   buffer, yielding so chat frames stay responsive
-// - strict chunk order/count/length + whole-file SHA-256 before completion
+//   buffer, yielding so chat frames stay responsive; the sender also waits
+//   for the receiver's progress, so a slow disk does not fill its memory
+// - neither end reads the whole file at once: both digest it in segments
+// - strict chunk order/count/length + matching digest before completion
 // - receiver persists the blob before acknowledging completion; storage
 //   failure withholds the success acknowledgment
 // - in a chat with a disappearing-message timer (0.5) the offer carries
 //   `ttl`; both copies are deleted that long after the transfer completes
 //   (or after the offer, if it never completes)
 
+import { SegmentDigest } from "./digest.ts";
+import { MemorySink, type FileSink } from "./file-sink.ts";
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
-import type { ChatStorage, FileRecord } from "./storage.ts";
+import type { ChatStorage, FileRecord, FileTransferState } from "./storage.ts";
 import { paceAfter, ProgressThrottle, SendPacer, yieldTask } from "./progress.ts";
 import {
   CHUNK_BYTES,
@@ -28,7 +32,6 @@ import {
   expectedChunks,
   safeFileType,
   sanitizeFileName,
-  sha256Hex,
   validOfferShape,
   validSha256,
   validTtl,
@@ -36,6 +39,10 @@ import {
 } from "./wire.ts";
 
 export const TRANSFER_HIGH_WATER = 1024 * 1024;
+/** Bytes the sender may be ahead of what the receiver has taken. */
+export const TRANSFER_WINDOW_BYTES = 16 * 1024 * 1024;
+/** How often the receiver reports progress. */
+export const TRANSFER_ACK_BYTES = 4 * 1024 * 1024;
 export const TRANSFER_STALL_MS = 30_000;
 const PROGRESS_PERSIST_EVERY = 32;
 
@@ -81,6 +88,8 @@ export interface FileManagerOptions {
   now?: () => number;
   stallMs?: number;
   yield?: () => Promise<void>;
+  windowBytes?: number;
+  ackBytes?: number;
 }
 
 interface Outgoing {
@@ -92,14 +101,21 @@ interface Outgoing {
   nextIndex: number;
   pumping: boolean;
   cancelled: boolean;
+  /** Bytes the receiver says it has taken. */
+  acked: number;
+  /** Set while the pump waits for the receiver to catch up. */
+  wake?: () => void;
 }
 
 interface Incoming {
   record: FileRecord;
   peerId: string;
-  chunks: Uint8Array<ArrayBuffer>[];
+  sink: FileSink;
+  digest: SegmentDigest;
   receivedBytes: number;
   expectedIndex: number;
+  takenBytes: number;
+  reportedBytes: number;
 }
 
 const defaultYield = yieldTask;
@@ -116,6 +132,8 @@ export class FileTransferManager {
   private readonly now: () => number;
   private readonly stallMs: number;
   private readonly yield: () => Promise<void>;
+  private readonly windowBytes: number;
+  private readonly ackBytes: number;
   /** Coalesces per-chunk progress refreshes (see progress.ts). */
   private readonly progressTick = new ProgressThrottle(() => this.now());
 
@@ -139,6 +157,8 @@ export class FileTransferManager {
     this.now = options.now ?? (() => Date.now());
     this.stallMs = options.stallMs ?? TRANSFER_STALL_MS;
     this.yield = options.yield ?? defaultYield;
+    this.windowBytes = options.windowBytes ?? TRANSFER_WINDOW_BYTES;
+    this.ackBytes = options.ackBytes ?? TRANSFER_ACK_BYTES;
   }
 
   get activeOutgoingId(): string | null {
@@ -172,14 +192,6 @@ export class FileTransferManager {
       negotiated > 0 ? Math.max(1, Math.min(CHUNK_BYTES, negotiated - 64)) : CHUNK_BYTES;
     const totalChunks = expectedChunks(source.size, chunkSize);
 
-    let sha256: string;
-    try {
-      sha256 = await sha256Hex(await source.arrayBuffer());
-    } catch (error) {
-      this.events.onNotice?.(`could not read file: ${String(error)}`);
-      throw new Error("could not read file");
-    }
-
     const now = this.now();
     const chatTtl = this.ttlFor(conversationId);
     const ttl = validTtl(chatTtl) ? chatTtl : undefined;
@@ -190,7 +202,7 @@ export class FileTransferManager {
       name,
       size: source.size,
       type,
-      sha256,
+      sha256: "",
       chunkSize,
       totalChunks,
       state: "offering",
@@ -215,6 +227,7 @@ export class FileTransferManager {
       nextIndex: 0,
       pumping: false,
       cancelled: false,
+      acked: 0,
     };
     this.outgoing.set(record.id, outgoing);
     this.activeOutgoing = record.id;
@@ -230,7 +243,6 @@ export class FileTransferManager {
       name,
       size: record.size,
       fileType: type,
-      sha256,
       chunkSize,
       totalChunks,
       ...(ttl ? { ttl } : {}),
@@ -398,6 +410,7 @@ export class FileTransferManager {
     if (outgoing.pumping) return;
     outgoing.pumping = true;
     const pacer = new SendPacer(() => this.now());
+    const digest = new SegmentDigest();
     try {
       while (
         !outgoing.cancelled &&
@@ -405,6 +418,10 @@ export class FileTransferManager {
         outgoing.offset < outgoing.record.size
       ) {
         if (!this.transport.isOpen(outgoing.peerId)) throw new Error("disconnected");
+        if (outgoing.offset - outgoing.acked >= this.windowBytes) {
+          if (!(await this.awaitProgress(outgoing))) throw new Error("stalled");
+          continue;
+        }
         if (this.transport.bufferedAmount(outgoing.peerId) > TRANSFER_HIGH_WATER) {
           await this.transport.waitForDrain(outgoing.peerId);
           continue;
@@ -422,8 +439,10 @@ export class FileTransferManager {
           },
           payload,
         );
-        if (!this.transport.send(outgoing.peerId, frame)) throw new Error("disconnected");
+        digest.update(payload);
+        // Counted before sending: a report may come back at once.
         outgoing.offset = end;
+        if (!this.transport.send(outgoing.peerId, frame)) throw new Error("disconnected");
         outgoing.nextIndex += 1;
         outgoing.record.progress = end;
         outgoing.record.updatedAt = this.now();
@@ -437,7 +456,10 @@ export class FileTransferManager {
         // Pace the send rate and let text/ack frames interleave.
         await paceAfter(pacer, payload.length, this.yield);
       }
+      const sha256 = await digest.hex();
       if (outgoing.cancelled || outgoing.record.state !== "sending") return;
+      outgoing.record.sha256 = sha256;
+      outgoing.record.state = "waiting";
       this.sendControl(outgoing.peerId, {
         v: 1,
         kind: "file-end",
@@ -448,9 +470,10 @@ export class FileTransferManager {
         ts: this.now(),
         totalBytes: outgoing.record.size,
         totalChunks: outgoing.record.totalChunks,
-        sha256: outgoing.record.sha256,
+        sha256,
       });
-      outgoing.record.state = "waiting";
+      // The answer may already be in; do not write "waiting" over it.
+      if ((outgoing.record.state as FileTransferState) !== "waiting") return;
       outgoing.record.updatedAt = this.now();
       await this.persistFile(outgoing.record);
       this.armCompleteTimer(outgoing.record.id);
@@ -460,6 +483,19 @@ export class FileTransferManager {
     } finally {
       outgoing.pumping = false;
     }
+  }
+
+  /** False when the receiver went quiet for the stall window. */
+  private awaitProgress(outgoing: Outgoing): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => done(false), this.stallMs);
+      const done = (heard: boolean) => {
+        clearTimeout(timer);
+        outgoing.wake = undefined;
+        resolve(heard);
+      };
+      outgoing.wake = () => done(true);
+    });
   }
 
   private async failOutgoing(outgoing: Outgoing, reason: string): Promise<void> {
@@ -617,6 +653,13 @@ export class FileTransferManager {
       case "file-end":
         void this.handleEnd(peerId, frame);
         break;
+      case "file-progress": {
+        const outgoing = this.outgoing.get(frame.id);
+        if (!outgoing || outgoing.peerId !== peerId || frame.received > outgoing.offset) return;
+        outgoing.acked = Math.max(outgoing.acked, frame.received);
+        outgoing.wake?.();
+        break;
+      }
       case "file-complete": {
         const outgoing = this.outgoing.get(frame.id);
         if (!outgoing || outgoing.peerId !== peerId) return;
@@ -644,7 +687,7 @@ export class FileTransferManager {
   }
 
   private async handleOffer(peerId: string, frame: FileOfferFrame): Promise<void> {
-    if (!validOfferShape(frame) || !validSha256(frame.sha256)) {
+    if (!validOfferShape(frame)) {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "invalid offer");
       return;
     }
@@ -660,7 +703,7 @@ export class FileTransferManager {
       name: sanitizeFileName(frame.name),
       size: frame.size,
       type: safeFileType(frame.fileType),
-      sha256: frame.sha256,
+      sha256: "",
       chunkSize: frame.chunkSize,
       totalChunks: frame.totalChunks,
       state: "waiting",
@@ -679,9 +722,12 @@ export class FileTransferManager {
     this.incoming.set(record.id, {
       record,
       peerId,
-      chunks: [],
+      sink: new MemorySink(),
+      digest: new SegmentDigest(),
       receivedBytes: 0,
       expectedIndex: 0,
+      takenBytes: 0,
+      reportedBytes: 0,
     });
     // Reserve the single incoming slot while the consent prompt is open.
     this.activeIncoming = record.id;
@@ -737,7 +783,9 @@ export class FileTransferManager {
       void this.rejectIncoming(incoming, "malformed chunk length");
       return;
     }
-    incoming.chunks.push(new Uint8Array(payload));
+    const bytes = new Uint8Array(payload);
+    incoming.digest.update(bytes);
+    void this.take(incoming, bytes);
     incoming.receivedBytes += payload.length;
     incoming.expectedIndex += 1;
     incoming.record.progress = incoming.receivedBytes;
@@ -752,6 +800,35 @@ export class FileTransferManager {
     if (this.progressTick.ready(incoming.expectedIndex >= incoming.record.totalChunks)) this.emitChange();
   }
 
+  /** Hand one chunk to the sink, and tell the sender how far we have got. */
+  private async take(incoming: Incoming, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    const length = bytes.length;
+    try {
+      const written = incoming.sink.write(bytes);
+      if (written) await written;
+    } catch (error) {
+      if (incoming.record.state === "receiving") {
+        this.events.onStorageError?.("write", error);
+        await this.rejectIncoming(incoming, "storage");
+      }
+      return;
+    }
+    incoming.takenBytes += length;
+    if (incoming.record.state !== "receiving") return;
+    if (incoming.takenBytes - incoming.reportedBytes < this.ackBytes) return;
+    incoming.reportedBytes = incoming.takenBytes;
+    this.sendControl(incoming.peerId, {
+      v: 1,
+      kind: "file-progress",
+      room: this.room,
+      conversationId: incoming.record.conversationId,
+      sender: this.profile.id,
+      id: incoming.record.id,
+      ts: this.now(),
+      received: incoming.takenBytes,
+    });
+  }
+
   private async handleEnd(
     peerId: string,
     frame: Extract<ReturnType<typeof decodeFrame>, { kind: "file-end" }>,
@@ -763,7 +840,6 @@ export class FileTransferManager {
     if (
       frame.totalBytes !== record.size ||
       frame.totalChunks !== record.totalChunks ||
-      frame.sha256 !== record.sha256 ||
       incoming.receivedBytes !== record.size ||
       incoming.expectedIndex !== record.totalChunks
     ) {
@@ -773,13 +849,16 @@ export class FileTransferManager {
     }
     let blob: Blob;
     try {
-      blob = new Blob(incoming.chunks, { type: record.type || FILE_TYPE_FALLBACK });
-      const actual = await sha256Hex(await blob.arrayBuffer());
-      if (actual !== record.sha256) {
+      const actual = await incoming.digest.hex();
+      if (actual !== frame.sha256) {
         await this.failIncoming(incoming, "integrity check failed");
         this.sendComplete(peerId, record, false, "integrity check failed");
         return;
       }
+      record.sha256 = actual;
+      blob = await incoming.sink.finish(record.type || FILE_TYPE_FALLBACK);
+      // Cancelled or disconnected while we were checking.
+      if ((record.state as FileTransferState) !== "receiving") return;
     } catch (error) {
       await this.failIncoming(incoming, `decode failed: ${String(error)}`);
       this.sendComplete(peerId, record, false, "decode failed");
@@ -828,6 +907,7 @@ export class FileTransferManager {
   private sendControl(
     peerId: string,
     frame:
+      | { v: 1; kind: "file-progress"; room: string; conversationId: string; sender: string; id: string; ts: number; received: number }
       | { v: 1; kind: "file-accept"; room: string; conversationId: string; sender: string; id: string; ts: number }
       | { v: 1; kind: "file-decline" | "file-cancel"; room: string; conversationId: string; sender: string; id: string; ts: number; reason: string }
       | { v: 1; kind: "file-end"; room: string; conversationId: string; sender: string; id: string; ts: number; totalBytes: number; totalChunks: number; sha256: string }
@@ -852,6 +932,8 @@ export class FileTransferManager {
   }
 
   private releaseOutgoing(id: string): void {
+    // A pump waiting for progress must notice that the transfer is over.
+    this.outgoing.get(id)?.wake?.();
     // Keep the record/source for the session so manual retry and the file
     // card remain usable; only the single-flight slot is released.
     if (this.activeOutgoing === id) this.activeOutgoing = null;
@@ -860,7 +942,7 @@ export class FileTransferManager {
   private releaseIncoming(id: string): void {
     const incoming = this.incoming.get(id);
     // Drop buffered chunks promptly; the metadata record stays readable.
-    if (incoming) incoming.chunks = [];
+    if (incoming && incoming.record.state !== "complete") void incoming.sink.abort();
     if (this.activeIncoming === id) this.activeIncoming = null;
   }
 

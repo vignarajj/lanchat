@@ -5,6 +5,7 @@ import {
   type FileSource,
 } from "./files.ts";
 import { MemoryChatStorage } from "./storage-memory.ts";
+import { SegmentDigest } from "./digest.ts";
 import type { FileRecord } from "./storage.ts";
 import type { Profile } from "./profile.ts";
 import { Messenger } from "./messaging.ts";
@@ -71,7 +72,9 @@ interface Harness {
   expiries: number[];
 }
 
-function fileHarness(options: { stallMs?: number; maxMessageSize?: number; ttlA?: number } = {}): Harness {
+function fileHarness(
+  options: { stallMs?: number; maxMessageSize?: number; ttlA?: number; windowBytes?: number; ackBytes?: number } = {},
+): Harness {
   const expiries: number[] = [];
   const sa = new MemoryChatStorage();
   const sb = new MemoryChatStorage();
@@ -92,6 +95,8 @@ function fileHarness(options: { stallMs?: number; maxMessageSize?: number; ttlA?
     room: "ABC234",
     now: () => Date.now(),
     stallMs: options.stallMs ?? 150,
+    windowBytes: options.windowBytes,
+    ackBytes: options.ackBytes,
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convA ? "pB" : undefined),
     peerProfileId: (peerId) => (peerId === "pB" ? bob.id : undefined),
@@ -124,6 +129,8 @@ function fileHarness(options: { stallMs?: number; maxMessageSize?: number; ttlA?
     room: "ABC234",
     now: () => Date.now(),
     stallMs: options.stallMs ?? 150,
+    windowBytes: options.windowBytes,
+    ackBytes: options.ackBytes,
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convB ? "pA" : undefined),
     peerProfileId: (peerId) => (peerId === "pA" ? alice.id : undefined),
@@ -391,6 +398,51 @@ describe("FileTransferManager", () => {
     await h.b.accept(second!.id);
     await waitFor(() => h.b.record(second!.id)?.state === "complete");
     await expectStoredBytes(h.sb, second!.id, bytes);
+  });
+
+  it("stays within the window and finishes when the receiver reports progress", async () => {
+    const h = fileHarness({ stallMs: 5_000, windowBytes: 64 * 1024, ackBytes: 32 * 1024 });
+    const bytes = pattern(200 * 1024);
+    const record = await h.a.sendFile(h.convA, "pB", new TestFile("paced.bin", bytes));
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    await h.b.accept(record.id);
+    await waitFor(() => h.a.record(record.id)?.state === "complete", 10_000);
+    await expectStoredBytes(h.sb, record.id, bytes);
+    const reports = h.sentB.filter((d) => typeof d === "string" && decodeFrame(d)?.kind === "file-progress");
+    expect(reports.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("gives up when the receiver stops reporting progress", async () => {
+    const h = fileHarness({ stallMs: 60, windowBytes: 32 * 1024, ackBytes: 1024 * 1024 });
+    const record = await h.a.sendFile(h.convA, "pB", new TestFile("quiet.bin", pattern(200 * 1024)));
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    await h.b.accept(record.id);
+    await waitFor(() => h.a.record(record.id)?.state === "failed");
+    expect(h.a.record(record.id)?.error).toBe("stalled");
+    expect(h.binaryA()).toBeLessThanOrEqual(3);
+  });
+
+  it("fails a transfer whose bytes were changed on the way", async () => {
+    const h = fileHarness({ stallMs: 5_000 });
+    const bytes = pattern(1000);
+    const source = new TestFile("tampered.bin", bytes);
+    const record = await h.a.sendFile(h.convA, "pB", source);
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    h.onBinaryA(() => {
+      throw new Error("held");
+    });
+    await h.b.accept(record.id);
+    await waitFor(() => h.a.record(record.id)?.state === "failed");
+    // Deliver different bytes of the right length, then the true digest.
+    h.b.receive("pA", encodeChunk({ transferId: record.id, conversationId: h.convB, index: 0 }, pattern(1000).reverse()));
+    const digest = new SegmentDigest();
+    digest.update(bytes);
+    h.b.receive("pA", JSON.stringify({
+      v: 1, kind: "file-end", room: "ABC234", sender: alice.id, id: record.id, ts: 1,
+      conversationId: h.convB, totalBytes: 1000, totalChunks: 1, sha256: await digest.hex(),
+    }));
+    await waitFor(() => h.b.record(record.id)?.state === "failed");
+    expect(h.b.record(record.id)?.error).toBe("integrity check failed");
   });
 
   it("keeps chat responsive and sender buffers bounded during a transfer", async () => {
