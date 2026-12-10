@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderMarkdown } from "./markdown.ts";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -27,6 +27,32 @@ describe("renderMarkdown", () => {
     const html = host.innerHTML;
     expect(host.querySelector("script")).toBeNull();
     expect(html).not.toMatch(/onerror|onclick|javascript:/i);
+  });
+
+  // Chrome reports a policy violation when the page's own parser meets an on*
+  // attribute, so the file must be parsed in a frame that is no longer attached.
+  it("never hands the file to the page's own parser, and leaves no frame behind", () => {
+    const parse = vi.spyOn(window.DOMParser.prototype, "parseFromString");
+    const html = renderMarkdown('<img src="x" onerror="alert(1)">');
+    expect(parse).not.toHaveBeenCalled();
+    expect(html).toBe("<img>");
+    expect(document.querySelector("iframe")).toBeNull();
+    parse.mockRestore();
+  });
+
+  // In WebKit a Trusted Types policy made through a removed frame throws.
+  it("makes no Trusted Types policy in that frame", async () => {
+    const createPolicy = vi.fn();
+    const contentWindow = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow")!;
+    const frames = vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockImplementation(function (this: HTMLIFrameElement) {
+      return Object.assign(contentWindow.get!.call(this) as Window, { trustedTypes: { createPolicy } });
+    });
+    vi.resetModules();
+    const fresh = await import("./markdown.ts");
+    expect(fresh.renderMarkdown("**a**")).toBe("<p><strong>a</strong></p>\n");
+    expect(frames).toHaveBeenCalled();
+    expect(createPolicy).not.toHaveBeenCalled();
+    frames.mockRestore();
   });
 
   it("drops embedded pages, forms, styles, media and SVG", () => {

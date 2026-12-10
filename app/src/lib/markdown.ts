@@ -42,12 +42,13 @@ marked.use({
   },
 });
 
-const purifiers = new WeakMap<object, ReturnType<typeof DOMPurify>>();
+type Purifier = ReturnType<typeof DOMPurify>;
 
-function purifierFor(win: WindowLike): ReturnType<typeof DOMPurify> {
-  let purify = purifiers.get(win);
-  if (purify) return purify;
-  purify = DOMPurify(win);
+const purifiers = new WeakMap<object, Purifier>();
+let pagePurifier: Purifier | undefined;
+
+function createPurifier(win: WindowLike): Purifier {
+  const purify = DOMPurify(win);
   purify.addHook("afterSanitizeAttributes", (node) => {
     const element = node as Element;
     if (element.tagName === "A" && element.hasAttribute("href")) {
@@ -59,21 +60,49 @@ function purifierFor(win: WindowLike): ReturnType<typeof DOMPurify> {
       if (!INLINE_IMAGE.test(src)) element.removeAttribute("src");
     }
   });
+  return purify;
+}
+
+function purifierFor(win: WindowLike): Purifier {
+  let purify = purifiers.get(win);
+  if (purify) return purify;
+  purify = createPurifier(win);
   purifiers.set(win, purify);
   return purify;
 }
 
 /**
- * Markdown source to safe HTML. `win` is the window DOMPurify works in;
- * tests pass a jsdom window, the app uses the page's own.
+ * The app's purifier works in the window of a removed frame. Chrome checks an
+ * on* attribute against the Content-Security-Policy as soon as its parser
+ * creates one, even in an inert DOMParser document, so cleaning a hostile
+ * file in the page's own window logged violations although nothing could run.
+ * A removed frame has no browsing context, so nothing is checked or run there.
  */
-export function renderMarkdown(source: string, win: WindowLike = window as unknown as WindowLike): string {
+function purifierForPage(): Purifier {
+  if (pagePurifier) return pagePurifier;
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  document.body.append(frame);
+  // DOMPurify takes the window's parser when it is created, while attached.
+  pagePurifier = createPurifier(frame.contentWindow as unknown as WindowLike);
+  frame.remove();
+  return pagePurifier;
+}
+
+/**
+ * Markdown source to safe HTML. Tests may pass a jsdom window for DOMPurify to
+ * work in; the app leaves it out.
+ */
+export function renderMarkdown(source: string, win?: WindowLike): string {
   const html = marked.parse(source, { async: false });
-  return purifierFor(win).sanitize(html, {
+  return (win ? purifierFor(win) : purifierForPage()).sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS,
     FORBID_ATTR,
     ALLOW_DATA_ATTR: false,
     SANITIZE_NAMED_PROPS: true,
+    // No Trusted Types: the app's policy does not require them, and in WebKit
+    // a policy made through a removed frame throws on first use.
+    TRUSTED_TYPES_POLICY: null,
   });
 }

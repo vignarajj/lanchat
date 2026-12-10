@@ -51,11 +51,16 @@ version).
   0.6 E first stopped after 1 check when run right after 0.6 D on the same
   server, most likely because both share the per-address limit on join
   requests. Alone on freshly started servers it passed 23/23.
-- **Known issue, not new in 0.7:** opening a Markdown file that contains an
-  `<img onerror=…>` logs a console error in Chrome 158: the content security
-  policy blocked an inline event handler. Nothing runs and the handler is not
-  in the rendered page. The released v0.6.0 shows the same error. The cause
-  has not been pinned down.
+- **Fixed after the 0.7.0 merge, not in v0.6.0 or the 0.7.0 checks above:**
+  opening a Markdown file with an `<img onerror=…>` logged a content security
+  policy error in Chrome 158. Nothing ran and the handler was not in the
+  rendered page. Cause: Chrome checks an `on*` attribute against the policy as
+  soon as its parser creates one, even in an inert `DOMParser` document, and
+  DOMPurify has to parse a file to clean it. The app now cleans Markdown in the
+  window of a removed iframe, where nothing is checked or run; the policy is
+  unchanged. Checked on a built app in headless Chrome 158 (console empty for
+  sender and receiver; the old build logs the error) and with the renderer
+  alone in a macOS WebKit view. Not run on a phone, Firefox or Edge.
 - **Not done on 0.7.0:** no cloud provider has been called with a real key, so
   treat cloud models as untested. Nothing in 0.7 has run on the Pixel, Safari,
   Firefox or Edge. The 0.5 and 0.6 device checks are also still open (below).
