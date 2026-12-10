@@ -52,7 +52,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.6.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.7.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### AI assist origins
@@ -146,6 +146,10 @@ Rollback:
 - Active rooms are lost on restart by design; clients show the bounded
   reconnect window and then manual retry.
 - Rehearse with a copied disposable profile before touching a pilot profile.
+- Going back from 0.7 to 0.6: no schema change, but 0.6 has no screen for AI
+  settings. Ask people who ticked "Remember on this device" to press
+  Settings → AI assist → Remove AI settings first; otherwise the key stays in
+  that browser's storage.
 
 ## 6. Operations and diagnostics
 

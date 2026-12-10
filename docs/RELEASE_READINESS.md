@@ -1,7 +1,27 @@
-# Release readiness — LAN Chat 0.6.0
+# Release readiness — LAN Chat 0.7.0
 
-Date: 2026-12-09 · Verdict: **PILOT CANDIDATE — release authorization
+Date: 2026-12-10 · Verdict: **PILOT CANDIDATE — release authorization
 required.** This is not a production-readiness claim.
+
+## 0.7.0 assessment
+
+0.7.0 adds the first slice of bring-your-own-model AI assist
+(`docs/ROADMAP_0.7.md`): "Improve my draft", off unless the operator sets
+`AI_ORIGINS`. Four phases on `feature/0.7`, plus the release-prep commit.
+`docs/RELEASE_NOTES.md` lists them. No storage-schema, protocol or dependency
+change (the lockfile is untouched; `package.json` files change only their
+version).
+
+- **What leaves the device:** only when the operator allows an origin, the
+  person configures a model and presses the button, the browser sends that
+  draft straight to the model. The server never sees the draft, the key or the
+  answer. With a cloud model the draft leaves the LAN; the app asks once per
+  host first.
+- **CI has not run on this branch yet:** it runs on a pull request or a push
+  to `main`.
+- **Not done on 0.7.0:** no cloud provider has been called with a real key, so
+  treat cloud models as untested. Nothing in 0.7 has run on the Pixel, Safari,
+  Firefox or Edge. The 0.5 and 0.6 device checks are also still open (below).
 
 ## 0.6.0 assessment
 
@@ -181,5 +201,12 @@ downgrade across an unreadable schema. Active rooms are lost on restart.
       and accepts that a listed room's name and head count are visible to
       anyone who can reach the server.
 - [ ] CI is green on the pull request for 0.6.0 before the tag.
+- [ ] The operator decides whether AI assist is allowed (`AI_ORIGINS`), and for
+      which model origins.
+- [ ] If a cloud origin is allowed, the owner accepts that drafts then leave
+      the LAN and that no real cloud provider has been tried.
+- [ ] Improve my draft checked on the browsers people will use, or
+      headless-only evidence accepted.
+- [ ] CI is green on the pull request for 0.7.0 before the tag.
 
 Until every box is checked, distribute only for internal evaluation.

@@ -1,10 +1,12 @@
 # LAN Chat release notes
 
-## 0.7.0 (not released yet)
+## 0.7.0
 
 Built on 0.6.0. Adds bring-your-own-model AI assist, first slice: "Improve my
 draft". Off unless the operator sets `AI_ORIGINS`. See `docs/ROADMAP_0.7.md`
-for scope and design. Each phase landed as its own commit on `feature/0.7`.
+for scope and design, `docs/RELEASE_READINESS.md` for the authorization
+checklist. Each phase landed as its own commit on `feature/0.7`. No
+storage-schema, protocol or dependency change.
 
 ### New
 
@@ -29,7 +31,8 @@ for scope and design. Each phase landed as its own commit on `feature/0.7`.
 
 ### Not verified yet
 
-- A cloud provider with a real key (the owner names one and supplies the key).
+- A cloud provider with a real key. **Treat cloud models as untested:** the
+  OpenAI-style client has run against a stub server only.
 - Safari, Firefox, the Pixel and streaming through `fetch` on a phone.
 
 ## 0.6.0
