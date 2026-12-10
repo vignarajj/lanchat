@@ -38,6 +38,7 @@
   import Logo from "./lib/Logo.svelte";
   import Avatar from "./lib/Avatar.svelte";
   import type { IncomingBatch } from "./lib/files.ts";
+  import { carriesFiles } from "./lib/send-files.ts";
   import FileOfferCard from "./lib/FileOfferCard.svelte";
 
   const session = new LanChatSession({
@@ -622,14 +623,74 @@
     draftTimer = setTimeout(flushDraft, 300);
   }
 
-  async function attach(file: File): Promise<void> {
-    if (!activeId) return;
+  async function attach(chosen: File[], via: "picker" | "drop"): Promise<void> {
+    const id = activeId;
+    if (!id) return;
+    const group = id.startsWith("grp:");
+    if (group && chosen.length > 1) {
+      notice = "Groups take one file at a time.";
+      return;
+    }
+    // Several files, or ones that arrived by a drop or paste, are looked over first.
+    if (!group && (chosen.length > 1 || via === "drop")) {
+      const peerId = session.messenger?.peerIdForConversation(id);
+      if (!peerId) notice = "They are offline.";
+      else openSendSheet(chosen, [peerId]);
+      return;
+    }
     try {
-      await session.sendFile(activeId, file, file);
+      await session.sendFile(id, chosen[0]!, chosen[0]!);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
     sync();
+  }
+
+  // Choosing files and who gets them.
+  let sendSheet = $state.raw<{ files: File[]; peerIds: string[] } | null>(null);
+  let peerFileInput = $state<HTMLInputElement | null>(null);
+  let pickingFor = "";
+
+  function openSendSheet(chosen: File[], peerIds: string[]): void {
+    sendSheet = { files: chosen, peerIds };
+  }
+
+  function chooseFilesFor(peerId: string): void {
+    pickingFor = peerId;
+    peerFileInput?.click();
+  }
+
+  function pickedForPeer(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const chosen = Array.from(input.files ?? []);
+    input.value = "";
+    if (chosen.length > 0) openSendSheet(chosen, [pickingFor]);
+  }
+
+  async function sendToPeople(chosen: File[], peerIds: string[]): Promise<void> {
+    sendSheet = null;
+    const sent: string[] = [];
+    // Each person is a transfer of their own; one failing does not stop the rest.
+    await Promise.all(
+      peerIds.map(async (peerId) => {
+        try {
+          const conversation = await session.openDirectWithPeer(peerId);
+          if (!conversation) throw new Error("that person is still connecting");
+          await session.sendFiles(conversation.id, chosen.map((file) => ({ source: file, blob: file })));
+          sent.push(conversation.id);
+        } catch (error) {
+          notice = error instanceof Error ? error.message : String(error);
+        }
+      }),
+    );
+    sync();
+    if (peerIds.length === 1 && sent[0]) openConversation(sent[0]);
+    else if (sent.length > 1) notice = `Offered to ${sent.length} people. Each one has to accept.`;
+  }
+
+  // A file dropped beside a target must not make the browser open it.
+  function keepPage(event: DragEvent): void {
+    if (carriesFiles(event.dataTransfer)) event.preventDefault();
   }
 
   async function answerIncoming(id: string, accept: boolean): Promise<void> {
@@ -755,7 +816,13 @@
   };
 </script>
 
-<svelte:window onbeforeunload={(event) => { if (session.files?.transferring) event.preventDefault(); }} />
+<svelte:window
+  onbeforeunload={(event) => { if (session.files?.transferring) event.preventDefault(); }}
+  ondragover={keepPage}
+  ondrop={keepPage}
+/>
+
+<input bind:this={peerFileInput} type="file" multiple class="hidden" onchange={pickedForPeer} />
 
 {#snippet roomPill(compact: boolean)}
   <button
@@ -1144,6 +1211,8 @@
                 oncopy={copyRoom}
                 oninvite={() => (showInvite = true)}
                 onmessage={openPeer}
+                onsendfiles={chooseFilesFor}
+                ondropfiles={(peerId, dropped) => openSendSheet(dropped, [peerId])}
                 onnewgroup={() => (showGroupCreate = true)}
                 roomState={view.roomState}
                 announcement={view.announcement}
@@ -1231,6 +1300,28 @@
     onaccept={() => answerIncoming(incoming.id, true)}
     ondecline={() => answerIncoming(incoming.id, false)}
   />
+{/if}
+
+{#if sendSheet}
+  {#await screens.sendSheet() then m}
+    <m.default
+      files={sendSheet.files}
+      selected={sendSheet.peerIds}
+      people={view.peers
+        .filter((p) => p.id !== view.self?.id)
+        .map((p) => ({
+          peerId: p.id,
+          nick: profiles[p.id]?.nick ?? p.nick,
+          avatar: profiles[p.id]?.avatar ?? "",
+          online: !!profiles[p.id] && view.channelStates[p.id] === "open",
+        }))}
+      limit={session.maxSendBytes}
+      onsend={sendToPeople}
+      oncancel={() => (sendSheet = null)}
+    />
+  {:catch}
+    <LoadFailed />
+  {/await}
 {/if}
 
 {#if showStatusComposer}

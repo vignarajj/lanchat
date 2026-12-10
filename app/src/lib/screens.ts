@@ -10,6 +10,7 @@ export const screens = {
   statusComposer: () => import("./StatusComposer.svelte"),
   statusViewer: () => import("./StatusViewer.svelte"),
   emojiPicker: () => import("./EmojiPicker.svelte"),
+  sendSheet: () => import("./SendSheet.svelte"),
   fileViewer: () => import("./FileViewer.svelte"),
   improveDraft: () => import("./ImproveDraft.svelte"),
 };

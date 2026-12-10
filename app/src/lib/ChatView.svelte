@@ -10,6 +10,7 @@
   import StickerView from "./StickerView.svelte";
   import FilePreview from "./FilePreview.svelte";
   import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
+  import { carriesFiles, filesFrom } from "./send-files.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
   import { now } from "./today.svelte.ts";
@@ -76,7 +77,8 @@
     ondraft: (text: string) => void;
     /** Write a pending draft now; called when this view goes away or switches chat. */
     onflushdraft: () => void;
-    onattach: (file: File) => void;
+    /** "drop" covers drop and paste, which are easy to do by accident. */
+    onattach: (files: File[], via: "picker" | "drop") => void;
     onaccept: (transferId: string) => void;
     ondecline: (transferId: string) => void;
     oncancel: (transferId: string) => void;
@@ -355,9 +357,44 @@
 
   function pick(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) onattach(file);
+    const picked = Array.from(input.files ?? []);
+    if (picked.length > 0) onattach(picked, "picker");
     input.value = "";
+  }
+
+  // Files can also be dropped onto the chat, or pasted into it.
+  let dragDepth = $state(0);
+  const canAttach = $derived(online && !attachDisabled);
+
+  function dragEnter(event: DragEvent): void {
+    if (!canAttach || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dragDepth += 1;
+  }
+
+  function dragLeave(event: DragEvent): void {
+    if (carriesFiles(event.dataTransfer)) dragDepth = Math.max(0, dragDepth - 1);
+  }
+
+  function dragOver(event: DragEvent): void {
+    if (canAttach && carriesFiles(event.dataTransfer)) event.preventDefault();
+  }
+
+  function drop(event: DragEvent): void {
+    dragDepth = 0;
+    if (!canAttach || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const dropped = filesFrom(event.dataTransfer);
+    if (dropped.length > 0) onattach(dropped, "drop");
+  }
+
+  function paste(event: ClipboardEvent): void {
+    const pasted = filesFrom(event.clipboardData);
+    // Pasted text is left alone.
+    if (!canAttach || pasted.length === 0) return;
+    event.preventDefault();
+    onattach(pasted, "drop");
   }
 
   // File open in the full-screen viewer (picture, PDF or Markdown).
@@ -395,19 +432,25 @@
   const active = new Set(["offering", "waiting", "sending", "receiving"]);
   const terminal = new Set(["failed", "cancelled", "declined", "interrupted"]);
 
+  /** "declined" alone, or with the reason when it says more. */
+  function ended(file: FileRecord): string {
+    return file.error && file.error !== file.state ? `${file.state} · ${file.error}` : file.state;
+  }
+
   function fileState(file: FileRecord): string {
     switch (file.state) {
-      case "offering": return "waiting for consent…";
+      // Not offered yet, or offered and unanswered.
+      case "offering": return "waiting to send…";
       case "waiting": return file.direction === "in" ? "accept to receive" : "waiting for consent…";
       case "sending": return `sending · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
       case "receiving": return `receiving · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
       case "complete":
         // The sender still has its original, so only a received file can be lost.
         return file.direction === "in" && !file.blob && !file.onDisk ? "complete · bytes no longer stored" : "complete";
-      case "declined": return `declined${file.error ? ` · ${file.error}` : ""}`;
-      case "cancelled": return `cancelled${file.error ? ` · ${file.error}` : ""}`;
-      case "interrupted": return `interrupted${file.error ? ` · ${file.error}` : ""}`;
-      case "failed": return `failed${file.error ? ` · ${file.error}` : ""}`;
+      case "declined":
+      case "cancelled":
+      case "interrupted":
+      case "failed": return ended(file);
       default: return file.state;
     }
   }
@@ -439,9 +482,21 @@
   }
 </script>
 
-<svelte:window onkeydown={timerKey} onclick={outsideTimer} />
+<svelte:window onkeydown={timerKey} onclick={outsideTimer} onpaste={paste} />
 
-<section class="flex h-full min-h-0 min-w-0 flex-col">
+<section
+  class="relative flex h-full min-h-0 min-w-0 flex-col"
+  aria-label={`Chat with ${conversation.nick}`}
+  ondragenter={dragEnter}
+  ondragleave={dragLeave}
+  ondragover={dragOver}
+  ondrop={drop}
+>
+  {#if dragDepth > 0}
+    <div class="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-card border-2 border-dashed border-ink-faint bg-surface-0/90">
+      <p class="flex items-center gap-2 font-semibold"><Icon name="paperclip" size={18} /> Drop to send to {conversation.nick}</p>
+    </div>
+  {/if}
   <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
       class="icon-btn md:hidden"
@@ -779,7 +834,7 @@
       {/key}
     {/if}
     <div class="relative flex items-end gap-2">
-      <input bind:this={fileInput} type="file" class="hidden" onchange={pick} />
+      <input bind:this={fileInput} type="file" multiple={!group} class="hidden" onchange={pick} />
       <button
         class="icon-btn size-11 rounded-full"
         disabled={!online || attachDisabled}

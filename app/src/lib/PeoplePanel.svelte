@@ -9,6 +9,7 @@
   import { ANNOUNCEMENT_MAX } from "./wire.ts";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
+  import { carriesFiles, filesFrom } from "./send-files.ts";
 
   let {
     peers,
@@ -23,6 +24,8 @@
     oncopy,
     oninvite,
     onmessage,
+    onsendfiles,
+    ondropfiles,
     onnewgroup,
     onlock,
     onpasscode,
@@ -44,6 +47,8 @@
     oncopy: () => void;
     oninvite: () => void;
     onmessage: (peerId: string) => void;
+    onsendfiles: (peerId: string) => void;
+    ondropfiles: (peerId: string, files: File[]) => void;
     onnewgroup: () => void;
     onlock: (locked: boolean) => void;
     onpasscode: (passcode: string | null) => void;
@@ -78,6 +83,23 @@
     e.preventDefault();
     if (!nameChanged || !nameOk) return;
     onname(nameTrimmed === "" ? null : nameTrimmed);
+  }
+
+  let dropOn = $state<string | null>(null);
+
+  function dragOver(event: DragEvent, peerId: string, ready: boolean): void {
+    if (!ready || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    dropOn = peerId;
+  }
+
+  function drop(event: DragEvent, peerId: string, ready: boolean): void {
+    dropOn = null;
+    if (!ready || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const files = filesFrom(event.dataTransfer);
+    if (files.length > 0) ondropfiles(peerId, files);
   }
 
   let passcodeDraft = $state("");
@@ -372,7 +394,13 @@
     {#each others as peer (peer.id)}
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}
-      <li class="flex items-center gap-3 px-4 py-3">
+      {@const ready = !!profile && state === "open"}
+      <li
+        class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3 {dropOn === peer.id ? 'bg-surface-2' : ''}"
+        ondragover={(event) => dragOver(event, peer.id, ready)}
+        ondragleave={() => (dropOn = null)}
+        ondrop={(event) => drop(event, peer.id, ready)}
+      >
         <span class="relative">
           <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} px={44} />
           <span
@@ -395,11 +423,22 @@
           </span>
         </span>
         <button
-          class="btn btn-primary btn-sm"
-          disabled={!profile || state !== "open"}
-          onclick={() => onmessage(peer.id)}
+          class="btn btn-primary btn-sm max-sm:size-11 max-sm:px-0"
+          disabled={!ready}
+          onclick={() => onsendfiles(peer.id)}
+          aria-label={`Send files to ${profile?.nick ?? peer.nick}`}
+          title="Send files"
         >
-          <Icon name="chats" size={15} /> Message
+          <Icon name="paperclip" size={15} /> <span class="max-sm:hidden">Send files</span>
+        </button>
+        <button
+          class="btn btn-secondary btn-sm max-sm:size-11 max-sm:px-0"
+          disabled={!ready}
+          onclick={() => onmessage(peer.id)}
+          aria-label={`Message ${profile?.nick ?? peer.nick}`}
+          title="Message"
+        >
+          <Icon name="chats" size={15} /> <span class="max-sm:hidden">Message</span>
         </button>
         {#if isOwner}
           <button

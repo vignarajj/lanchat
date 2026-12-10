@@ -217,7 +217,7 @@ build does not know is still readable by it.
 | 1 | Streaming transfer | Done | Yes | Yes | Yes | Older tabs must refresh to receive files |
 | 2 | Disk storage and limits | Done | Yes | Yes | Yes | Browser check: 300 MiB in 13 s, hash matched; phone refused 101 MiB |
 | 3 | Batches | Done | Yes | Yes | Yes | Group offers still wait 60 s |
-| 4 | Send flow | Not Started | No | No | No | |
+| 4 | Send flow | Done | Yes | Yes | Yes | Browser check: 3 files to 2 people, drop, paste, remove, decline |
 | 5 | Confirmation and alerts | Not Started | No | No | No | |
 | 6 | Files list | Not Started | No | No | No | |
 | 7 | Polish | Not Started | No | No | No | |

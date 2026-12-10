@@ -899,6 +899,11 @@ export class LanChatSession {
     this.emit();
   }
 
+  /** Largest file this device may send to a person. */
+  get maxSendBytes(): number {
+    return fileLimits(this.phone, this.fileStore !== undefined).send;
+  }
+
   /** Several files to one person with one question for them. */
   async sendFiles(conversationId: string, files: { source: FileSource; blob?: Blob }[]): Promise<FileRecord[]> {
     const peerId = this.messenger?.peerIdForConversation(conversationId);
