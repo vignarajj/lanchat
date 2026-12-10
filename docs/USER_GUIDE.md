@@ -33,7 +33,7 @@ Type **Your name** first. Then use whichever applies:
 | A QR code or invite link | Scan or open it. The code is already filled in. Press **Join room**. |
 | A 6-character room code | Type it in **Room code** and press **Join room**. |
 | Neither, but the room is listed | Under **Nearby rooms**, press **Ask to join** and wait to be let in. |
-| Neither, and you are the first | Press **New code**, then **Create room**. Share the code. |
+| Neither, and you are the first | Choose **Create a room**, then press **Create room**. Share the code. |
 
 ![The start screen, with one room listed under Nearby rooms](user-guide/1-find-a-room.png)
 

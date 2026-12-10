@@ -45,7 +45,8 @@
   const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
   let code = $state(invited ?? "");
   let nick = $state(untrack(() => initialNick));
-  let created = $state(false);
+  // Both choices are on screen from the start: joining needs a code, creating does not.
+  let mode = $state<"join" | "create">("join");
   let nickInput = $state<HTMLInputElement | null>(null);
   let passcode = $state("");
   let passcodeInput = $state<HTMLInputElement | null>(null);
@@ -87,18 +88,17 @@
   const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
   const ready = $derived(
-    cleanCode.length === 6 && nick.trim().length > 0 && !busy && (!passcodeAsked || passcode.trim().length > 0),
+    nick.trim().length > 0 &&
+      !busy &&
+      (mode === "create" || (cleanCode.length === 6 && (!passcodeAsked || passcode.trim().length > 0))),
   );
-
-  function generate(): void {
-    code = newRoomCode();
-    created = true;
-  }
 
   function submit(e: SubmitEvent): void {
     e.preventDefault();
     if (!ready) return;
-    onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
+    // A new room is simply the first person arriving with a fresh code.
+    if (mode === "create") onjoin(url.trim(), newRoomCode(), nick.trim());
+    else onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
   }
 
   const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
@@ -160,6 +160,14 @@
       class="card mt-8 animate-rise space-y-5 bg-surface-1 p-5 sm:p-6"
       onsubmit={submit}
     >
+      <div class="segmented" role="group" aria-label="Join or create a room">
+        {#each [{ id: "join", label: "Join a room" }, { id: "create", label: "Create a room" }] as const as option (option.id)}
+          <button type="button" class="min-h-9 flex-1 text-sm" aria-pressed={mode === option.id} onclick={() => (mode = option.id)}>
+            {option.label}
+          </button>
+        {/each}
+      </div>
+
       <div class="space-y-1.5">
         <label class="text-sm font-medium" for="nick">Your name</label>
         <input
@@ -173,64 +181,59 @@
         />
       </div>
 
-      <NearbyRooms
-        {url}
-        {nick}
-        {profileId}
-        disabled={busy}
-        onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
-      />
-
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between">
-          <label class="text-sm font-medium" for="code">Room code</label>
-          <button
-            type="button"
-            class="flex items-center gap-1 text-xs font-semibold underline-offset-4 hover:underline"
-            onclick={generate}
-          >
-            <Icon name="sparkles" size={14} /> New code
-          </button>
-        </div>
-        <input
-          id="code"
-          class="field font-mono text-lg tracking-[0.35em] uppercase placeholder:tracking-[0.35em]"
-          bind:value={code}
-          oninput={() => {
-            created = false;
-            passcodeAsked = false;
-            passcode = "";
-          }}
-          maxlength="6"
-          placeholder="ABC234"
-          spellcheck="false"
-          autocomplete="off"
-          aria-describedby="code-help"
+      <div class="space-y-5" hidden={mode !== "join"}>
+        <NearbyRooms
+          {url}
+          {nick}
+          {profileId}
+          disabled={busy}
+          onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
         />
-        <p id="code-help" class="text-xs text-ink-dim">
-          {created
-            ? "New room. Share this code with people on your network."
-            : invited && cleanCode === invited
+
+        <div class="space-y-1.5">
+          <label class="block text-sm font-medium" for="code">Room code</label>
+          <input
+            id="code"
+            class="field font-mono text-lg tracking-[0.35em] uppercase placeholder:tracking-[0.35em]"
+            bind:value={code}
+            oninput={() => {
+              passcodeAsked = false;
+              passcode = "";
+            }}
+            maxlength="6"
+            placeholder="ABC234"
+            spellcheck="false"
+            autocomplete="off"
+            aria-describedby="code-help"
+          />
+          <p id="code-help" class="text-xs text-ink-dim">
+            {invited && cleanCode === invited
               ? "You were invited to this room. Check your name, then join."
-              : "Enter a code someone shared, or make a new one."}
-        </p>
+              : "Enter the code someone shared with you."}
+          </p>
+        </div>
+
+        {#if passcodeAsked}
+          <div class="space-y-1.5">
+            <label class="text-sm font-medium" for="passcode">Room passcode</label>
+            <input
+              bind:this={passcodeInput}
+              id="passcode"
+              type="password"
+              class="field"
+              bind:value={passcode}
+              maxlength="32"
+              placeholder="From the room owner"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+        {/if}
+
       </div>
 
-      {#if passcodeAsked}
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium" for="passcode">Room passcode</label>
-          <input
-            bind:this={passcodeInput}
-            id="passcode"
-            type="password"
-            class="field"
-            bind:value={passcode}
-            maxlength="32"
-            placeholder="From the room owner"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </div>
+      {#if mode === "create"}
+        <p class="text-sm text-ink-dim">You get a code to share, and you decide who comes in.</p>
       {/if}
 
       <button
@@ -242,10 +245,14 @@
           <Icon name="retry" size={18} class="animate-spin [animation-duration:1.2s]" />
           {phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}
         {:else}
-          {created ? "Create room" : "Join room"}
+          {mode === "create" ? "Create room" : "Join room"}
           <Icon name="chevron" size={18} />
         {/if}
       </button>
+
+      {#if !nick.trim()}
+        <p class="-mt-2 text-center text-xs text-ink-dim">Enter your name to {mode === "create" ? "create a room" : "join"}.</p>
+      {/if}
 
       {#if phase === "dead" && !error && !taken}
         <p class="flex items-start gap-2 text-sm text-bad" role="alert">

@@ -429,7 +429,8 @@ body {
     color: var(--color-ink);
   }
   .segmented > button[aria-checked="true"],
-  .segmented > button[aria-selected="true"] {
+  .segmented > button[aria-selected="true"],
+  .segmented > button[aria-pressed="true"] {
     border-color: var(--color-line-strong);
     background: var(--color-surface-0);
     color: var(--color-ink);
