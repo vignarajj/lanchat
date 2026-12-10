@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { isPhone } from "./device.ts";
+  import { canNotify, notifyWanted, setNotifyWanted } from "./offer-alert.ts";
   import { untrack } from "svelte";
   import type { Profile } from "./profile.ts";
   import type { ThemePref } from "./theme.ts";
@@ -92,6 +94,15 @@
     { id: "dark", label: "Dark", icon: "moon" },
     { id: "system", label: "System", icon: "monitor" },
   ];
+
+  let notify = $state(notifyWanted());
+  let notifyBlocked = $state(false);
+
+  async function toggleNotify(): Promise<void> {
+    const wanted = !notify;
+    notify = await setNotifyWanted(wanted);
+    notifyBlocked = wanted && !notify;
+  }
 </script>
 
 {#snippet sectionTitle(text: string)}
@@ -204,6 +215,29 @@
       {/each}
     </div>
   </div>
+
+  {#if canNotify(isPhone(navigator))}
+    <div>
+      {@render sectionTitle("Alerts")}
+      <div class="card flex items-center gap-3 bg-surface-1 p-4">
+        <span class="chip size-10"><Icon name="file" size={19} /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-medium" id="notify-label">Notify me about incoming files</span>
+          <span class="block text-xs text-ink-dim">
+            {notifyBlocked ? "Notifications are blocked for this site in your browser's settings." : "A browser notification when this tab is in the background."}
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={notify}
+          aria-labelledby="notify-label"
+          class="switch"
+          onclick={toggleNotify}
+        ></button>
+      </div>
+    </div>
+  {/if}
 
   <AiSettingsSection {ai} />
 

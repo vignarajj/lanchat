@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
     LanChatSession,
     PROTOCOL_VERSION,
@@ -39,6 +39,9 @@
   import Avatar from "./lib/Avatar.svelte";
   import type { IncomingBatch } from "./lib/files.ts";
   import { carriesFiles } from "./lib/send-files.ts";
+  import { DIRECT_OFFER_TTL_MS } from "./lib/files.ts";
+  import { OFFER_TTL_MS } from "./lib/wire.ts";
+  import { notifyWanted, offerHeadline, showNotification } from "./lib/offer-alert.ts";
   import FileOfferCard from "./lib/FileOfferCard.svelte";
 
   const session = new LanChatSession({
@@ -191,14 +194,45 @@
   const offer = $derived(view.offers[0] ?? null);
   const incoming = $derived(
     batch
-      ? { id: batch.id, conversationId: batch.conversationId, files: batch.files, refused: batch.refused }
+      ? {
+          id: batch.id,
+          conversationId: batch.conversationId,
+          files: batch.files,
+          refused: batch.refused,
+          expiresAt: batch.expiresAt,
+          windowMs: DIRECT_OFFER_TTL_MS,
+        }
       : offer
-        ? { id: offer.id, conversationId: offer.conversationId, files: [offer], refused: [] }
+        ? {
+            id: offer.id,
+            conversationId: offer.conversationId,
+            files: [offer],
+            refused: [],
+            // Group files keep the shorter wait.
+            expiresAt: offer.createdAt + (offer.conversationId.startsWith("grp:") ? OFFER_TTL_MS : DIRECT_OFFER_TTL_MS),
+            windowMs: offer.conversationId.startsWith("grp:") ? OFFER_TTL_MS : DIRECT_OFFER_TTL_MS,
+          }
         : null,
   );
   const offerFrom = $derived(
     incoming ? (chatList.find((c) => c.id === incoming.conversationId)?.nick ?? "") : "",
   );
+  // A waiting offer shows in the tab title, and as a notification when away.
+  const incomingId = $derived(incoming?.id ?? null);
+  $effect(() => {
+    if (!incomingId) return;
+    const { headline, names } = untrack(() => ({
+      headline: offerHeadline(offerFrom, incoming!.files.length),
+      names: incoming!.files.map((file) => file.name).join(", "),
+    }));
+    const title = document.title;
+    document.title = `${headline} · ${title}`;
+    const note = document.hidden && notifyWanted() ? showNotification(headline, names, incomingId) : undefined;
+    return () => {
+      document.title = title;
+      note?.close();
+    };
+  });
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
 
@@ -1297,6 +1331,8 @@
     files={incoming.files}
     refused={incoming.refused}
     from={offerFrom}
+    expiresAt={incoming.expiresAt}
+    windowMs={incoming.windowMs}
     onaccept={() => answerIncoming(incoming.id, true)}
     ondecline={() => answerIncoming(incoming.id, false)}
   />

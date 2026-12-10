@@ -218,7 +218,7 @@ build does not know is still readable by it.
 | 2 | Disk storage and limits | Done | Yes | Yes | Yes | Browser check: 300 MiB in 13 s, hash matched; phone refused 101 MiB |
 | 3 | Batches | Done | Yes | Yes | Yes | Group offers still wait 60 s |
 | 4 | Send flow | Done | Yes | Yes | Yes | Browser check: 3 files to 2 people, drop, paste, remove, decline |
-| 5 | Confirmation and alerts | Not Started | No | No | No | |
+| 5 | Confirmation and alerts | Done | Yes | Yes | Yes | Notification checked with a stand-in, not a real OS notification |
 | 6 | Files list | Not Started | No | No | No | |
 | 7 | Polish | Not Started | No | No | No | |
 
