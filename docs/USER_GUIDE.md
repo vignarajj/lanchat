@@ -88,7 +88,9 @@ everyone online.
   for 24 hours.
 - **Invite someone:** press the QR button at the top.
 - **Room owner:** under **People**, lock the room, set a passcode, remove
-  someone, pin an announcement or list the room.
+  someone, pin an announcement or list the room. You are listed there too,
+  marked "(you)". If the person who created the room drops off, someone else
+  stands in until they return.
 - **Settings:** change your name, picture (a photo or an emoji you pick) and theme; export or import your
   history; move it to another device with a QR code.
 - **Leave:** press the exit button, at the top on a phone and at the bottom of the

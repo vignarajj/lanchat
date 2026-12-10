@@ -20,7 +20,7 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| join | `{type:'join', room, nick, pv, pid?, passcode?, admit?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars), optional `admit` (0.6: the token from `request-approved`, 1–64 chars) |
+| join | `{type:'join', room, nick, pv, pid?, passcode?, admit?, creator?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars), optional `admit` (0.6: the token from `request-approved`, 1–64 chars), optional `creator` (boolean: this browser made the room) |
 | leave | `{type:'leave'}` | drops the peer from its room |
 | room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
 | room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
@@ -159,6 +159,9 @@ Additive to v1: older clients never send the control messages and ignore the
 - **Owner:** the profile that created the room (`pid`, or the nick for
   clients without one). If the owner's last connection goes, ownership waits
   30 s for them to come back, then passes to the longest-present live member.
+  The creator takes it back whenever they rejoin. Their browser sends
+  `creator: true`, so this also holds when the server restarted and someone
+  else reconnected first; the first such claim on a room stands.
 - **Members:** every profile that has joined. Members may always rejoin, so a
   reconnect never fails on a lock or passcode.
 - **Lock:** newcomers get `room-locked`.

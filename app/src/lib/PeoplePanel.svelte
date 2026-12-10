@@ -13,6 +13,7 @@
   let {
     peers,
     selfId,
+    selfAvatar = "",
     room,
     channelStates,
     profiles,
@@ -33,6 +34,7 @@
   }: {
     peers: PeerInfo[];
     selfId: string;
+    selfAvatar?: string;
     room: string;
     channelStates: Record<string, ChannelState>;
     profiles: Record<string, RemotePeer>;
@@ -170,7 +172,7 @@
         <Icon name="crown" size={18} /> Room controls
       </h2>
       <p class="mt-1 text-xs text-ink-dim">
-        You created this room, so you decide who comes in. People already here can always come back.
+        You're the room owner, so you decide who comes in. People already here can always come back.
       </p>
 
       <div class="mt-4 flex items-center gap-3">
@@ -351,6 +353,22 @@
   {/if}
 
   <ul class="card mt-5 divide-y divide-line overflow-hidden bg-surface-1">
+    <li class="flex items-center gap-3 px-4 py-3">
+      <span class="relative">
+        <Avatar avatar={selfAvatar} nick={selfNick} px={44} />
+        <span class="absolute right-0 bottom-0 size-3 rounded-full bg-good ring-2 ring-surface-1"></span>
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="flex items-center gap-1.5">
+          <span class="truncate font-semibold">{selfNick}</span>
+          <span class="shrink-0 text-xs text-ink-dim">(you)</span>
+          {#if isOwner}
+            <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+          {/if}
+        </span>
+        <span class="block text-xs text-ink-dim">{isOwner ? "Room owner" : "This device"}</span>
+      </span>
+    </li>
     {#each others as peer (peer.id)}
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}

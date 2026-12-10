@@ -149,7 +149,8 @@ Scope and design: `docs/ROADMAP_0.7.md`.
 - room controls: the creator owns the room and can lock it, set a
   passcode, remove someone (they cannot rejoin while the room exists) and pin
   an announcement. Ownership passes to the longest-present member 30 s after
-  the owner leaves. Controls live in memory with the room
+  the owner leaves, and returns to the creator when they rejoin. Controls live
+  in memory with the room
 - nearby rooms: an owner can turn on "Visible on this network" and name the
   room. The landing screen then lists it (name and head count only, never the
   code or who is inside) with an "Ask to join" button. Any member can let the

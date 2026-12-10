@@ -29,6 +29,8 @@ export interface JoinMessage {
    * passcode, once, for the identity it was issued to.
    */
   admit?: string;
+  /** This browser made the room, so it owns it whenever it is here. */
+  creator?: boolean;
 }
 
 export interface LeaveMessage {
@@ -392,6 +394,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (join.admit !== undefined && (typeof join.admit !== "string" || join.admit.length === 0 || join.admit.length > 64)) {
         return null;
       }
+      if (join.creator !== undefined && typeof join.creator !== "boolean") return null;
       return {
         type: "join",
         room: join.room,
@@ -399,6 +402,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         pv: join.pv,
         ...(join.pid !== undefined ? { pid: join.pid } : {}),
         ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
+        ...(join.creator ? { creator: true } : {}),
         ...(join.admit !== undefined ? { admit: join.admit } : {}),
       };
     }

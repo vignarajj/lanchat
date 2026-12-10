@@ -5,7 +5,7 @@
   import { untrack } from "svelte";
   import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
   import { roomFromSearch } from "./invite.ts";
-  import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom } from "./recent-rooms.ts";
+  import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom, rememberCreated } from "./recent-rooms.ts";
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
@@ -119,7 +119,11 @@
     e.preventDefault();
     if (!ready) return;
     // A new room is simply the first person arriving with a fresh code.
-    if (mode === "create") onjoin(url.trim(), newRoomCode(), nick.trim());
+    if (mode === "create") {
+      const created = newRoomCode();
+      rememberCreated(created);
+      onjoin(url.trim(), created, nick.trim());
+    }
     else onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
   }
 

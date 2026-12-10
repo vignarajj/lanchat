@@ -507,6 +507,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           const result = store.join(parsed.room, id, parsed.nick, parsed.pid, {
             ...(parsed.passcode !== undefined ? { passcode: parsed.passcode } : {}),
             ...(parsed.admit !== undefined ? { admit: parsed.admit } : {}),
+            ...(parsed.creator ? { creator: true } : {}),
             address: req.socket.remoteAddress ?? "",
           });
           if (!result.ok) {

@@ -215,3 +215,41 @@ describe("an emptied room", () => {
     expect(store.roomOf(ROOM)).toBeUndefined();
   });
 });
+
+describe("the room's creator", () => {
+  const made = { creator: true };
+
+  it("is the owner again on coming back, after someone else has stood in", () => {
+    const { store, advance } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA", made);
+    advance(10);
+    store.join(ROOM, "p2", "bob", "pidB");
+    store.remove("p1");
+    advance(OWNER_GRACE_MS);
+    store.sweep();
+    expect(store.state(store.roomOf(ROOM)!).owner).toBe("p2");
+    store.join(ROOM, "p3", "alice", "pidA", made);
+    expect(store.state(store.roomOf(ROOM)!).owner).toBe("p3");
+  });
+
+  it("gets the room back when someone else reconnects first after a restart", () => {
+    const { store } = clockStore();
+    store.join(ROOM, "p2", "bob", "pidB");
+    expect(store.state(store.roomOf(ROOM)!).owner).toBe("p2");
+    store.join(ROOM, "p1", "alice", "pidA", made);
+    expect(store.state(store.roomOf(ROOM)!).owner).toBe("p1");
+  });
+
+  it("cannot be replaced by a later claim", () => {
+    const { store } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA", made);
+    store.join(ROOM, "p2", "bob", "pidB", made);
+    expect(store.state(store.roomOf(ROOM)!).owner).toBe("p1");
+  });
+
+  it("is told apart on the wire by a boolean", () => {
+    const join = { type: "join", room: ROOM, nick: "alice", pv: 1 };
+    expect(parseClientMessage({ ...join, creator: true })).toMatchObject({ creator: true });
+    expect(parseClientMessage({ ...join, creator: "yes" })).toBeNull();
+  });
+});

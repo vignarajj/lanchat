@@ -1113,6 +1113,7 @@
               <m.default
                 peers={view.peers}
                 selfId={view.self.id}
+                selfAvatar={profile.avatar}
                 room={view.room}
                 channelStates={view.channelStates}
                 {profiles}

@@ -174,13 +174,22 @@ export class SignalingClient {
    * `admit` is the one-time token from an approved join request (0.6). It is
    * sent with the first join only: once in, a reconnect is a member's.
    */
-  connect(url: string, room: string, nick: string, profileId?: string, passcode?: string, admit?: string): void {
+  connect(
+    url: string,
+    room: string,
+    nick: string,
+    profileId?: string,
+    passcode?: string,
+    admit?: string,
+    creator = false,
+  ): void {
     this.url = url;
     this.room = room;
     this.nick = nick;
     this.profileId = profileId;
     this.passcode = passcode;
     this.admit = admit;
+    this.creator = creator;
     this.stopped = false;
     this.attempt = 0;
     this.setState("connecting");
@@ -195,10 +204,12 @@ export class SignalingClient {
   private passcode: string | undefined;
   /** Approval token for the first join; dropped once we are in. */
   private admit: string | undefined;
+  /** This browser made the room; said on every join, reconnects included. */
+  private creator = false;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit, this.creator);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -271,6 +282,7 @@ export class SignalingClient {
           ...(this.profileId !== undefined ? { pid: this.profileId } : {}),
           ...(this.passcode !== undefined ? { passcode: this.passcode } : {}),
           ...(this.admit !== undefined ? { admit: this.admit } : {}),
+          ...(this.creator ? { creator: true } : {}),
         }),
       );
     });

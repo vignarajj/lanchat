@@ -91,6 +91,35 @@ export function clearRecentRooms(storage: StorageLike | null = browserStorage())
   save([], storage);
 }
 
+export const CREATED_KEY = "lanchat.created.v1";
+const CREATED_MAX = 20;
+
+function createdCodes(storage: StorageLike | null): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(CREATED_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((code): code is string => typeof code === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Note that this browser made the room, so that it can say so when it joins:
+ * the creator stays the owner, even after the server has restarted.
+ */
+export function rememberCreated(code: string, storage: StorageLike | null = browserStorage()): void {
+  try {
+    const next = [code, ...createdCodes(storage).filter((c) => c !== code)].slice(0, CREATED_MAX);
+    storage?.setItem(CREATED_KEY, JSON.stringify(next));
+  } catch {
+    // Without it ownership is only as lasting as the server's memory.
+  }
+}
+
+export function didCreate(code: string, storage: StorageLike | null = browserStorage()): boolean {
+  return createdCodes(storage).includes(code);
+}
+
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
 export function timeAgo(at: number, now: number = Date.now()): string {
   const minutes = Math.floor(Math.max(0, now - at) / 60_000);

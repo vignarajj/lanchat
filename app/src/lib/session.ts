@@ -3,6 +3,7 @@
 // rules stay in the headless modules.
 
 import { SignalingClient, type SignalingState } from "./signaling.ts";
+import { didCreate } from "./recent-rooms.ts";
 import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
 import { PROTOCOL_VERSION, ROOM_NAME_MAX, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
@@ -796,7 +797,7 @@ export class LanChatSession {
     if (this.announcements) this.announcements.room = roomCode;
     await this.roomReady;
     const code = passcode?.trim();
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit);
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit, didCreate(roomCode));
     this.emit();
   }
 

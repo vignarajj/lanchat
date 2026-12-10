@@ -45,6 +45,8 @@ export interface Room {
   peers: Map<string, RoomPeer>;
   /** Identity key (see identityKey) of the owner; the creator by default. */
   ownerKey?: string;
+  /** Identity key of whoever made the room; they are the owner whenever here. */
+  creatorKey?: string;
   /** Set while the owner is disconnected; ownership passes after OWNER_GRACE_MS. */
   ownerLeftAt?: number;
   /** When the last person went; see EMPTY_ROOM_GRACE_MS. */
@@ -156,13 +158,17 @@ export class RoomStore {
    * Room controls: a removed identity is refused. Someone who has never been
    * in the room is refused while it is locked, and needs the passcode when one
    * is set. Members may always come back, so a reconnect never fails on them.
+   *
+   * The creator owns the room whenever they are in it. `creator` is how their
+   * browser says so: after a server restart the room is made again by whoever
+   * reconnects first, and the first to say they made it gets it back.
    */
   join(
     code: string,
     id: string,
     nick: string,
     pid?: string,
-    options: { passcode?: string; address?: string; admit?: string } = {},
+    options: { passcode?: string; address?: string; admit?: string; creator?: boolean } = {},
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
@@ -221,6 +227,8 @@ export class RoomStore {
     room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
     room.members.add(key);
     room.admitted.delete(key);
+    if (options.creator) room.creatorKey ??= key;
+    if (room.creatorKey === key) room.ownerKey = key;
     if (room.ownerKey === key) {
       room.ownerLeftAt = undefined;
       room.ownerNick = nick;
