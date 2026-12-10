@@ -182,6 +182,27 @@ earlier ones).
 
 Sequence: 1 → 2 → 3 → 4 → 5 → 6 → 7.
 
+## Interface brief (phases 3 to 7)
+
+An operating screen inside the existing black and white system; colour only for
+state. Assumed rather than asked, since the plan was approved to run through.
+
+- **One way to send.** "Send files" appears beside a person, on the chat attach
+  button and on drop or paste. Picking more than one file or person always goes
+  through the same sheet: files first (name, size, remove), then connected
+  people with their status dot, then one button that says what will happen
+  ("Send 3 files to 2 people").
+- **The incoming offer is the one moment that must not be missed.** Sender,
+  file count and total first; names and sizes below (scrolls after four); time
+  left as text and a thin bar; Decline and Accept the same size, Accept filled.
+  Files that cannot be taken are listed with the reason.
+- **Files** is its own tab between People and Settings: newest first, grouped by
+  day, one row per file with person, size, time, state, Save and Remove.
+- States to cover: nobody connected, too large, not enough space, declined,
+  expired, interrupted, in progress, empty list.
+- Phone: sheet from the bottom, 44 px targets. Keyboard: the sheet traps focus,
+  Escape closes it. No new decorative motion.
+
 ## Release and rollback
 
 All phases change the app only: no server change and no restart. Rebuilding the
