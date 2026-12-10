@@ -17,8 +17,34 @@ version).
   draft straight to the model. The server never sees the draft, the key or the
   answer. With a cloud model the draft leaves the LAN; the app asks once per
   host first.
-- **CI has not run on this branch yet:** it runs on a pull request or a push
-  to `main`.
+- **Automated checks:** 495 tests, server typecheck and svelte-check pass
+  locally (0 errors, 0 warnings). **CI has not run on this branch yet:** it
+  runs on a pull request or a push to `main`.
+- **Audits:** the network audit passes (no outside URLs in the app bundle).
+  The server makes no new outside requests. The license report is unchanged
+  (136 entries).
+- **Package:** `pnpm package` builds `release/lanchat-0.7.0.tar.gz`. The
+  bundle (built from `2aa67de`) was extracted to a fresh directory, given its
+  own new certificate and started. `verify:bundle` passed 8/8 with AI off and
+  8/8 with an allowed origin. `/health` reported 0.7.0; with AI off
+  `aiOrigins` was empty and `connect-src` was `'self' wss:` as before.
+- **Browser checks on the packaged bundle** (headless Google Chrome 158 on the
+  Mac, several browser profiles on the real server):
+
+  | Suite | Server setting | Checks passed |
+  |---|---|---|
+  | QR join (0.5) | AI off | 14 |
+  | Room controls (0.5) | AI off | 30 |
+  | Listing controls for owners (0.6 C) | AI off | 29 |
+  | Nearby rooms and approvals (0.6 D) | AI off | 35 |
+  | Nearby rooms end to end (0.6 E) | AI off | 23 |
+  | AI assist: settings, drafts, cancel, errors, consent (stub model) | AI on and off | 57 |
+  | Improve my draft in a group chat, as host and member (stub model) | AI on | 22 |
+  | Real local Ollama: model list, badges, a real rewrite | AI on | 11 |
+
+  0.6 E first stopped after 1 check when run right after 0.6 D on the same
+  server, most likely because both share the per-address limit on join
+  requests. Alone on freshly started servers it passed 23/23.
 - **Not done on 0.7.0:** no cloud provider has been called with a real key, so
   treat cloud models as untested. Nothing in 0.7 has run on the Pixel, Safari,
   Firefox or Edge. The 0.5 and 0.6 device checks are also still open (below).
