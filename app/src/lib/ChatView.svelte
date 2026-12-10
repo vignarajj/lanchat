@@ -392,8 +392,8 @@
 
   function paste(event: ClipboardEvent): void {
     const pasted = filesFrom(event.clipboardData);
-    // Pasted text is left alone.
-    if (!canAttach || pasted.length === 0) return;
+    // Pasted text is left alone, and an open dialog takes its own pastes.
+    if (!canAttach || pasted.length === 0 || document.querySelector('[aria-modal="true"]')) return;
     event.preventDefault();
     onattach(pasted, "drop");
   }

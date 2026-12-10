@@ -55,9 +55,12 @@
   }
 </script>
 
-<svelte:window onkeydown={(event) => event.key === "Escape" && oncancel()} />
+<svelte:window
+  onkeydown={(event) => event.key === "Escape" && oncancel()}
+  onpaste={(event) => (chosen = addFiles(chosen, filesFrom(event.clipboardData)))}
+/>
 
-<div class="scrim grid animate-fade place-items-end sm:place-items-center sm:p-4" role="presentation">
+<div class="scrim grid animate-fade grid-cols-[minmax(0,1fr)] place-items-end sm:place-items-center sm:p-4" role="presentation">
   <div
     class="dialog flex max-h-[90dvh] w-full animate-rise flex-col rounded-b-none p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-card sm:p-6"
     use:modalFocus
@@ -82,7 +85,7 @@
             <li class="flex items-center gap-3 py-1 pr-1 pl-3">
               <Icon name="file" size={18} />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium" title={file.name}>{file.name}</span>
+                <span class="block text-sm font-medium [overflow-wrap:anywhere]">{file.name}</span>
                 <span class="block text-xs tabular-nums {file.size > limit ? 'text-bad' : 'text-ink-dim'}">
                   {formatBytes(file.size)}{file.size > limit ? ` · over the ${formatBytes(limit)} limit` : ""}
                 </span>

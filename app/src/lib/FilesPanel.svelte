@@ -34,13 +34,14 @@
     <ul class="card divide-y divide-line overflow-hidden bg-surface-1">
       {#each group.files as file (file.id)}
         <li class="flex items-center gap-3 py-2 pr-2 pl-3">
-          <span class="chip size-10 shrink-0"><Icon name="file" size={19} /></span>
+          <span class="chip size-10 shrink-0 max-sm:hidden"><Icon name="file" size={19} /></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-medium" title={file.name}>{file.name}</span>
-            <span class="block truncate text-xs tabular-nums text-ink-dim">
+            <span class="block text-sm font-medium [overflow-wrap:anywhere]">{file.name}</span>
+            <span class="block text-xs tabular-nums text-ink-dim">
               {who(file)} · {formatBytes(file.size)} · {clockTime(file.createdAt)}
             </span>
-            {#if file.state !== "complete" || !canSave(file)}
+            <!-- A finished send needs no state: the row already says who it went to. -->
+            {#if file.state !== "complete" || (file.direction === "in" && !canSave(file))}
               <span class="block text-xs break-words {troubled.has(file.state) ? 'text-bad' : 'text-ink-dim'}">{fileState(file)}</span>
             {/if}
           </span>

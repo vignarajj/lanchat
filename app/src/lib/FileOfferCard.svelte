@@ -47,17 +47,17 @@
   <div class="mt-3 h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
     <div class="h-full rounded-full bg-ink-faint" style="width: {(left / windowMs) * 100}%"></div>
   </div>
-  <ul class="mt-2 max-h-36 overflow-y-auto text-sm">
-    {#each files as file (file.id)}
-      <li class="flex items-baseline gap-3 py-1">
-        <span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
-        <span class="shrink-0 text-xs text-ink-dim">{formatBytes(file.size)}</span>
-      </li>
-    {/each}
+  <ul class="mt-2 max-h-[min(14rem,35dvh)] overflow-y-auto text-sm">
     {#each refused as file (file.id)}
       <li class="py-1 text-ink-dim">
-        <span class="block truncate line-through" title={file.name}>{file.name}</span>
+        <span class="block line-through [overflow-wrap:anywhere]">{file.name}</span>
         <span class="text-xs">{formatBytes(file.size)} · {file.reason}</span>
+      </li>
+    {/each}
+    {#each files as file (file.id)}
+      <li class="flex items-baseline gap-3 py-1">
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{file.name}</span>
+        <span class="shrink-0 text-xs text-ink-dim">{formatBytes(file.size)}</span>
       </li>
     {/each}
   </ul>
