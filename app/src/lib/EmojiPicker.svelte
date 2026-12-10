@@ -31,18 +31,21 @@
   import Icon from "./Icon.svelte";
 
   let {
-    stickers,
+    emojiOnly = false,
+    stickers = [],
     onemoji,
-    onsticker,
-    onaddsticker,
-    ondeletesticker,
+    onsticker = () => {},
+    onaddsticker = async () => {},
+    ondeletesticker = () => {},
     onclose,
   }: {
-    stickers: CustomSticker[];
+    /** Choosing a single emoji (the profile picture): no sticker tab. */
+    emojiOnly?: boolean;
+    stickers?: CustomSticker[];
     onemoji: (char: string) => void;
-    onsticker: (sticker: Sticker) => void;
-    onaddsticker: (file: File) => Promise<void>;
-    ondeletesticker: (id: string) => void;
+    onsticker?: (sticker: Sticker) => void;
+    onaddsticker?: (file: File) => Promise<void>;
+    ondeletesticker?: (id: string) => void;
     onclose: () => void;
   } = $props();
 
@@ -272,24 +275,28 @@
   transition:slide|global={{ duration: slideMs() }}
   class="mt-2 flex h-[min(20rem,42dvh)] shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface-1"
   role="dialog"
-  aria-label="Emoji and stickers"
+  aria-label={emojiOnly ? "Choose an emoji" : "Emoji and stickers"}
   tabindex="-1"
   onkeydown={keydown}
 >
-  <div class="flex items-center gap-1 border-b border-line p-1.5" role="tablist" aria-label="Picker">
-    {#each [{ id: "emoji", label: "Emoji", icon: "smile" }, { id: "stickers", label: "Stickers", icon: "sparkles" }] as item (item.id)}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === item.id}
-        class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition active:scale-95 {tab === item.id
-          ? 'bg-surface-3 text-ink'
-          : 'text-ink-dim hover:text-ink'}"
-        onclick={() => (tab = item.id as Tab)}
-      >
-        <Icon name={item.icon as "smile" | "sparkles"} size={16} /> {item.label}
-      </button>
-    {/each}
+  <div class="flex items-center gap-1 border-b border-line p-1.5" role={emojiOnly ? undefined : "tablist"} aria-label={emojiOnly ? undefined : "Picker"}>
+    {#if emojiOnly}
+      <span class="flex-1 px-2 text-sm font-semibold">Choose an emoji</span>
+    {:else}
+      {#each [{ id: "emoji", label: "Emoji", icon: "smile" }, { id: "stickers", label: "Stickers", icon: "sparkles" }] as item (item.id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === item.id}
+          class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition active:scale-95 {tab === item.id
+            ? 'bg-surface-3 text-ink'
+            : 'text-ink-dim hover:text-ink'}"
+          onclick={() => (tab = item.id as Tab)}
+        >
+          <Icon name={item.icon as "smile" | "sparkles"} size={16} /> {item.label}
+        </button>
+      {/each}
+    {/if}
     <button
       type="button"
       class="grid size-8 shrink-0 place-items-center rounded-lg text-ink-dim transition hover:bg-surface-2 hover:text-ink active:scale-90"

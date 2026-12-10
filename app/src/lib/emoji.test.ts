@@ -16,6 +16,7 @@ import {
   toneOf,
   withTone,
 } from "./emoji.ts";
+import { safeAvatar } from "./profile.ts";
 
 function memoryStore() {
   const data = new Map<string, string>();
@@ -137,5 +138,14 @@ describe("frequently used", () => {
   it("works without storage", () => {
     expect(rememberEmoji("😀", null)).toEqual(["😀"]);
     expect(loadTones(null)).toEqual({});
+  });
+});
+
+describe("emoji as a profile picture", () => {
+  it("accepts every emoji the picker offers, in every skin tone", () => {
+    const rejected = ALL_EMOJI.flatMap((entry) =>
+      [null, ...SKIN_TONES.map((t) => t.modifier)].map((tone) => withTone(entry.char, tone)),
+    ).filter((char) => !safeAvatar(char));
+    expect(rejected).toEqual([]);
   });
 });

@@ -22,6 +22,8 @@
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
+  import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
+  import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
   import { AiService } from "./lib/ai-service.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import { preloadScreens, screens } from "./lib/screens.ts";
@@ -83,6 +85,7 @@
   let filter = $state("");
   let mobileChat = $state(false);
   let themePref = $state<ThemePref>(loadTheme());
+  let collapsed = $state(loadSidebarCollapsed());
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
@@ -181,9 +184,33 @@
     dismissedAnnouncement = null;
   }
 
+  // What was last written to the recent rooms, so a sync writes only changes.
+  let rememberedAs = "";
+  let rememberedCode = "";
+
+  /** Keep the room for the join screen, with enough to recognise it by. */
+  function noteRoom(): void {
+    const people = view.peers.filter((p) => p.id !== view.self?.id).map((p) => p.nick);
+    const key = JSON.stringify([view.room, view.roomState.name, people]);
+    if (key === rememberedAs) return;
+    rememberedAs = key;
+    rememberedCode = view.room;
+    rememberRoom({ code: view.room, name: view.roomState.name, people });
+  }
+
   function sync(): void {
     const wasInRoom = view.self !== null;
     view = snapshot();
+    if (view.self && view.room) noteRoom();
+    else {
+      rememberedAs = "";
+      // No point offering a room that will turn this browser away. The reason
+      // arrives just after the room is left, so this is not tied to leaving.
+      if (view.error?.code === "removed" && rememberedCode) {
+        forgetRoom(rememberedCode);
+        rememberedCode = "";
+      }
+    }
     customStickers = session.stickers;
     moveSecret = session.moveSender?.secret ?? "";
     moveSend = session.moveSender ? { ...session.moveSender.state } : null;
@@ -366,6 +393,11 @@
     session.taken = "";
     session.signaling.retry();
     sync();
+  }
+
+  function toggleSidebar(): void {
+    collapsed = !collapsed;
+    saveSidebarCollapsed(collapsed);
   }
 
   function selectTab(item: Tab): void {
@@ -555,10 +587,12 @@
   function askClearAll(): void {
     confirm = {
       title: "Clear all local history?",
-      body: "Removes every conversation, message, draft and stored file from this browser. Profile and theme are kept. Other people keep their copies.",
+      body: "Removes every conversation, message, draft and stored file from this browser, and forgets earlier rooms. Profile and theme are kept. Other people keep their copies.",
       label: "Clear everything",
       action: async () => {
         await session.controls?.clearAll();
+        clearRecentRooms();
+        rememberedAs = "";
         activeId = null;
         mobileChat = false;
       },
@@ -648,27 +682,32 @@
     </div>
   {:else}
     <!-- Desktop sidebar -->
-    <aside class="hidden w-64 shrink-0 flex-col border-r border-line bg-surface-1 md:flex">
-      <div class="flex items-center gap-3 px-5 pt-5 pb-6">
+    <aside
+      class="hidden shrink-0 flex-col overflow-y-auto border-r border-line bg-surface-1 transition-[width] duration-150 md:flex {collapsed ? 'w-[4.5rem]' : 'w-64'}"
+      aria-label="Sidebar"
+    >
+      <div class="flex items-center gap-3 pt-5 pb-4 {collapsed ? 'justify-center' : 'px-5'}">
         <Logo px={36} />
-        <div class="min-w-0">
-          <div class="font-semibold tracking-tight">LAN Chat</div>
-          <div class="text-xs text-ink-dim">Private · on your network</div>
-        </div>
+        {#if !collapsed}<span class="truncate font-semibold tracking-tight">LAN Chat</span>{/if}
+      </div>
+      <div class="mx-3 mb-3 flex items-center gap-3 border-b border-line pb-3 {collapsed ? 'justify-center' : 'px-2'}" title={profile.nick}>
+        <Avatar avatar={profile.avatar} nick={profile.nick} px={36} />
+        <span class={collapsed ? "sr-only" : "min-w-0 flex-1 truncate text-sm font-semibold"}>{profile.nick}</span>
       </div>
       <nav class="flex flex-col gap-1 px-3" aria-label="Main">
         {#each NAV as item (item.id)}
           <button
-            class="flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition {tab === item.id
+            class="relative flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition {collapsed ? 'justify-center' : ''} {tab === item.id
               ? 'bg-surface-3 font-semibold text-ink'
               : 'text-ink-dim hover:bg-surface-2 hover:text-ink'}"
             aria-current={tab === item.id ? "page" : undefined}
+            title={collapsed ? item.label : undefined}
             onclick={() => selectTab(item.id)}
           >
             <Icon name={item.icon} size={18} stroke={tab === item.id ? 2.2 : 1.8} />
-            <span class="flex-1 text-left">{item.label}</span>
+            <span class={collapsed ? "sr-only" : "flex-1 text-left"}>{item.label}</span>
             {#if item.id === "chats" && totalUnread > 0}
-              <span class="count">
+              <span class="count {collapsed ? 'absolute top-0 right-0 min-w-4 px-1 text-[10px] leading-4' : ''}">
                 {totalUnread}
               </span>
             {/if}
@@ -676,52 +715,67 @@
         {/each}
       </nav>
       <div class="mt-auto space-y-3 p-3">
-        <div class="card p-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold">Room</span>
-            <span class="flex items-center gap-1.5 text-[11px] text-ink-dim">
-              <span class="size-1.5 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
-            </span>
-          </div>
+        {#if collapsed}
           <button
-            class="mt-1.5 flex w-full items-center justify-between rounded-lg text-left"
-            onclick={copyRoom}
-            title="Copy room code"
-            aria-label={`Copy room code ${view.room}`}
-          >
-            <span class="flex items-center gap-1.5">
-              <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
-              {#if view.roomState.locked || view.roomState.passcode}
-                <span
-                  class={view.roomState.locked ? "text-bad" : "text-warn"}
-                  title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
-                  aria-label={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
-                  role="img"
-                >
-                  <Icon name="lock" size={14} />
-                </span>
-              {/if}
-            </span>
-            <span class="grid size-7 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
-              <Icon name={copied ? "check" : "copy"} size={15} />
-            </span>
-          </button>
-          <p class="mt-1 text-xs text-ink-dim">
-            {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
-          </p>
-          <button
-            class="btn btn-secondary btn-sm mt-2.5 w-full"
+            class="icon-btn relative mx-auto"
             onclick={() => (showInvite = true)}
+            title={`Room ${view.room}, ${stateLabel[view.phase]}. Invite with QR code`}
+            aria-label="Invite with QR code"
           >
-            <Icon name="qr" size={14} /> Invite with QR code
+            <Icon name="qr" size={18} />
+            <span class="absolute top-1 right-1 size-2 rounded-full {stateDot[view.phase]}"></span>
           </button>
-        </div>
-        <div class="flex items-center gap-3 px-1.5 py-1">
-          <Avatar avatar={profile.avatar} nick={profile.nick} px={36} />
-          <div class="min-w-0 flex-1">
-            <div class="truncate text-sm font-semibold">{profile.nick}</div>
-            <div class="text-xs text-ink-dim">You</div>
+        {:else}
+          <div class="card p-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">Room</span>
+              <span class="flex items-center gap-1.5 text-[11px] text-ink-dim">
+                <span class="size-1.5 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
+              </span>
+            </div>
+            <button
+              class="mt-1.5 flex w-full items-center justify-between rounded-lg text-left"
+              onclick={copyRoom}
+              title="Copy room code"
+              aria-label={`Copy room code ${view.room}`}
+            >
+              <span class="flex items-center gap-1.5">
+                <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
+                {#if view.roomState.locked || view.roomState.passcode}
+                  <span
+                    class={view.roomState.locked ? "text-bad" : "text-warn"}
+                    title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
+                    aria-label={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
+                    role="img"
+                  >
+                    <Icon name="lock" size={14} />
+                  </span>
+                {/if}
+              </span>
+              <span class="grid size-7 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
+                <Icon name={copied ? "check" : "copy"} size={15} />
+              </span>
+            </button>
+            <p class="mt-1 text-xs text-ink-dim">
+              {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
+            </p>
+            <button
+              class="btn btn-secondary btn-sm mt-2.5 w-full"
+              onclick={() => (showInvite = true)}
+            >
+              <Icon name="qr" size={14} /> Invite with QR code
+            </button>
           </div>
+        {/if}
+        <div class="flex items-center gap-2 {collapsed ? 'flex-col' : 'justify-between'}">
+          <button
+            class="icon-btn"
+            onclick={toggleSidebar}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          >
+            <Icon name={collapsed ? "panel-open" : "panel-close"} size={18} />
+          </button>
           <button
             class="icon-btn icon-btn-danger"
             onclick={askLeave}

@@ -5,6 +5,7 @@
   import { untrack } from "svelte";
   import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
   import { roomFromSearch } from "./invite.ts";
+  import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom } from "./recent-rooms.ts";
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
@@ -52,11 +53,29 @@
   let passcodeInput = $state<HTMLInputElement | null>(null);
   // The room asked for a passcode: keep the field until the person joins.
   let passcodeAsked = $state(false);
+  // Read once: the form is built afresh each time the person is out of a room.
+  let recent = $state<RecentRoom[]>(loadRecentRooms());
+
+  function rejoin(room: RecentRoom): void {
+    code = room.code;
+    passcode = "";
+    passcodeAsked = false;
+    if (!nick.trim()) {
+      nickInput?.focus();
+      return;
+    }
+    onjoin(url.trim(), room.code, nick.trim());
+  }
+
   const PASSCODE_CODES = ["passcode-required", "passcode-wrong", "passcode-locked-out"];
 
   // Keyed on the code (a string), so a re-render of the same error does not
   // disturb what the person is typing.
   const errorCode = $derived(error?.code ?? "");
+  $effect(() => {
+    // A room that has just turned this browser away is dropped from the list.
+    if (errorCode === "removed") recent = loadRecentRooms();
+  });
   $effect(() => {
     if (!PASSCODE_CODES.includes(errorCode)) return;
     passcodeAsked = true;
@@ -109,11 +128,7 @@
 </script>
 
 <div class="flex min-h-full flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-  <div class="flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
-      <Logo px={32} />
-      <span class="font-semibold tracking-tight">LAN Chat</span>
-    </div>
+  <div class="flex items-center justify-end">
     <div class="segmented" role="radiogroup" aria-label="Theme">
       {#each themes as option (option.id)}
         <button
@@ -132,22 +147,9 @@
   </div>
 
   <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-    <div class="animate-rise">
-      <h1 class="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">Chat on your network.</h1>
-      <p class="mt-2 text-ink-dim">
-        Messages, files and photos go device to device. No accounts, no cloud.
-      </p>
-      <ul class="mt-5 flex flex-wrap gap-2 text-xs font-medium">
-        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
-          <Icon name="shield" size={14} /> Private
-        </li>
-        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
-          <Icon name="zap" size={14} /> Direct
-        </li>
-        <li class="tag gap-1.5 px-2.5 py-1 text-xs">
-          <Icon name="wifi" size={14} /> LAN only
-        </li>
-      </ul>
+    <div class="flex animate-rise flex-col items-center gap-3">
+      <Logo px={56} />
+      <h1 class="text-3xl font-bold tracking-[-0.03em]">LAN Chat</h1>
     </div>
 
     {#if moveNotice}
@@ -182,6 +184,41 @@
       </div>
 
       <div class="space-y-5" hidden={mode !== "join"}>
+        {#if recent.length > 0}
+          <div class="space-y-1.5">
+            <h2 class="text-sm font-medium">Recent rooms</h2>
+            <ul class="card divide-y divide-line overflow-hidden bg-surface-0">
+              {#each recent as room (room.code)}
+                <li class="flex items-center gap-1 pr-1.5">
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 px-3 py-2.5 text-left transition hover:bg-surface-2 disabled:opacity-50"
+                    disabled={busy}
+                    aria-label={`Join ${room.name ?? "room"} ${room.code}`}
+                    onclick={() => rejoin(room)}
+                  >
+                    <span class="block truncate text-sm font-semibold">
+                      {#if room.name}{room.name}{:else}<span class="font-mono tracking-[0.18em]">{room.code}</span>{/if}
+                    </span>
+                    <span class="block truncate text-xs text-ink-dim">
+                      {room.name ? `${room.code} · ` : ""}{room.people.length > 0 ? `With ${room.people.join(", ")} · ` : ""}{timeAgo(room.at)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn size-8"
+                    aria-label={`Forget room ${room.code}`}
+                    title="Forget this room"
+                    onclick={() => (recent = forgetRoom(room.code))}
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
         <NearbyRooms
           {url}
           {nick}

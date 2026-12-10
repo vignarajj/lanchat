@@ -39,6 +39,13 @@ describe("profile", () => {
     expect(safeAvatar("x".repeat(AVATAR_MAX_CHARS + 1))).toBe(false);
   });
 
+  it("saves a rename or a removed avatar when there is no avatar", () => {
+    const storage = { getItem: () => null, setItem: () => {} };
+    const profile = { ...loadProfile(null), avatar: "🦊" };
+    expect(updateProfile(profile, { avatar: "" }, storage).avatar).toBe("");
+    expect(updateProfile({ ...profile, avatar: "" }, { nick: "Ana", avatar: "" }, storage).nick).toBe("Ana");
+  });
+
   it("persists identity across nickname/avatar changes", () => {
     const storage = memoryStorage();
     const profile = newProfile(1);

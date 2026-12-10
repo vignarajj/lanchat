@@ -31,6 +31,7 @@ Type **Your name** first. Then use whichever applies:
 | You have | Do this |
 |---|---|
 | A QR code or invite link | Scan or open it. The code is already filled in. Press **Join room**. |
+| A room you were in before | Tap it under **Recent rooms**. This browser keeps the last four; press the cross to forget one. |
 | A 6-character room code | Type it in **Room code** and press **Join room**. |
 | Neither, but the room is listed | Under **Nearby rooms**, press **Ask to join** and wait to be let in. |
 | Neither, and you are the first | Choose **Create a room**, then press **Create room**. Share the code. |
@@ -88,9 +89,11 @@ everyone online.
 - **Invite someone:** press the QR button at the top.
 - **Room owner:** under **People**, lock the room, set a passcode, remove
   someone, pin an announcement or list the room.
-- **Settings:** change your name, picture and theme; export or import your
+- **Settings:** change your name, picture (a photo or an emoji you pick) and theme; export or import your
   history; move it to another device with a QR code.
-- **Leave:** press the exit button at the top.
+- **Leave:** press the exit button, at the top on a phone and at the bottom of the
+  menu on a computer.
+- **Menu (computer):** the button at the bottom left folds the menu down to icons.
 
 ## Good to know
 

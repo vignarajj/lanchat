@@ -129,7 +129,8 @@ export function updateProfile(
     next.nick = patch.nick.trim();
   }
   if (patch.avatar !== undefined) {
-    if (!safeAvatar(patch.avatar)) throw new Error("avatar must be an emoji or JPEG/PNG image");
+    // Empty means "no avatar": the initial of the nickname is shown.
+    if (patch.avatar !== "" && !safeAvatar(patch.avatar)) throw new Error("avatar must be an emoji or JPEG/PNG image");
     next.avatar = patch.avatar;
   }
   saveProfile(next, storage);

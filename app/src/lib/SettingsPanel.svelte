@@ -5,6 +5,8 @@
   import { PROTOCOL_VERSION } from "@protocol";
   import { imageFileToAvatar } from "./avatar.ts";
   import Avatar from "./Avatar.svelte";
+  import LoadFailed from "./LoadFailed.svelte";
+  import { screens } from "./screens.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   import AiSettingsSection from "./AiSettingsSection.svelte";
   import type { AiService } from "./ai-service.ts";
@@ -53,6 +55,13 @@
 
   const dirty = $derived(nick.trim() !== profile.nick || avatar !== profile.avatar);
   const isImage = $derived(avatar.startsWith("data:image/"));
+  let picking = $state(false);
+  let emojiButton = $state<HTMLButtonElement | null>(null);
+
+  function closePicker(): void {
+    picking = false;
+    emojiButton?.focus();
+  }
 
   async function save(): Promise<void> {
     message = null;
@@ -127,18 +136,20 @@
         </div>
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 rounded-control border border-line-strong bg-surface-0 py-1 pr-1 pl-3 text-xs text-ink-dim">
-          <Icon name="smile" size={15} />
-          Emoji
-          <input
-            class="w-14 rounded-lg bg-surface-2 px-2 py-1 text-center text-base text-ink outline-none focus:ring-1 focus:ring-ink"
-            aria-label="Emoji avatar"
-            maxlength="8"
-            placeholder="🙂"
-            value={isImage ? "" : avatar}
-            oninput={(e) => (avatar = e.currentTarget.value)}
-          />
-        </label>
+        <button
+          bind:this={emojiButton}
+          type="button"
+          class="btn btn-secondary"
+          aria-haspopup="dialog"
+          aria-expanded={picking}
+          onclick={() => (picking = !picking)}
+        >
+          {#if avatar && !isImage}
+            <span class="text-lg leading-none">{avatar}</span> Change emoji
+          {:else}
+            <Icon name="smile" size={16} /> Choose emoji
+          {/if}
+        </button>
         {#if avatar}
           <button class="btn btn-ghost btn-sm" onclick={() => (avatar = "")}>
             Use initial
@@ -158,6 +169,20 @@
           Save
         </button>
       </div>
+      {#if picking}
+        {#await screens.emojiPicker() then m}
+          <m.default
+            emojiOnly
+            onemoji={(char) => {
+              avatar = char;
+              closePicker();
+            }}
+            onclose={closePicker}
+          />
+        {:catch}
+          <LoadFailed />
+        {/await}
+      {/if}
     </div>
   </div>
 
