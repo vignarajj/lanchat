@@ -41,7 +41,7 @@ messages and files are not queued.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| file-offer | `{…,id:transferId,name,size,fileType,chunkSize,totalChunks,ttl?}` | ≤25 MiB, chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
+| file-offer | `{…,id:transferId,name,size,fileType,chunkSize,totalChunks,ttl?}` | The receiver sets the size limit (phones 100 MiB, computers none; without disk storage 100 MiB) and declines with the reason; files over 25 MiB are written to private disk storage. Chunk ≤16 KiB, totalChunks must match size/chunkSize. Offer expires after 60 s. No bytes before accept. `ttl` marks a disappearing file. |
 | file-accept | `{…,id:transferId}` | Receiver consent. |
 | file-decline | `{…,id:transferId,reason}` | Receiver declines, is busy, or cannot store. |
 | file-cancel | `{…,id:transferId,reason}` | Either side cancels; partial data is dropped. |

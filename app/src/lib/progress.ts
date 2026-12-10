@@ -72,8 +72,14 @@ export class SendPacer {
 /** Below this, a timer wait isn't worth it (browsers clamp chained timers to ~4 ms). */
 export const PACE_MIN_SLEEP_MS = 4;
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export async function sleep(ms: number): Promise<void> {
+  if (typeof document === "undefined" || !document.hidden) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  // Browsers slow timers in a hidden tab to about one a second, which would
+  // crawl a transfer. Wait with real tasks there instead.
+  const until = performance.now() + ms;
+  while (performance.now() < until) await yieldTask();
 }
 
 /** After sending `bytes`: sleep if the pacer says so, else just yield a turn. */

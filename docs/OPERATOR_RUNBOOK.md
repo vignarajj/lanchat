@@ -252,7 +252,8 @@ in another app.
   and is in the room first can receive the history.
 - Groups require the creator/host browser to remain connected. The host can
   read group content.
-- Files are capped at 25 MiB; statuses at 1 MiB after compression. Group
+- Group files are capped at 25 MiB, and direct files at 100 MiB on phones
+  (computers have no cap; large files use the browser's private disk storage); statuses at 1 MiB after compression. Group
   fanout is bounded but depends on the host's uplink.
 - Link previews show what the site served to the server, and a sender's
   modified app could send any title or picture. A card therefore always

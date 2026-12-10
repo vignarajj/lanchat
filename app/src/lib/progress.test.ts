@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ProgressThrottle, SendPacer } from "./progress.ts";
+import { describe, expect, it, vi } from "vitest";
+import { ProgressThrottle, SendPacer, sleep } from "./progress.ts";
 
 describe("ProgressThrottle", () => {
   it("lets one update through per interval and always passes the final one", () => {
@@ -52,5 +52,18 @@ describe("SendPacer", () => {
     const waits = Array.from({ length: 25 }, () => pacer.delayAfter(16 * 1024));
     expect(waits[18]).toBe(0);
     expect(waits[24]).toBeGreaterThan(3);
+  });
+});
+
+describe("sleep", () => {
+  it("does not rely on timers in a hidden tab", async () => {
+    vi.stubGlobal("document", { hidden: true });
+    vi.stubGlobal("setTimeout", () => {
+      throw new Error("timers are slowed in a hidden tab");
+    });
+    const started = performance.now();
+    await sleep(5);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(5);
+    vi.unstubAllGlobals();
   });
 });

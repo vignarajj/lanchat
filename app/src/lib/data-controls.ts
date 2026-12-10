@@ -15,6 +15,8 @@ export class DataControls {
     private readonly files: FileTransferManager,
     private readonly groupManager?: GroupManager,
     private readonly groupFiles?: GroupFileManager,
+    /** Runs once records are gone, to remove what they pointed at. */
+    private readonly afterClear: () => Promise<void> = async () => {},
   ) {}
 
   async exportData(
@@ -37,6 +39,7 @@ export class DataControls {
     }
     await this.files.cancelForConversation(conversationId);
     await this.messenger.clearConversation(conversationId);
+    await this.afterClear();
   }
 
   async clearAll(): Promise<void> {
@@ -44,11 +47,12 @@ export class DataControls {
     await this.groupFiles?.cancelAll();
     await this.groupManager?.clearAll();
     await this.messenger.clearAll();
+    await this.afterClear();
   }
 }
 
 /** Browser download helper; object URLs are revoked after the click. */
-export function downloadBlob(filename: string, blob: Blob): void {
+export function downloadBlob(filename: string, blob: Blob, keepUrlMs = 1_000): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -57,7 +61,7 @@ export function downloadBlob(filename: string, blob: Blob): void {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  setTimeout(() => URL.revokeObjectURL(url), keepUrlMs);
 }
 
 export function downloadJSON(filename: string, json: string): void {

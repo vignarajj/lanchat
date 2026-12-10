@@ -19,6 +19,8 @@ import type {
   StatusRecord,
 } from "./storage.ts";
 import { Messenger, type RemotePeer } from "./messaging.ts";
+import { fileLimits, isPhone } from "./device.ts";
+import { createFileStore, sweepFiles, type FileStore } from "./file-store.ts";
 import {
   FileTransferManager,
   TRANSFER_HIGH_WATER,
@@ -88,6 +90,9 @@ export interface SessionOptions {
 }
 
 export class LanChatSession {
+  /** Disk storage for large received files, where the browser has it. */
+  readonly fileStore: FileStore | undefined;
+  readonly phone: boolean;
   readonly signaling: SignalingClient;
   profile: Profile;
   storage: ChatStorage | null;
@@ -141,7 +146,20 @@ export class LanChatSession {
     this.storage = options.storage ?? null;
     this.openDbOptions = options.openDb ?? {};
     this.events = options.events ?? {};
+    this.fileStore = createFileStore();
+    this.phone = typeof navigator !== "undefined" && isPhone(navigator);
     this.wireSignaling();
+  }
+
+  /** Remove files on disk that no chat entry points at any more. */
+  private async sweepDisk(): Promise<void> {
+    const storage = this.storage;
+    if (!storage || !this.fileStore) return;
+    try {
+      await sweepFiles(this.fileStore, (id) => storage.getFile(id), Date.now());
+    } catch (error) {
+      this.storageError("sweep", error);
+    }
   }
 
   async init(): Promise<void> {
@@ -182,6 +200,7 @@ export class LanChatSession {
         } catch (error) {
           this.storageError("expire", error);
         }
+        void this.sweepDisk();
         } catch (error) {
           this.dbReady = null;
           this.storageError("openDB", error);
@@ -318,10 +337,17 @@ export class LanChatSession {
         },
         onStorageError: (op, error) => this.storageError(op, error),
         onNotice: (text) => this.notice(text),
-        onExpired: () => this.emit(),
+        onExpired: () => {
+          void this.sweepDisk();
+          this.emit();
+        },
       },
     });
+    const limits = fileLimits(this.phone, this.fileStore !== undefined);
     this.files = new FileTransferManager({
+      store: this.fileStore,
+      maxSendBytes: limits.send,
+      maxReceiveBytes: limits.receive,
       storage: this.storage,
       profile: this.profile,
       room,
@@ -458,6 +484,7 @@ export class LanChatSession {
       this.files,
       this.groupManager,
       this.groupFiles,
+      () => this.sweepDisk(),
     );
     this.roomReady = Promise.all([
       this.messenger.init(),

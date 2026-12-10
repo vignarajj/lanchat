@@ -193,8 +193,9 @@ function cleanMessage(o: unknown): MessageRecord | null {
 function cleanFile(o: unknown): FileRecord | null {
   if (!isObj(o) || !id(o.id) || !id(o.conversationId) || o.ttl !== undefined || o.expiresAt !== undefined) return null;
   if (o.direction !== "in" && o.direction !== "out") return null;
-  // A direct transfer has no hash until it ends.
-  if (!count(o.size) || o.size > MAX_FILE_BYTES || (o.sha256 !== "" && !validSha256(o.sha256))) return null;
+  // A direct transfer has no hash until it ends, and no size cap of its own.
+  if (!count(o.size) || (o.sha256 !== "" && !validSha256(o.sha256))) return null;
+  if (o.conversationId.startsWith("grp:") && o.size > MAX_FILE_BYTES) return null;
   if (!count(o.chunkSize) || o.chunkSize > CHUNK_BYTES || !count(o.totalChunks) || !count(o.progress)) return null;
   if (!FILE_STATES.has(o.state as FileTransferState) || !time(o.createdAt) || !time(o.updatedAt)) return null;
   const state = o.state as FileTransferState;

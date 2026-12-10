@@ -58,7 +58,7 @@ export function exportableFile(file: FileRecord): boolean {
 
 export function fileMetadata(file: FileRecord): FileMetadata {
   const { blob, ...rest } = file;
-  return { ...rest, stored: blob !== undefined };
+  return { ...rest, stored: blob !== undefined || rest.onDisk === true };
 }
 
 export class IdbChatStorage implements ChatStorage {

@@ -6,6 +6,7 @@ import {
 } from "./files.ts";
 import { MemoryChatStorage } from "./storage-memory.ts";
 import { SegmentDigest } from "./digest.ts";
+import { MemoryFileStore } from "./file-store-memory.ts";
 import type { FileRecord } from "./storage.ts";
 import type { Profile } from "./profile.ts";
 import { Messenger } from "./messaging.ts";
@@ -73,7 +74,18 @@ interface Harness {
 }
 
 function fileHarness(
-  options: { stallMs?: number; maxMessageSize?: number; ttlA?: number; windowBytes?: number; ackBytes?: number } = {},
+  options: {
+    stallMs?: number;
+    maxMessageSize?: number;
+    ttlA?: number;
+    windowBytes?: number;
+    ackBytes?: number;
+    /** Receiver side. */
+    store?: MemoryFileStore;
+    memoryBytes?: number;
+    maxReceiveBytes?: number;
+    maxSendBytes?: number;
+  } = {},
 ): Harness {
   const expiries: number[] = [];
   const sa = new MemoryChatStorage();
@@ -97,6 +109,8 @@ function fileHarness(
     stallMs: options.stallMs ?? 150,
     windowBytes: options.windowBytes,
     ackBytes: options.ackBytes,
+    memoryBytes: options.memoryBytes,
+    maxSendBytes: options.maxSendBytes,
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convA ? "pB" : undefined),
     peerProfileId: (peerId) => (peerId === "pB" ? bob.id : undefined),
@@ -131,6 +145,9 @@ function fileHarness(
     stallMs: options.stallMs ?? 150,
     windowBytes: options.windowBytes,
     ackBytes: options.ackBytes,
+    store: options.store,
+    memoryBytes: options.memoryBytes,
+    maxReceiveBytes: options.maxReceiveBytes,
     yield: () => Promise.resolve(),
     peerForConversation: (id) => (id === convB ? "pA" : undefined),
     peerProfileId: (peerId) => (peerId === "pA" ? alice.id : undefined),
@@ -292,7 +309,7 @@ describe("FileTransferManager", () => {
       arrayBuffer: async () => new ArrayBuffer(0),
       slice: () => ({ arrayBuffer: async () => new ArrayBuffer(0) }),
     };
-    await expect(h.a.sendFile(h.convA, "pB", oversized)).rejects.toThrow("25 MiB");
+    await expect(h.a.sendFile(h.convA, "pB", oversized)).rejects.toThrow("25.0 MiB");
     expect(h.sentA.length).toBe(0);
   });
 
@@ -398,6 +415,52 @@ describe("FileTransferManager", () => {
     await h.b.accept(second!.id);
     await waitFor(() => h.b.record(second!.id)?.state === "complete");
     await expectStoredBytes(h.sb, second!.id, bytes);
+  });
+
+  it("writes a large file to disk and keeps no copy in the chat on either side", async () => {
+    const store = new MemoryFileStore();
+    const h = fileHarness({ store, memoryBytes: 1024, maxSendBytes: 1 << 30, maxReceiveBytes: 1 << 30 });
+    const bytes = pattern(100_000);
+    const source = new TestFile("large.bin", bytes);
+    const record = await h.a.sendFile(h.convA, "pB", source, new Blob([bytes.slice()]));
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    await h.b.accept(record.id);
+    await waitFor(() => h.a.record(record.id)?.state === "complete");
+    const received = await h.sb.getFile(record.id);
+    expect(received).toMatchObject({ state: "complete", onDisk: true });
+    expect(received?.blob).toBeUndefined();
+    expect(h.a.record(record.id)?.blob).toBeUndefined();
+    const onDisk = new Uint8Array(await (await store.get(record.id))!.arrayBuffer());
+    expect(await sha256Hex(onDisk)).toBe(await sha256Hex(bytes));
+  });
+
+  it("leaves nothing on disk when a large transfer is cancelled", async () => {
+    const store = new MemoryFileStore();
+    const h = fileHarness({ store, memoryBytes: 1024, stallMs: 5_000 });
+    h.onBinaryA(() => h.setBufferedA(TRANSFER_HIGH_WATER + 1));
+    const record = await h.a.sendFile(h.convA, "pB", new TestFile("stop.bin", pattern(100_000)));
+    await waitFor(() => h.b.record(record.id)?.state === "waiting");
+    await h.b.accept(record.id);
+    await waitFor(() => h.binaryA() === 1);
+    expect(h.b.transferring).toBe(true);
+    await h.b.cancel(record.id);
+    await waitFor(() => store.files.size === 0);
+    expect(h.b.transferring).toBe(false);
+    h.releaseDrainA();
+  });
+
+  it("refuses, without asking, what this device cannot take", async () => {
+    for (const [options, reason] of [
+      [{ maxReceiveBytes: 500 }, "too large"],
+      [{ store: Object.assign(new MemoryFileStore(), { free: 500 }), memoryBytes: 100 }, "not enough space"],
+    ] as const) {
+      const h = fileHarness(options);
+      const record = await h.a.sendFile(h.convA, "pB", new TestFile("big.bin", pattern(1000)));
+      await waitFor(() => h.a.record(record.id)?.state === "declined");
+      expect(h.a.record(record.id)?.error).toContain(reason);
+      expect(h.b.record(record.id)).toBeUndefined();
+      expect(h.binaryA()).toBe(0);
+    }
   });
 
   it("stays within the window and finishes when the receiver reports progress", async () => {

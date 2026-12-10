@@ -468,12 +468,12 @@ export function expectedChunks(size: number, chunkSize: number): number {
   return size === 0 ? 0 : Math.ceil(size / chunkSize);
 }
 
-export function validOfferShape(frame: {
-  size: number;
-  chunkSize: number;
-  totalChunks: number;
-}): boolean {
-  if (!Number.isSafeInteger(frame.size) || frame.size < 0 || frame.size > MAX_FILE_BYTES) return false;
+export function validOfferShape(
+  frame: { size: number; chunkSize: number; totalChunks: number },
+  /** Group files keep this cap; direct files are limited by the receiver. */
+  maxBytes = MAX_FILE_BYTES,
+): boolean {
+  if (!Number.isSafeInteger(frame.size) || frame.size < 0 || frame.size > maxBytes) return false;
   if (!Number.isSafeInteger(frame.chunkSize) || frame.chunkSize <= 0 || frame.chunkSize > CHUNK_BYTES) {
     return false;
   }
@@ -572,7 +572,7 @@ export function decodeFrame(data: string): Frame | null {
     case "file-offer": {
       if (typeof o.name !== "string" || typeof o.fileType !== "string") return null;
       const offer = o as unknown as FileOfferFrame;
-      if (!validOfferShape(offer)) return null;
+      if (!validOfferShape(offer, Number.MAX_SAFE_INTEGER)) return null;
       if (offer.ttl !== undefined && !validTtl(offer.ttl)) return null;
       return { ...offer, name: sanitizeFileName(offer.name), fileType: safeFileType(offer.fileType) };
     }

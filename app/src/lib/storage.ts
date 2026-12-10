@@ -154,6 +154,8 @@ export interface FileRecord {
   progress: number;
   error?: string;
   blob?: Blob;
+  /** The bytes are in private disk storage instead of `blob` (large files). */
+  onDisk?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Group author (absent for direct transfers). */

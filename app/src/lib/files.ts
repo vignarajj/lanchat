@@ -15,6 +15,8 @@
 
 import { SegmentDigest } from "./digest.ts";
 import { MemorySink, type FileSink } from "./file-sink.ts";
+import type { FileStore } from "./file-store.ts";
+import { formatBytes } from "./previews.ts";
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, FileRecord, FileTransferState } from "./storage.ts";
@@ -41,6 +43,8 @@ import {
 export const TRANSFER_HIGH_WATER = 1024 * 1024;
 /** Bytes the sender may be ahead of what the receiver has taken. */
 export const TRANSFER_WINDOW_BYTES = 16 * 1024 * 1024;
+/** Chunks read from the file in one go: about 1 MiB. */
+const CHUNKS_PER_READ = 64;
 /** How often the receiver reports progress. */
 export const TRANSFER_ACK_BYTES = 4 * 1024 * 1024;
 export const TRANSFER_STALL_MS = 30_000;
@@ -90,6 +94,12 @@ export interface FileManagerOptions {
   yield?: () => Promise<void>;
   windowBytes?: number;
   ackBytes?: number;
+  /** Disk storage for large incoming files. */
+  store?: FileStore;
+  /** Largest file that may be held in memory and kept with the chat. */
+  memoryBytes?: number;
+  maxSendBytes?: number;
+  maxReceiveBytes?: number;
 }
 
 interface Outgoing {
@@ -134,6 +144,10 @@ export class FileTransferManager {
   private readonly yield: () => Promise<void>;
   private readonly windowBytes: number;
   private readonly ackBytes: number;
+  private readonly store: FileStore | undefined;
+  private readonly memoryBytes: number;
+  private readonly maxSendBytes: number;
+  private readonly maxReceiveBytes: number;
   /** Coalesces per-chunk progress refreshes (see progress.ts). */
   private readonly progressTick = new ProgressThrottle(() => this.now());
 
@@ -159,6 +173,18 @@ export class FileTransferManager {
     this.yield = options.yield ?? defaultYield;
     this.windowBytes = options.windowBytes ?? TRANSFER_WINDOW_BYTES;
     this.ackBytes = options.ackBytes ?? TRANSFER_ACK_BYTES;
+    this.store = options.store;
+    this.memoryBytes = options.memoryBytes ?? MAX_FILE_BYTES;
+    this.maxSendBytes = options.maxSendBytes ?? MAX_FILE_BYTES;
+    this.maxReceiveBytes = options.maxReceiveBytes ?? MAX_FILE_BYTES;
+  }
+
+  /** True while bytes are moving, so leaving the page would break something. */
+  get transferring(): boolean {
+    return (
+      [...this.outgoing.values()].some((o) => o.record.state === "sending" || o.record.state === "waiting") ||
+      [...this.incoming.values()].some((i) => i.record.state === "receiving")
+    );
   }
 
   get activeOutgoingId(): string | null {
@@ -181,8 +207,8 @@ export class FileTransferManager {
   ): Promise<FileRecord> {
     if (this.activeOutgoing) throw new Error("another outgoing transfer is active");
     if (!this.transport.isOpen(peerId)) throw new Error("peer is offline");
-    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > MAX_FILE_BYTES) {
-      throw new Error("file exceeds the 25 MiB limit");
+    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > this.maxSendBytes) {
+      throw new Error(`file is over the ${formatBytes(this.maxSendBytes)} limit`);
     }
     const name = sanitizeFileName(source.name);
     const type = safeFileType(source.type);
@@ -285,9 +311,27 @@ export class FileTransferManager {
       return;
     }
     this.activeIncoming = transferId;
+    this.clearTimer(this.offerTimers, transferId);
     incoming.record.state = "receiving";
     incoming.record.updatedAt = this.now();
+    const toDisk = this.store !== undefined && incoming.record.size > this.memoryBytes;
+    if (toDisk) incoming.record.onDisk = true;
     await this.persistFile(incoming.record);
+    if (toDisk) {
+      try {
+        const sink = await this.store!.create(transferId);
+        incoming.sink = sink;
+      } catch (error) {
+        this.events.onStorageError?.("create", error);
+        await this.rejectIncoming(incoming, "storage");
+        return;
+      }
+      // Cancelled or disconnected while the file was being opened.
+      if ((incoming.record.state as FileTransferState) !== "receiving") {
+        void incoming.sink.abort();
+        return;
+      }
+    }
     this.sendControl(incoming.peerId, {
       v: 1,
       kind: "file-accept",
@@ -411,6 +455,9 @@ export class FileTransferManager {
     outgoing.pumping = true;
     const pacer = new SendPacer(() => this.now());
     const digest = new SegmentDigest();
+    // The file is read a block at a time; a read per chunk is far slower.
+    let block = new Uint8Array(0);
+    let blockStart = 0;
     try {
       while (
         !outgoing.cancelled &&
@@ -428,8 +475,12 @@ export class FileTransferManager {
         }
         const start = outgoing.offset;
         const end = Math.min(start + outgoing.record.chunkSize, outgoing.record.size);
-        const buffer = await outgoing.source.slice(start, end).arrayBuffer();
-        const payload = new Uint8Array(buffer);
+        if (end > blockStart + block.length) {
+          const blockEnd = Math.min(start + outgoing.record.chunkSize * CHUNKS_PER_READ, outgoing.record.size);
+          block = new Uint8Array(await outgoing.source.slice(start, blockEnd).arrayBuffer());
+          blockStart = start;
+        }
+        const payload = block.subarray(start - blockStart, end - blockStart);
         if (payload.length !== end - start) throw new Error("short file read");
         const frame = encodeChunk(
           {
@@ -668,8 +719,8 @@ export class FileTransferManager {
           outgoing.record.state = "complete";
           outgoing.record.error = undefined;
           outgoing.record.progress = outgoing.record.size;
-          // Keep a local copy when possible; metadata remains if it fails.
-          if (outgoing.blob) outgoing.record.blob = outgoing.blob;
+          // Keep a local copy of small files; the sender has the original.
+          if (outgoing.blob && outgoing.record.size <= this.memoryBytes) outgoing.record.blob = outgoing.blob;
         } else {
           outgoing.record.state = "failed";
           outgoing.record.error = frame.error || "receiver failed";
@@ -687,8 +738,19 @@ export class FileTransferManager {
   }
 
   private async handleOffer(peerId: string, frame: FileOfferFrame): Promise<void> {
-    if (!validOfferShape(frame)) {
+    if (!validOfferShape(frame, Number.MAX_SAFE_INTEGER)) {
       this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "invalid offer");
+      return;
+    }
+    const refusal = await this.refusal(frame.size);
+    if (refusal) {
+      this.sendDeclineRaw(peerId, frame.conversationId, frame.id, refusal);
+      this.events.onNotice?.(`Refused ${sanitizeFileName(frame.name)} (${formatBytes(frame.size)}): ${refusal}.`);
+      return;
+    }
+    // A reused id must not overwrite an earlier file.
+    if (!this.incoming.has(frame.id) && (await this.storage.getFile(frame.id).catch(() => undefined))) {
+      this.sendDeclineRaw(peerId, frame.conversationId, frame.id, "busy");
       return;
     }
     if (this.incoming.has(frame.id) || this.activeIncoming) {
@@ -735,6 +797,14 @@ export class FileTransferManager {
     if (record.expiresAt !== undefined) this.events.onExpiry?.(record.expiresAt);
     this.events.onOffer?.(record, peerId);
     this.emitChange();
+  }
+
+  /** Why this device cannot take a file of this size, if it cannot. */
+  private async refusal(size: number): Promise<string | undefined> {
+    if (size > this.maxReceiveBytes) return `too large (limit ${formatBytes(this.maxReceiveBytes)} on that device)`;
+    if (!this.store || size <= this.memoryBytes) return undefined;
+    const free = await this.store.freeBytes();
+    return free !== undefined && size > free ? "not enough space" : undefined;
   }
 
   private sendDeclineRaw(peerId: string, conversationId: string, id: string, reason: string): void {
@@ -857,6 +927,7 @@ export class FileTransferManager {
       }
       record.sha256 = actual;
       blob = await incoming.sink.finish(record.type || FILE_TYPE_FALLBACK);
+      if (record.onDisk && blob.size !== record.size) throw new Error("file was not fully written");
       // Cancelled or disconnected while we were checking.
       if ((record.state as FileTransferState) !== "receiving") return;
     } catch (error) {
@@ -866,7 +937,8 @@ export class FileTransferManager {
     }
     record.state = "complete";
     record.progress = record.size;
-    record.blob = blob;
+    // A file on disk is read from there; copying it into the database would double it.
+    if (!record.onDisk) record.blob = blob;
     record.error = undefined;
     record.updatedAt = this.now();
     this.restartExpiry(record);
@@ -1005,6 +1077,9 @@ export class FileTransferManager {
   }
 
   dispose(): void {
+    for (const incoming of this.incoming.values()) {
+      if (incoming.record.state !== "complete") void incoming.sink.abort();
+    }
     for (const id of this.offerTimers.keys()) this.clearTimer(this.offerTimers, id);
     for (const id of this.stallTimers.keys()) this.clearTimer(this.stallTimers, id);
     for (const id of this.completeTimers.keys()) this.clearTimer(this.completeTimers, id);

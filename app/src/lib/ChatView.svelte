@@ -401,7 +401,9 @@
       case "waiting": return file.direction === "in" ? "accept to receive" : "waiting for consent…";
       case "sending": return `sending · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
       case "receiving": return `receiving · ${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`;
-      case "complete": return file.blob === undefined ? "complete · bytes no longer stored" : "complete";
+      case "complete":
+        // The sender still has its original, so only a received file can be lost.
+        return file.direction === "in" && !file.blob && !file.onDisk ? "complete · bytes no longer stored" : "complete";
       case "declined": return `declined${file.error ? ` · ${file.error}` : ""}`;
       case "cancelled": return `cancelled${file.error ? ` · ${file.error}` : ""}`;
       case "interrupted": return `interrupted${file.error ? ` · ${file.error}` : ""}`;
@@ -695,7 +697,7 @@
                   <Icon name="expand" size={14} /> Open
                 </button>
               {/if}
-              {#if file.state === "complete" && file.blob !== undefined}
+              {#if file.state === "complete" && (file.blob !== undefined || file.onDisk)}
                 <button class="btn btn-secondary btn-sm" onclick={() => ondownload(file.id)}>
                   <Icon name="download" size={14} /> Save
                 </button>
@@ -781,7 +783,7 @@
       <button
         class="icon-btn size-11 rounded-full"
         disabled={!online || attachDisabled}
-        title={attachDisabled ? "Finish the current transfer first" : "Send a file (up to 25 MiB)"}
+        title={attachDisabled ? "Finish the current transfer first" : "Send a file"}
         onclick={() => fileInput?.click()}
         aria-label="Attach file"
       >

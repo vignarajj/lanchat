@@ -95,7 +95,8 @@ upgrade/rollback and known limits.
   once, for 10 minutes. Settings → Import history merges an export file
   instead, skipping anything already there. File bytes stay on the old
   device.
-- Files: ≤25 MiB, ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
+- Files: no app limit between computers, 100 MiB on phones, 25 MiB in groups;
+  ≤16 KiB chunks, consent before bytes, 60 s offer expiry,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
   from zero. Completed files have an explicit Download action.
 - Previews: completed pictures show inline and open full size; video and
@@ -171,7 +172,7 @@ Scope and design: `docs/ROADMAP_0.7.md`.
 - Server = connection setup only. Chat/file/status payloads travel browser
   to browser over WebRTC DataChannels, host-candidate ICE, no STUN/TURN.
 - Rooms = signaling boundary (6-char code, in-memory, lost on restart).
-- Bounds: text ≤8 KiB; files ≤25 MiB in 16 KiB chunks with bounded
+- Bounds: text ≤8 KiB; group files ≤25 MiB; 16 KiB chunks with bounded
   bufferedAmount backpressure; offers expire after 60 s; delivery = receiver
   ack after durable local write.
 - Group of ≤5 is hosted by its creator (Approach A): creator leaves → that

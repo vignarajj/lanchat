@@ -660,11 +660,13 @@
 
   async function downloadFile(id: string): Promise<void> {
     const record = files.find((f) => f.id === id) ?? (await session.storage?.getFile(id));
-    if (!record?.blob) {
+    const blob = record?.onDisk ? await session.fileStore?.get(id) : record?.blob;
+    if (!record || !blob) {
       notice = "File bytes are no longer stored locally.";
       return;
     }
-    downloadBlob(record.name, record.blob);
+    // A large download may still be reading the link after a second.
+    downloadBlob(record.name, blob, record.onDisk ? 10 * 60_000 : undefined);
   }
 
   function askClearConversation(): void {
@@ -733,6 +735,8 @@
     dead: "bg-bad",
   };
 </script>
+
+<svelte:window onbeforeunload={(event) => { if (session.files?.transferring) event.preventDefault(); }} />
 
 {#snippet roomPill(compact: boolean)}
   <button
