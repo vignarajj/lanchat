@@ -22,6 +22,18 @@ describe("message search", () => {
     expect(searchMessages(chats, "   ")).toHaveLength(0);
   });
 
+  it("shows and matches code without its marks", () => {
+    const chats = [{ id: "a", messages: [message("run `pnpm test` first\n```ts\nconst total = 1;\n```")] }];
+    const [hit] = searchMessages(chats, "first");
+    expect(hit!.before + hit!.match + hit!.after).toBe("run pnpm test first const total = 1; ");
+    expect(searchMessages(chats, "run pnpm")).toHaveLength(1);
+  });
+
+  it("still finds a query that includes the marks", () => {
+    const chats = [{ id: "a", messages: [message("run `pnpm test` first")] }];
+    expect(searchMessages(chats, "`pnpm")[0]!.match).toBe("`pnpm");
+  });
+
   it("skips notices, stickers and disappeared messages", () => {
     const messages = [
       message("secret", { expired: true }),
