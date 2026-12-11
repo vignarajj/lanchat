@@ -210,14 +210,20 @@
     queueMicrotask(() => composer?.focus());
   }
 
+  /** A computer with a mouse: focusing the box does not raise a keyboard over the chat. */
+  const finePointer = (): boolean => typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
+
   function closePicker(): void {
     pickerOpen = false;
-    pickerButton?.focus({ preventScroll: true });
+    if (finePointer()) composer?.focus();
+    else pickerButton?.focus({ preventScroll: true });
   }
 
   /** Type an emoji where the cursor is, keeping the picker open for more. */
-  function insertEmoji(char: string): void {
+  function insertEmoji(char: string, byKeyboard = false): void {
     composer?.insertText(char);
+    // Show the cursor after what was just picked.
+    if (!byKeyboard && finePointer()) composer?.focus();
   }
 
   function sendSticker(sticker: Sticker): void {
@@ -1044,7 +1050,11 @@
           aria-label="Emoji and stickers"
           aria-expanded={pickerOpen}
           aria-haspopup="dialog"
-          onclick={() => (pickerOpen = !pickerOpen)}
+          onclick={() => {
+            pickerOpen = !pickerOpen;
+            // The keyboard button means "back to typing".
+            if (!pickerOpen) composer?.focus();
+          }}
         >
           <Icon name={pickerOpen ? "keyboard" : "smile"} size={20} />
         </button>

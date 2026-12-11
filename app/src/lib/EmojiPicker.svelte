@@ -42,7 +42,8 @@
     /** Choosing a single emoji (the profile picture): no sticker tab. */
     emojiOnly?: boolean;
     stickers?: CustomSticker[];
-    onemoji: (char: string) => void;
+    /** `byKeyboard`: picked without a pointer, so focus should stay in the picker. */
+    onemoji: (char: string, byKeyboard?: boolean) => void;
     onsticker?: (sticker: Sticker) => void;
     onaddsticker?: (file: File) => Promise<void>;
     ondeletesticker?: (id: string) => void;
@@ -124,9 +125,9 @@
     }
   });
 
-  function pickEmoji(entry: EmojiEntry): void {
+  function pickEmoji(entry: EmojiEntry, byKeyboard = false): void {
     rememberEmoji(entry.char); // the frequent row updates the next time the picker opens, not under a tapping finger
-    onemoji(entry.char);
+    onemoji(entry.char, byKeyboard);
   }
 
   // Skin tones: press and hold (touch or mouse), right click, or the Menu
@@ -176,13 +177,13 @@
     if (restoreFocus) toneOrigin?.focus({ preventScroll: true });
   }
 
-  function chooseTone(modifier: string | null): void {
+  function chooseTone(modifier: string | null, byKeyboard: boolean): void {
     if (!toneMenu) return;
     const entry = toneMenu.entry;
     tones = rememberTone(entry.char, modifier);
     const char = withTone(entry.char, modifier);
     closeTones(true);
-    pickEmoji({ char, name: emojiName(char) });
+    pickEmoji({ char, name: emojiName(char) }, byKeyboard);
   }
 
   function pressStart(event: PointerEvent, entry: EmojiEntry): void {
@@ -203,12 +204,12 @@
     openTones(entry, event.currentTarget as HTMLElement);
   }
 
-  function emojiClick(entry: EmojiEntry): void {
+  function emojiClick(entry: EmojiEntry, byKeyboard: boolean): void {
     if (held) {
       held = false;
       return;
     }
-    pickEmoji(entry);
+    pickEmoji(entry, byKeyboard);
   }
 
   function outsideTones(event: PointerEvent): void {
@@ -260,7 +261,7 @@
         onpointerleave={pressEnd}
         onpointercancel={pressEnd}
         oncontextmenu={(event) => menuKey(event, entry)}
-        onclick={() => emojiClick(entry)}
+        onclick={(event) => emojiClick(entry, event.detail === 0)}
       >
         {entry.char}
       </button>
@@ -480,7 +481,7 @@
           title={option.label}
           aria-label={option.label}
           aria-pressed={chosen}
-          onclick={() => chooseTone(option.modifier)}
+          onclick={(event) => chooseTone(option.modifier, event.detail === 0)}
         >
           {option.char}
         </button>

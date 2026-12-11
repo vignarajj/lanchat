@@ -2,6 +2,7 @@
   // The message box: write with formatting, as it will look. The browser does
   // the editing; what is sent is cleaned by rich.ts before anyone sees it.
   import Icon, { type IconName } from "./Icon.svelte";
+  import { caretIn } from "./caret.ts";
   import { openFence } from "./code.ts";
   import { isLongPaste } from "./long-paste.ts";
   import { isFormatted, plainText } from "./rich.ts";
@@ -29,8 +30,13 @@
   /** Where the cursor was last, for what is typed from outside the box. */
   let caret: Range | null = null;
 
+  /** Focus the box with the cursor where it was left, not at the start. */
   export function focus(): void {
-    editor?.focus({ preventScroll: true });
+    if (!editor || document.activeElement === editor) return;
+    const at = caretIn(editor, caret);
+    editor.focus({ preventScroll: true });
+    select(at);
+    caret = at;
   }
 
   export function setContent(text: string, html: string | null = null): void {
@@ -47,22 +53,15 @@
   /** Type something where the cursor was, without taking focus. */
   export function insertText(value: string): void {
     if (!editor) return;
-    const range = caret && editor.contains(caret.startContainer) ? caret : endOf(editor);
+    const range = caretIn(editor, caret);
     range.deleteContents();
     const node = document.createTextNode(value);
     range.insertNode(node);
     range.setStartAfter(node);
     range.collapse(true);
-    caret = range.cloneRange();
+    caret = range;
     if (document.activeElement === editor) select(range);
     changed();
-  }
-
-  function endOf(element: HTMLElement): Range {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    range.collapse(false);
-    return range;
   }
 
   function select(range: Range): void {
@@ -89,7 +88,8 @@
 
   function refresh(): void {
     const selection = getSelection();
-    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
+    // Only while typing here: a box without focus can still hold a stale selection.
+    if (!editor || document.activeElement !== editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
     caret = selection.getRangeAt(0).cloneRange();
     if (!toolbar) return;
     const align = around("[data-align]")?.dataset.align ?? "left";
@@ -158,7 +158,7 @@
     const href = /^(https?:|mailto:)/i.test(typed) ? typed : `https://${typed}`;
     linking = false;
     focus();
-    select(caret && editor.contains(caret.startContainer) ? caret : endOf(editor));
+    select(caretIn(editor, caret));
     // With nothing selected the address itself is the link's text.
     if (getSelection()?.isCollapsed) {
       const link = document.createElement("a");
