@@ -49,6 +49,8 @@ updating: deleting a room and the list of past members need the new server.
 - Refreshing the page keeps you in the room.
 - The person who created a room stays its owner.
 - Hostile Markdown files no longer log content security policy violations.
+- **Improve my draft** no longer comes back empty with a thinking model in
+  Ollama. The model is asked not to think, so it also answers much faster.
 
 ### Not verified yet
 

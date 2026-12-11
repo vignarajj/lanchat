@@ -154,6 +154,40 @@ describe("chat", () => {
     expect(result.target).toEqual({ kind: "cloud", host: "ollama.com", label: "Cloud · ollama.com" });
   });
 
+  it("turns thinking off for Ollama only", async () => {
+    handler = (_req, res) => {
+      sse(res);
+      res.end(delta("ok") + "data: [DONE]\n\n");
+    };
+    await new AiClient().chat(endpoint(), { user: "hi" });
+    await new AiClient().chat(openai(), { user: "hi" });
+    expect(JSON.parse(seen[0]!.body).reasoning_effort).toBe("none");
+    expect(JSON.parse(seen[1]!.body)).not.toHaveProperty("reasoning_effort");
+  });
+
+  it("asks again without the option when an older Ollama refuses it", async () => {
+    handler = (_req, res, record) => {
+      if (record.body.includes("reasoning_effort")) {
+        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "invalid reasoning value: 'none'" } }));
+        return;
+      }
+      sse(res);
+      res.end(delta("ok") + "data: [DONE]\n\n");
+    };
+    expect((await new AiClient().chat(endpoint(), { user: "hi" })).text).toBe("ok");
+    expect(seen).toHaveLength(2);
+  });
+
+  it("says so when the model ran out of room before answering", async () => {
+    handler = (_req, res) => {
+      sse(res);
+      res.end(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: "hmm" }, finish_reason: "length" }] })}\n\ndata: [DONE]\n\n`);
+    };
+    const error = await failure(new AiClient().chat(endpoint(), { user: "hi" }));
+    expect(error.code).toBe("bad-response");
+    expect(error.message).toMatch(/ran out of room/);
+  });
+
   it("handles events split across chunks and a stream with no [DONE]", async () => {
     handler = (_req, res) => {
       sse(res);

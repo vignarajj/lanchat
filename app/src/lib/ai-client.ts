@@ -144,17 +144,18 @@ export class AiClient {
     const messages: { role: string; content: string }[] = [];
     if (request.system) messages.push({ role: "system", content: request.system });
     messages.push({ role: "user", content: request.user });
+    // A thinking model can spend its whole output limit before it writes a
+    // word, and these are short jobs, so Ollama is asked not to think.
+    const body = { model: endpoint.settings.model, messages, stream: true };
+    const quiet = endpoint.settings.provider === "ollama" ? { reasoning_effort: "none" } : {};
     return this.run(endpoint, request.signal, async (run) => {
-      const res = await this.send(
-        run,
-        urls.chat,
-        {
-          method: "POST",
-          headers: this.headers(endpoint, true),
-          body: JSON.stringify({ model: endpoint.settings.model, messages, stream: true }),
-        },
-        endpoint,
-      );
+      const post = (payload: object) =>
+        this.send(run, urls.chat, { method: "POST", headers: this.headers(endpoint, true), body: JSON.stringify(payload) }, endpoint);
+      // Some older Ollama releases refuse "none"; ask them again without it.
+      const res = await post({ ...body, ...quiet }).catch((error: unknown) => {
+        if (error instanceof AiError && error.code === "bad-response" && /reasoning|think/i.test(error.message)) return post(body);
+        throw error;
+      });
       const text = await this.readAnswer(run, res, endpoint, request.onDelta);
       return { text, target: classifyTarget(endpoint.settings.baseUrl, endpoint.remoteHost) };
     });
@@ -303,12 +304,12 @@ export class AiClient {
     };
 
     if (type.includes("application/json")) {
-      const body = (await this.readJson(res)) as { choices?: { message?: { content?: unknown } }[]; error?: unknown };
+      const body = (await this.readJson(res)) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]; error?: unknown };
       if (body.error) throw new AiError("server-error", `The model server reported an error (${redact(JSON.stringify(body.error), endpoint.key)}).`);
       const content = body.choices?.[0]?.message?.content;
       if (typeof content !== "string") throw new AiError("bad-response", "The model sent an answer in a shape this app does not understand.");
       add(content);
-      return finalText(text);
+      return finalText(text, body.choices?.[0]?.finish_reason);
     }
 
     if (!res.body) throw new AiError("bad-response", "The model server sent no answer.");
@@ -316,6 +317,7 @@ export class AiClient {
     const decoder = new TextDecoder();
     let buffer = "";
     let finished = false;
+    let finish: unknown;
     let idle: ReturnType<typeof setTimeout> | null = null;
     const touch = (): void => {
       if (idle) {
@@ -333,7 +335,7 @@ export class AiClient {
         finished = true;
         return;
       }
-      let parsed: { error?: unknown; choices?: { delta?: { content?: unknown }; text?: unknown }[] };
+      let parsed: { error?: unknown; choices?: { delta?: { content?: unknown }; text?: unknown; finish_reason?: unknown }[] };
       try {
         parsed = JSON.parse(payload);
       } catch {
@@ -347,6 +349,7 @@ export class AiClient {
       const choice = parsed.choices?.[0];
       const piece = choice?.delta?.content ?? choice?.text;
       if (typeof piece === "string") add(piece);
+      finish = choice?.finish_reason ?? finish;
     };
 
     while (!finished) {
@@ -369,7 +372,7 @@ export class AiClient {
         // the stream is already closed
       }
     }
-    return finalText(text);
+    return finalText(text, finish);
   }
 
   private normalize(error: unknown, run: Active, endpoint: AiEndpoint): AiError {
@@ -382,9 +385,12 @@ export class AiClient {
   }
 }
 
-function finalText(text: string): string {
+function finalText(text: string, finish: unknown): string {
   const trimmed = text.trim();
-  if (trimmed === "") throw new AiError("bad-response", "The model sent back an empty answer.");
+  if (trimmed === "") {
+    const why = finish === "length" ? "The model ran out of room before it wrote an answer. Try shorter text, or another model." : "The model sent back an empty answer.";
+    throw new AiError("bad-response", why);
+  }
   return trimmed;
 }
 
