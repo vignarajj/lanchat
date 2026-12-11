@@ -5,6 +5,7 @@
   import { untrack } from "svelte";
   import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
   import { roomFromSearch } from "./invite.ts";
+  import { forgetPeople } from "./known-people.ts";
   import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom, rememberCreated } from "./recent-rooms.ts";
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
@@ -216,7 +217,10 @@
                     class="icon-btn size-8"
                     aria-label={`Forget room ${room.code}`}
                     title="Forget this room"
-                    onclick={() => (recent = forgetRoom(room.code))}
+                    onclick={() => {
+                      forgetPeople(room.code);
+                      recent = forgetRoom(room.code);
+                    }}
                   >
                     <Icon name="x" size={14} />
                   </button>

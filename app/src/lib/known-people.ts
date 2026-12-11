@@ -98,6 +98,15 @@ export function offlinePeople(known: KnownPerson[], online: { profileId?: string
   return out.sort((a, b) => a.nick.localeCompare(b.nick));
 }
 
+/** Drop what was remembered about one room, when the room itself is forgotten. */
+export function forgetPeople(room: string, storage: StorageLike | null = browserStorage()): void {
+  try {
+    storage?.setItem(PEOPLE_KEY, JSON.stringify(load(storage).filter(([code]) => code !== room)));
+  } catch {
+    // It stays until all history is cleared.
+  }
+}
+
 export function clearKnownPeople(storage: StorageLike | null = browserStorage()): void {
   try {
     storage?.setItem(PEOPLE_KEY, "[]");

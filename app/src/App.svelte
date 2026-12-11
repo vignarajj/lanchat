@@ -23,7 +23,7 @@
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
   import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
-  import { clearKnownPeople, offlinePeople, rememberPeople, type KnownPerson } from "./lib/known-people.ts";
+  import { clearKnownPeople, forgetPeople, offlinePeople, rememberPeople, type KnownPerson } from "./lib/known-people.ts";
   import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
   import { clearResume, loadResume, saveResume, type Resume } from "./lib/resume.ts";
   import { roomFromSearch } from "./lib/invite.ts";
@@ -361,6 +361,7 @@
       // arrives just after the room is left, so this is not tied to leaving.
       if (view.error?.code === "removed" && rememberedCode) {
         forgetRoom(rememberedCode);
+        forgetPeople(rememberedCode);
         rememberedCode = "";
       }
     }

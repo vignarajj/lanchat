@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearKnownPeople, offlinePeople, rememberPeople, type RoomSighting } from "./known-people.ts";
+import { clearKnownPeople, forgetPeople, offlinePeople, rememberPeople, type RoomSighting } from "./known-people.ts";
 
 function memory() {
   const map = new Map<string, string>();
@@ -44,6 +44,15 @@ describe("people who have been in a room", () => {
     expect(offlinePeople(known, [{ nick: "Bala" }, { profileId: "c", nick: "C." }]).map((p) => p.profileId)).toEqual([
       "new",
     ]);
+  });
+
+  it("go when their room is forgotten, and only theirs", () => {
+    const storage = memory();
+    rememberPeople("ROOM01", seen({ online: [person("a", "Asha")] }), storage);
+    rememberPeople("ROOM02", seen({ online: [person("b", "Bala")] }), storage);
+    forgetPeople("ROOM01", storage);
+    expect(rememberPeople("ROOM01", seen(), storage)).toEqual([]);
+    expect(rememberPeople("ROOM02", seen(), storage)).toEqual([person("b", "Bala")]);
   });
 
   it("keep no large pictures and can be cleared", () => {
