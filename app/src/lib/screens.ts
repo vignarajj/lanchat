@@ -14,6 +14,7 @@ export const screens = {
   files: () => import("./FilesPanel.svelte"),
   fileViewer: () => import("./FileViewer.svelte"),
   improveDraft: () => import("./ImproveDraft.svelte"),
+  devTools: () => import("./DevTools.svelte"),
 };
 
 export function preloadScreens(): void {

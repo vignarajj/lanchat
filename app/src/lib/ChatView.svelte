@@ -163,6 +163,17 @@
       : `${who} turned off disappearing messages`;
   }
 
+  let toolsOpen = $state(false);
+
+  function putResult(value: string, replace: boolean): void {
+    toolsOpen = false;
+    if (replace) {
+      composer?.setContent(value);
+      draftChanged(value, null);
+    } else composer?.insertText(text.trim() === "" ? value : `\n${value}`);
+    queueMicrotask(() => composer?.focus());
+  }
+
   let pickerOpen = $state(false);
   let pickerButton = $state<HTMLButtonElement | null>(null);
 
@@ -290,6 +301,7 @@
       improveOpen = false;
       tooLong = false;
       longPaste = null;
+      toolsOpen = false;
       text = conversation.draft ?? "";
       html = formattedFor(conversation.id, text);
       composer?.setContent(text, html);
@@ -919,6 +931,22 @@
         </button>
       </div>
     {/if}
+    {#if toolsOpen}
+      {#key conversation.id}
+        {#await screens.devTools() then m}
+          <m.default
+            draft={text}
+            onput={putResult}
+            onclose={() => {
+              toolsOpen = false;
+              composer?.focus();
+            }}
+          />
+        {:catch}
+          <LoadFailed />
+        {/await}
+      {/key}
+    {/if}
     {#if improveOpen}
       {#key conversation.id}
         {#await screens.improveDraft() then m}
@@ -1003,6 +1031,19 @@
         >
           <Icon name="format" size={20} />
         </button>
+        <button
+          class="icon-btn size-10 rounded-full max-sm:size-11"
+          disabled={!canWrite}
+          title="Developer tools"
+          aria-label="Developer tools"
+          aria-expanded={toolsOpen}
+          onclick={() => {
+            toolsOpen = !toolsOpen;
+            improveOpen = false;
+          }}
+        >
+          <Icon name="code" size={20} />
+        </button>
         {#if aiOffered}
           <button
             class="icon-btn size-10 rounded-full max-sm:size-11"
@@ -1010,7 +1051,10 @@
             title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
             aria-label="Improve my draft"
             aria-expanded={improveOpen}
-            onclick={() => (improveOpen = !improveOpen)}
+            onclick={() => {
+              improveOpen = !improveOpen;
+              toolsOpen = false;
+            }}
           >
             <Icon name="sparkles" size={20} />
           </button>

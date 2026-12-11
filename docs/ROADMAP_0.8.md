@@ -174,7 +174,7 @@ release, a push.
 | 4 | File preview | Done | `feat(files): preview text, code, log and diff files` |
 | 5 | Search | Done | `feat(search): search message history` |
 | 6 | Highlighting | Done | `feat(chat): highlight code, loaded only when shown` |
-| 7 | Developer tools | Not Started | |
+| 7 | Developer tools | Done | `feat(chat): add local developer tools` |
 | 8 | Explain | Not Started | |
 | UI | Design pass | Not Started | |
 
