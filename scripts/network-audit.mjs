@@ -30,7 +30,9 @@ const allowed = [
   /^https:\/\/svelte\.dev\/e\//, // Svelte error documentation strings, not requests
   /^http:\/\/(?:www\.xfa\.org\/schema|ns\.adobe\.com)\//, // pdf.js XFA/XMP XML namespaces, not fetched
   /^https?:\/\/www\.apache\.org\/licenses\//, // pdf.js license comment
-  /^http:\/\/\$\{[A-Za-z_$][\w$]*\}$/, // pdf.js adds a scheme to "www." link text; parsing only
+  // A bare scheme before a variable, put in front of link text: pdf.js for
+  // "www." links, and Add link for an address typed without one. Not fetched.
+  /^https?:\/\/\$\{[A-Za-z_$][\w$]*\}$/,
   /^http:\/\/example\.com$/, // pdf.js dummy base for URL parsing
   /^https:\/\/foo\.bar$/, // pdf.js dummy base for URL parsing
   /^https:\/\/github\.com\/markedjs\/marked\.$/, // marked error message text
