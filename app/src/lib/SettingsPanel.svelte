@@ -12,6 +12,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import AiSettingsSection from "./AiSettingsSection.svelte";
   import { admin } from "./admin.svelte.ts";
+  import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
   let { profile, themePref, storageWarning, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin }: {
@@ -312,7 +313,7 @@
           Exception: AI assist is set to a cloud model. A draft you choose to improve is sent to {aiCloud.host}.
         </p>
       {/if}
-      <p class="mt-2 text-[11px] text-ink-faint">LAN Chat · protocol v{PROTOCOL_VERSION}</p>
+      <p class="mt-2 text-[11px] text-ink-faint">{brand.name} · protocol v{PROTOCOL_VERSION}</p>
     </div>
   </div>
 </section>

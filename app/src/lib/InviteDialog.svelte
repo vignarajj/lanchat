@@ -14,6 +14,7 @@
     withHostname,
   } from "./invite.ts";
   import Icon from "./Icon.svelte";
+  import { brand } from "./brand.svelte.ts";
   import { moveUrl, type MoveSendState } from "./move.ts";
 
   let { room, origin, serverUrl, onclose, move = null, onclearlocal }: {
@@ -151,7 +152,7 @@
       <p class="banner banner-warn mt-5 items-start!" role="alert">
         <span class="banner-icon"><Icon name="alert" size={18} /></span>
         This page is open as {new URL(origin).hostname}, which other devices cannot reach, and no network address was
-        found. Open LAN Chat with this computer's network address, then invite again.
+        found. Open {brand.name} with this computer's network address, then invite again.
       </p>
     {:else if showSetup && certQr && certLink}
       <div class="mt-5">

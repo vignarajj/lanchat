@@ -6,7 +6,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { validRoomCode, validRoomName } from "./protocol.ts";
+import { validAppName, validLogo, validRoomCode, validRoomName } from "./protocol.ts";
 import type { SavedRoom } from "./rooms.ts";
 
 export const ADMIN_FILE = "admin.json";
@@ -21,6 +21,9 @@ export interface AdminData {
   version: 1;
   passcode?: PasscodeHash;
   rooms?: SavedRoom[];
+  /** Absent means the built-in name and logo. */
+  appName?: string;
+  logo?: string;
 }
 
 export class AdminStoreError extends Error {
@@ -68,10 +71,15 @@ export function parseAdminData(text: string): AdminData {
   }
   const { rooms } = raw as AdminData;
   if (rooms !== undefined && !Array.isArray(rooms)) throw new AdminStoreError("the room list is damaged");
+  const { appName, logo } = raw as AdminData;
+  if (appName !== undefined && !validAppName(appName)) throw new AdminStoreError("the app name is damaged");
+  if (logo !== undefined && !validLogo(logo)) throw new AdminStoreError("the logo is damaged");
   return {
     version: 1,
     ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}),
     ...(rooms ? { rooms: rooms.map(savedRoom) } : {}),
+    ...(appName !== undefined ? { appName } : {}),
+    ...(logo !== undefined ? { logo } : {}),
   };
 }
 

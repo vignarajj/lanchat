@@ -4,6 +4,7 @@
 
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { AdminStore, PasscodeHash } from "./admin-store.ts";
+import { validAppName, validLogo } from "./protocol.ts";
 
 export const ADMIN_PASSCODE_PATTERN = /^\d{6}$/;
 /** Wrong tries from one address before it has to wait. */
@@ -57,6 +58,25 @@ export class AdminAuth {
 
   get isSetUp(): boolean {
     return this.store.data.passcode !== undefined;
+  }
+
+  /** What every visitor is shown; absent fields mean the built-in ones. */
+  get branding(): { name?: string; logo?: string } {
+    const { appName, logo } = this.store.data;
+    return { ...(appName !== undefined ? { name: appName } : {}), ...(logo !== undefined ? { logo } : {}) };
+  }
+
+  /** Null goes back to the built-in one. False when a value is not allowed. */
+  setBranding(change: { name?: unknown; logo?: unknown }): boolean {
+    const { name, logo } = change;
+    if (name !== undefined && name !== null && !validAppName(name)) return false;
+    if (logo !== undefined && logo !== null && !validLogo(logo)) return false;
+    if (name === null) delete this.store.data.appName;
+    else if (name !== undefined) this.store.data.appName = (name as string).trim();
+    if (logo === null) delete this.store.data.logo;
+    else if (logo !== undefined) this.store.data.logo = logo as string;
+    this.store.save();
+    return true;
   }
 
   /** The first passcode. Who may call this is the caller's business. */

@@ -10,6 +10,7 @@ import {
   saveAdminToken,
   type ServerConfig,
 } from "./admin-api.ts";
+import { brand } from "./brand.svelte.ts";
 
 class AdminState {
   /** Null until the server has answered, or when it could not. */
@@ -35,6 +36,8 @@ class AdminState {
     const config = await adminRequest<unknown>(base, "/config").then(parseConfig, () => null);
     if (asked !== this.asked) return;
     this.config = config;
+    // No answer keeps what was shown last time.
+    if (config) brand.use(config);
     const token = config?.admin ? loadAdminToken(base) : "";
     if (!token) {
       this.token = "";
@@ -77,6 +80,11 @@ class AdminState {
 
   async changePasscode(current: string, next: string): Promise<void> {
     await this.call("/admin/passcode", { current, next });
+  }
+
+  /** Null goes back to the built-in name or logo. */
+  async setBranding(change: { name?: string | null; logo?: string | null }): Promise<void> {
+    brand.use(await this.call<{ name?: string; logo?: string }>("/admin/branding", change));
   }
 
   async signOut(): Promise<void> {

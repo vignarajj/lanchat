@@ -168,6 +168,8 @@ export interface StickerEncodeOptions {
   /** Test seams; the browser defaults use createImageBitmap and a canvas. */
   decode?: (file: Blob) => Promise<{ width: number; height: number; source: CanvasImageSource; close?: () => void }>;
   canvas?: () => StickerCanvas;
+  /** "cover" (default) crops to the centre; "contain" keeps the whole image, padded to a square. */
+  fit?: "cover" | "contain";
 }
 
 const SIZES = [256, 208, 160, 128];
@@ -196,10 +198,19 @@ export async function makeStickerData(file: Blob, options: StickerEncodeOptions 
   try {
     const side = Math.min(image.width, image.height);
     if (side < 16) throw new Error("That image is too small for a sticker.");
-    const sx = Math.floor((image.width - side) / 2);
-    const sy = Math.floor((image.height - side) / 2);
+    // The square taken from the image; "contain" reaches past its short edges.
+    const box = options.fit === "contain" ? Math.max(image.width, image.height) : side;
+    const left = Math.floor((image.width - box) / 2);
+    const top = Math.floor((image.height - box) / 2);
     for (const target of SIZES) {
-      const size = Math.min(target, side);
+      const size = Math.min(target, box);
+      const scale = size / box;
+      const sx = Math.max(0, left);
+      const sy = Math.max(0, top);
+      const sw = Math.min(box, image.width);
+      const sh = Math.min(box, image.height);
+      const dx = (sx - left) * scale;
+      const dy = (sy - top) * scale;
       const canvas = makeCanvas();
       canvas.width = size;
       canvas.height = size;
@@ -207,13 +218,14 @@ export async function makeStickerData(file: Blob, options: StickerEncodeOptions 
       if (!ctx) throw new Error("This browser cannot make stickers.");
       for (const quality of QUALITIES) {
         ctx.clearRect(0, 0, size, size);
-        ctx.drawImage(image.source, sx, sy, side, side, 0, 0, size, size);
+        ctx.drawImage(image.source, sx, sy, sw, sh, dx, dy, sw * scale, sh * scale);
         const webp = canvas.toDataURL("image/webp", quality);
-        if (webp.startsWith("data:image/webp") && validStickerData(webp)) return webp;
+        // A logo keeps a PNG too: its transparency matters more than the format.
+        if ((webp.startsWith("data:image/webp") || options.fit === "contain") && validStickerData(webp)) return webp;
         // No WebP encoder (older Safari): JPEG on white, since JPEG has no alpha.
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(image.source, sx, sy, side, side, 0, 0, size, size);
+        ctx.drawImage(image.source, sx, sy, sw, sh, dx, dy, sw * scale, sh * scale);
         const jpeg = canvas.toDataURL("image/jpeg", quality);
         if (validStickerData(jpeg)) return jpeg;
       }

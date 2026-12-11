@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runAdminCli, writePidFile, type AdminCliIo } from "../src/admin-cli.ts";
 import { isLocalRequest } from "../src/admin-http.ts";
 import { ADMIN_SESSION_MS, ADMIN_TRIES, ADMIN_TRIES_ALL, ADMIN_WAIT_MS, AdminAuth } from "../src/admin.ts";
-import { AdminStore, AdminStoreError } from "../src/admin-store.ts";
+import { AdminStore, AdminStoreError, parseAdminData } from "../src/admin-store.ts";
 import { startServer, type RunningServer } from "../src/index.ts";
 import { RoomStore } from "../src/rooms.ts";
 
@@ -285,6 +285,22 @@ describe("admin over HTTPS", () => {
     expect((await call("POST", "/admin/room/delete", { code: "ABC234" }, signedIn)).status).toBe(200);
     expect((await call("GET", "/admin/rooms", undefined, signedIn)).body.rooms).toEqual([]);
     expect((await call("POST", "/admin/room/delete", { code: "ABC234" }, signedIn)).status).toBe(404);
+  });
+
+  it("lets only the admin change the name and logo, and shows them to everyone", async () => {
+    local = false;
+    expect((await call("POST", "/admin/branding", { name: "Studio" })).status).toBe(401);
+    const signedIn = bearer((await call("POST", "/admin/login", { passcode: "246810" })).body.token);
+    local = true;
+    const logo = "data:image/png;base64,iVBORw0KGgo=";
+    for (const bad of [{ name: " " }, { name: "x".repeat(31) }, { name: "a\u202eb" }, { logo: "data:image/svg+xml;base64,PHN2Zy8+" }, { logo: "https://example.com/logo.png" }, { name: 5 }]) {
+      expect((await call("POST", "/admin/branding", bad, signedIn)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await call("POST", "/admin/branding", { name: " Studio ", logo }, signedIn)).body).toEqual({ name: "Studio", logo });
+    expect((await call("GET", "/config")).body).toMatchObject({ name: "Studio", logo });
+    expect(parseAdminData(JSON.stringify(store.data))).toMatchObject({ appName: "Studio", logo });
+    expect((await call("POST", "/admin/branding", { name: null, logo: null }, signedIn)).body).toEqual({});
+    expect((await call("GET", "/config")).body.name).toBeUndefined();
   });
 
   it("says there is no admin when started without one", async () => {

@@ -372,6 +372,23 @@ export function validRoomName(name: unknown): name is string {
   return length >= 1 && length <= ROOM_NAME_MAX && !NAME_FORBIDDEN.test(name);
 }
 
+/** The app name an admin can set (0.9). */
+export const APP_NAME_MAX = 30;
+/** Longest logo data URL, in characters; the same budget as a sticker. */
+export const LOGO_MAX = 48_000;
+/** Raster images only: SVG can carry scripts. */
+const LOGO_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function validAppName(name: unknown): name is string {
+  if (typeof name !== "string") return false;
+  const length = [...name.trim()].length;
+  return length >= 1 && length <= APP_NAME_MAX && !NAME_FORBIDDEN.test(name);
+}
+
+export function validLogo(logo: unknown): logo is string {
+  return typeof logo === "string" && logo.length <= LOGO_MAX && LOGO_PATTERN.test(logo);
+}
+
 export function codeAlphabet(): string {
   return CODE_ALPHABET;
 }

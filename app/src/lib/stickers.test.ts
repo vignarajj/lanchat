@@ -96,6 +96,12 @@ describe("custom sticker encoding", () => {
     expect(c.draws[0]).toEqual([100, 0, 600, 600, 0, 0, 256, 256]);
   });
 
+  it("keeps the whole of a wide image when asked to contain it", async () => {
+    const c = fakeCanvas(() => "data:image/webp;base64,AAAA");
+    await makeStickerData(new Blob([], { type: "image/png" }), { decode: decode(800, 400), canvas: c.make, fit: "contain" });
+    expect(c.draws[0]).toEqual([0, 0, 800, 400, 0, 64, 256, 128]);
+  });
+
   it("falls back to JPEG without a WebP encoder and shrinks until it fits", async () => {
     const big = `data:image/jpeg;base64,${"A".repeat(STICKER_DATA_MAX)}`;
     const c = fakeCanvas((type, _q, size) => (type === "image/webp" ? "data:image/png;base64,AAAA" : size > 160 ? big : "data:image/jpeg;base64,BBBB"));

@@ -13,6 +13,7 @@
   import LoadFailed from "./LoadFailed.svelte";
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
+  import { brand } from "./brand.svelte.ts";
   import { screens } from "./screens.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
 
@@ -188,7 +189,7 @@
   <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
     <div class="flex animate-rise flex-col items-center gap-3">
       <Logo px={56} />
-      <h1 class="text-3xl font-bold tracking-[-0.03em]">LAN Chat</h1>
+      <h1 class="max-w-full text-center text-3xl font-bold tracking-[-0.03em] break-words">{brand.name}</h1>
     </div>
 
     {#if moveNotice}

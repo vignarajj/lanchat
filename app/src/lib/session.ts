@@ -175,12 +175,12 @@ export class LanChatSession {
         const db = await openLanChatDB({
           ...this.openDbOptions,
           onBlocked: () => {
-            this.storageWarning = "Database upgrade blocked — close other LAN Chat tabs and reload.";
+            this.storageWarning = "Database upgrade blocked — close this app's other tabs and reload.";
             this.events.onStorageError?.("openDB", new Error("blocked"));
             this.emit();
           },
           onBlocking: () => {
-            this.storageWarning = "A newer LAN Chat tab needs this one closed to upgrade storage.";
+            this.storageWarning = "A newer tab of this app needs this one closed to upgrade storage.";
             this.emit();
           },
           onTerminated: () => {

@@ -1,6 +1,8 @@
 // Talking to the server's admin endpoints (0.9, server/src/admin-http.ts).
 // They live on the same host and port as the signaling socket.
 
+import { validAppName, validLogo } from "@protocol";
+
 export interface ServerConfig {
   /** The server has an admin: only they make rooms. */
   admin: boolean;
@@ -8,6 +10,9 @@ export interface ServerConfig {
   setUp: boolean;
   /** This browser is on the server computer and may set the first one. */
   canSetUp: boolean;
+  /** The admin's app name and logo, when set. */
+  name?: string;
+  logo?: string;
 }
 
 export class AdminError extends Error {
@@ -38,8 +43,14 @@ export function apiBase(signalingUrl: string): string | null {
 
 export function parseConfig(body: unknown): ServerConfig | null {
   if (!body || typeof body !== "object" || typeof (body as ServerConfig).admin !== "boolean") return null;
-  const { admin, setUp, canSetUp } = body as ServerConfig;
-  return { admin, setUp: setUp === true, canSetUp: canSetUp === true };
+  const { admin, setUp, canSetUp, name, logo } = body as ServerConfig;
+  return {
+    admin,
+    setUp: setUp === true,
+    canSetUp: canSetUp === true,
+    ...(validAppName(name) ? { name } : {}),
+    ...(validLogo(logo) ? { logo } : {}),
+  };
 }
 
 export interface RequestOptions {

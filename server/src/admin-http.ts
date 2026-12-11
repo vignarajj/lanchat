@@ -173,7 +173,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
 
     if (req.method === "GET") {
       if (path === CONFIG_PATH) {
-        return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local });
+        return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding });
       }
       if (path === "/admin/session" || path === ROOMS_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");
@@ -203,6 +203,12 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       ctx.auth.logout(token);
       ctx.signInsChanged();
       return reply(200, { ok: true });
+    }
+    if (path === "/admin/branding") {
+      if (!ctx.auth.setBranding({ name: body.name, logo: body.logo })) {
+        throw new HttpError(400, "bad-request", "use a name of up to 30 characters and a PNG, JPEG or WebP logo");
+      }
+      return reply(200, ctx.auth.branding);
     }
     if (path === ROOMS_PATH) {
       const code = text(body.code).trim().toUpperCase();

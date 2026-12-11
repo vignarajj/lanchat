@@ -29,6 +29,7 @@
   import { roomFromSearch } from "./lib/invite.ts";
   import { AiService } from "./lib/ai-service.ts";
   import { admin } from "./lib/admin.svelte.ts";
+  import { brand } from "./lib/brand.svelte.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import { preloadScreens, screens } from "./lib/screens.ts";
   import LoadFailed from "./lib/LoadFailed.svelte";
@@ -257,13 +258,22 @@
       headline: offerHeadline(offerFrom, incoming!.files.length),
       names: incoming!.files.map((file) => file.name).join(", "),
     }));
-    const title = document.title;
-    document.title = `${headline} · ${title}`;
+    offerTitle = headline;
     const note = document.hidden && notifyWanted() ? showNotification(headline, names, incomingId) : undefined;
     return () => {
-      document.title = title;
+      offerTitle = "";
       note?.close();
     };
+  });
+  let offerTitle = $state("");
+  $effect(() => {
+    document.title = offerTitle ? `${offerTitle} · ${brand.name}` : brand.name;
+  });
+  // The tab icon follows the logo, and goes back to the built-in one with it.
+  const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  const builtinIcon = favicon?.getAttribute("href") ?? "";
+  $effect(() => {
+    favicon?.setAttribute("href", brand.logo ?? builtinIcon);
   });
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
@@ -999,7 +1009,7 @@
     <div class="grid flex-1 place-items-center p-6 text-center">
       <div class="flex flex-col items-center gap-3" role="status">
         <Logo px={56} />
-        <h1 class="text-2xl font-semibold tracking-tight">LAN Chat</h1>
+        <h1 class="max-w-full truncate text-2xl font-semibold tracking-tight">{brand.name}</h1>
         <p class="flex items-center gap-2 text-sm text-ink-dim">
           <Icon name="retry" size={16} class="animate-spin [animation-duration:1.2s]" />
           Rejoining room <span class="font-mono font-semibold tracking-[0.18em] text-ink">{resuming.room}</span>
@@ -1036,7 +1046,7 @@
     >
       <div class="flex items-center gap-3 pt-5 pb-4 {collapsed ? 'justify-center' : 'px-5'}">
         <Logo px={36} />
-        {#if !collapsed}<span class="truncate font-semibold tracking-tight">LAN Chat</span>{/if}
+        {#if !collapsed}<span class="truncate font-semibold tracking-tight">{brand.name}</span>{/if}
       </div>
       <div class="mx-3 mb-3 flex items-center gap-3 border-b border-line pb-3 {collapsed ? 'justify-center' : 'px-2'}" title={profile.nick}>
         <Avatar avatar={profile.avatar} nick={profile.nick} px={36} />
@@ -1141,7 +1151,7 @@
       {#if !(tab === "chats" && mobileChat)}
         <header class="flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
           <Logo px={30} />
-          <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">LAN Chat</span>
+          <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">{brand.name}</span>
           {@render roomPill(true)}
           <button class="icon-btn" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
             <Icon name="qr" size={18} />
