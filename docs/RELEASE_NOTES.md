@@ -38,6 +38,8 @@ file size limit and many more stickers. No new dependencies.
 ### Fixed
 
 - The cursor stays after an emoji picked from the picker.
+- An export, or a move to another device, could carry the words of a
+  disappearing message in the chat's preview line.
 
 ## 0.8.0
 

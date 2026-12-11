@@ -123,7 +123,7 @@ const lanAddresses = Object.values(networkInterfaces())
 console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
 console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
 console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
-console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (owners opt in per room; set ROOM_DISCOVERY=off to disable)" : "off"}`);
+console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (the admin opts each room in; set ROOM_DISCOVERY=off to disable)" : "off"}`);
 console.log(
   `[lanchat] AI assist ${aiOrigins.length > 0 ? `allowed for ${aiOrigins.join(", ")}` : "off (set AI_ORIGINS to allow a model origin; see OPERATOR_RUNBOOK)"}`,
 );

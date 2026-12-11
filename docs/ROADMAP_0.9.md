@@ -187,7 +187,7 @@ One commit per phase. Merge to `main`, no pull request, as before.
 | 4 | Name and logo | Done | Yes | Yes | a82fb10 |
 | 5 | File size limit | Done | Yes | Yes | 60aaf89 |
 | 6 | Stickers and notes | Done | Yes | Yes | 12ab659 |
-| 7 | Release 0.9.0 | Done | Yes | Yes | this commit |
+| 7 | Release 0.9.0 | Done | Yes | Yes | a73640e |
 
 ## Done when
 
@@ -196,4 +196,7 @@ tests, type checks, build and network audit pass, and the documents match.
 
 ## Next step
 
-Run the full browser pass on the packaged build, then merge into `main`.
+The packaged build was tested on 2026-12-11 in ego lite with an admin and two
+other people. It found one older fault, fixed in 67b1de3: the chat preview line
+carried a disappearing message into exports. Not tested: real phones, Safari and
+Firefox.
