@@ -63,7 +63,12 @@
     ontimer,
     ai,
     onaisettings,
+    jumpTo = null,
+    onjumped,
   }: {
+    /** A message to scroll to and mark (from search). */
+    jumpTo?: string | null;
+    onjumped?: () => void;
     /** Bring-your-own-model assist (0.7). */
     ai: AiService;
     /** Open Settings → AI assist. */
@@ -291,12 +296,45 @@
     }
   });
 
+  // A search result holds the view on its message for a moment, so files that
+  // load just after the chat opens do not pull it back to the end.
+  let holding: string | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showMessage(id: string): void {
+    const found = scroller?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`);
+    if (!found) return;
+    pinned = false;
+    found.scrollIntoView({ block: "center" });
+    found.classList.add("found");
+  }
+
   $effect(() => {
     // Follow new messages/files while the view is open.
     void items.length;
     void conversation.id;
-    queueMicrotask(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
+    queueMicrotask(() => {
+      if (holding) showMessage(holding);
+      else scroller?.scrollTo({ top: scroller.scrollHeight });
+    });
   });
+
+  $effect(() => {
+    const id = jumpTo;
+    if (!id) return;
+    untrack(() => {
+      clearTimeout(holdTimer);
+      scroller?.querySelector(".found")?.classList.remove("found");
+      holding = id;
+      requestAnimationFrame(() => showMessage(id));
+      holdTimer = setTimeout(() => {
+        scroller?.querySelector(".found")?.classList.remove("found");
+        holding = null;
+      }, 2_000);
+      onjumped?.();
+    });
+  });
+  onDestroy(() => clearTimeout(holdTimer));
 
   // Link preview for the first link in the draft. The person can remove
   // it; sending before the preview arrives attaches the plain card.
@@ -689,7 +727,7 @@
         {:else}
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
-          <div class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
+          <div data-mid={message.id} class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
               class="min-w-0 max-w-[82%] md:max-w-[68%] {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
                 ? 'text-ink'

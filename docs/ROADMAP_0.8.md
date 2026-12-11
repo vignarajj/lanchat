@@ -171,7 +171,7 @@ release, a push.
 | 2 | Fences and backticks | Done | `feat(chat): show typed fences and backticks as code` |
 | 3 | Long paste | Done | `feat(chat): offer a long paste as a file` |
 | 4 | File preview | Done | `feat(files): preview text, code, log and diff files` |
-| 5 | Search | Not Started | |
+| 5 | Search | Done | `feat(search): search message history` |
 | 6 | Highlighting | Not Started | |
 | 7 | Developer tools | Not Started | |
 | 8 | Explain | Not Started | |

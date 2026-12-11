@@ -33,6 +33,7 @@
   import LoadFailed from "./lib/LoadFailed.svelte";
   import JoinCard from "./lib/JoinCard.svelte";
   import ChatList from "./lib/ChatList.svelte";
+  import { searchMessages, type SearchHit } from "./lib/search.ts";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
   import StatusStrip from "./lib/StatusStrip.svelte";
   import Icon, { type IconName } from "./lib/Icon.svelte";
@@ -190,6 +191,22 @@
       (a, b) => b.lastMessageAt - a.lastMessageAt || b.updatedAt - a.updatedAt,
     ),
   );
+  const hits = $derived.by(() => {
+    if (filter.trim() === "") return [];
+    return searchMessages(
+      chatList.map((chat) => ({
+        id: chat.id,
+        messages: (chat.id.startsWith("grp:") ? session.groupManager?.getMessages(chat.id) : session.messenger?.getMessages(chat.id)) ?? [],
+      })),
+      filter,
+    );
+  });
+  /** The message a search result asked for, until the chat has shown it. */
+  let jumpTo = $state<string | null>(null);
+  function openHit(hit: SearchHit): void {
+    jumpTo = hit.messageId;
+    openConversation(hit.conversationId);
+  }
   // One question at a time: a batch first, then single files.
   const batch = $derived(view.batches[0] ?? null);
   const offer = $derived(view.offers[0] ?? null);
@@ -1221,6 +1238,8 @@
                 online={onlineChats}
                 {activeId}
                 {filter}
+                {hits}
+                onhit={openHit}
                 onfilter={(value) => (filter = value)}
                 onselect={openConversation}
                 onempty={() => selectTab("people")}
@@ -1233,6 +1252,8 @@
                     {ai}
                     onaisettings={() => (tab = "settings")}
                     conversation={activeConversation}
+                    {jumpTo}
+                    onjumped={() => (jumpTo = null)}
                     {messages}
                     {files}
                     group={activeGroup}

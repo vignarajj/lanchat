@@ -91,6 +91,10 @@ file** or **Paste as text**. A message holds 8 KiB at most.
 numbers, with **Wrap** and **Copy all**. Added and removed lines of a diff are
 tinted. Files over 1 MiB can only be saved.
 
+**Finding a message.** Type two or more characters in the search box above your
+chats. Matching messages are listed under matching names; choose one to open
+the chat there. The search stays on your device.
+
 ![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 
 | To | Do this |

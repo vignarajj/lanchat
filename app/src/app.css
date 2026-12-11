@@ -630,4 +630,6 @@ body {
 .diff-add { background: color-mix(in srgb, var(--color-good) 18%, transparent); }
 .diff-del { background: color-mix(in srgb, var(--color-bad) 18%, transparent); }
 .diff-hunk { color: var(--color-ink-dim); font-weight: 600; }
+/* The message a search result opened. */
+.found { border-radius: var(--radius-control); background: var(--color-surface-2); outline: 2px solid var(--color-ink-faint); outline-offset: 2px; }
 .editor:empty::before { content: attr(data-placeholder); color: var(--color-ink-faint); pointer-events: none; }
