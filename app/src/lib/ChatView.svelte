@@ -255,6 +255,14 @@
   let scroller = $state<HTMLDivElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
   let composer = $state<Composer | null>(null);
+  // Cards that float over the chat (an incoming file offer) sit above the message box, however tall it is.
+  let footHeight = $state(0);
+  $effect(() => {
+    if (footHeight === 0) return;
+    const root = document.documentElement;
+    root.style.setProperty("--chat-foot", `${footHeight + 8}px`);
+    return () => root.style.removeProperty("--chat-foot");
+  });
 
   $effect(() => {
     // Opening a chat should let you type straight away. Only on devices with
@@ -802,7 +810,7 @@
     {/each}
   </div>
 
-  <div class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
+  <div bind:offsetHeight={footHeight} class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
       <p class="mb-2 flex items-center gap-1.5 text-xs text-warn">
         <Icon name="info" size={14} />

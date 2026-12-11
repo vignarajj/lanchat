@@ -30,7 +30,7 @@
 </script>
 
 <div
-  class="floating fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm animate-rise p-4 md:inset-x-auto md:right-6 md:bottom-6"
+  class="floating fixed inset-x-3 bottom-[var(--chat-foot,calc(4.75rem+env(safe-area-inset-bottom)))] z-40 mx-auto max-w-sm animate-rise p-4 md:inset-x-auto md:right-6 md:bottom-[var(--chat-foot,1.5rem)]"
   role="region"
   aria-label="Incoming file"
 >
