@@ -94,7 +94,7 @@ export function timerNoticeText(timer: number): string {
   return timer === 0 ? "Disappearing messages off" : `Disappearing messages: ${disappearLabel(timer)}`;
 }
 
-function previewOf(message: MessageRecord): string {
+export function previewOf(message: MessageRecord): string {
   if (message.expired) return "";
   if (message.timer !== undefined) return timerNoticeText(message.timer);
   return preview(message.text, message.sticker);

@@ -82,6 +82,27 @@ function file(id: string, conversationId: string): FileRecord {
 }
 
 describe("DataControls", () => {
+  it("never exports the words of a disappearing message through the chat preview", async () => {
+    const { storage, controls } = fixtures();
+    const kept = conversation("dm:a|b");
+    const onlyGone = conversation("dm:a|c");
+    await storage.saveOutgoing(message("m1", kept.id), kept);
+    await storage.saveOutgoing(
+      { ...message("m2", kept.id), seq: 1, ts: 3, text: "secret one", ttl: 300_000, expiresAt: 400_000 },
+      { ...kept, lastPreview: "secret one" },
+    );
+    await storage.saveOutgoing(
+      { ...message("m3", onlyGone.id), text: "secret two", ttl: 300_000, expiresAt: 400_000 },
+      { ...onlyGone, lastPreview: "secret two" },
+    );
+    const json = await controls.exportJSON();
+    expect(json).not.toContain("secret");
+    const previews = Object.fromEntries(
+      (JSON.parse(json) as { conversations: Conversation[] }).conversations.map((c) => [c.id, c.lastPreview]),
+    );
+    expect(previews).toEqual({ [kept.id]: "hello", [onlyGone.id]: "" });
+  });
+
   it("exports versioned JSON with file metadata but no bytes", async () => {
     const { storage, controls } = fixtures();
     const conv = conversation("dm:a|b");

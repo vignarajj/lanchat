@@ -5,7 +5,7 @@
 import type { FileTransferManager } from "./files.ts";
 import type { GroupFileManager } from "./group-files.ts";
 import type { GroupManager } from "./groups.ts";
-import type { Messenger } from "./messaging.ts";
+import { previewOf, type Messenger } from "./messaging.ts";
 import type { ChatStorage, ExportData } from "./storage.ts";
 
 export class DataControls {
@@ -22,7 +22,15 @@ export class DataControls {
   async exportData(
     scope: { type: "all" } | { type: "chat"; conversationId: string } = { type: "all" },
   ): Promise<ExportData> {
-    return this.storage.exportData(scope);
+    const data = await this.storage.exportData(scope);
+    // The chat list preview is kept on the chat itself, so it can still hold the
+    // words of a disappearing message. Take it from what is exported instead.
+    const last = new Map(data.messages.map((message) => [message.conversationId, message]));
+    const conversations = data.conversations.map((conversation) => {
+      const message = last.get(conversation.id);
+      return { ...conversation, lastPreview: message ? previewOf(message) : "" };
+    });
+    return { ...data, conversations };
   }
 
   async exportJSON(
