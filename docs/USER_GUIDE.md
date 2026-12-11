@@ -96,7 +96,7 @@ tinted. Files over 1 MiB can only be saved.
 chats. Matching messages are listed under matching names; choose one to open
 the chat there. The search stays on your device.
 
-**Developer tools.** The **</>** button under the message box opens a panel to
+**Developer tools.** The **{ }** button under the message box opens a panel to
 format or minify JSON, decode a JWT (its signature is not checked), encode or
 decode Base64 and URLs, and convert Unix times and dates. **Put in message**
 adds the result as a code block. Nothing is sent until you send the message.

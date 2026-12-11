@@ -602,22 +602,22 @@ body {
 }
 .code-btn { border-radius: 0.375rem; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 600; cursor: pointer; }
 .code-btn:hover, .code-btn:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); }
-.code-btn[data-code="wrap"][aria-pressed="false"] { opacity: 0.6; }
-@media (pointer: coarse) { .code-btn { min-height: 2rem; padding-inline: 0.75rem; } }
+.code-btn[data-code="wrap"][aria-pressed="true"] { background: color-mix(in srgb, currentColor 18%, transparent); }
+@media (pointer: coarse) { .code-btn { min-height: 2.5rem; padding-inline: 0.75rem; } }
 .rich a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .rich [data-align="center"] { text-align: center; }
 .rich [data-align="right"] { text-align: right; }
 /* A text file in the viewer. The numbers are drawn, so copying skips them. */
-.text-lines {
+.file-lines {
   min-width: max-content;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.8125rem;
   line-height: 1.5;
 }
-.text-wrap-lines { min-width: 0; }
-.text-line { display: flex; white-space: pre; padding-right: 0.75rem; content-visibility: auto; contain-intrinsic-size: auto 1.5em; }
-.text-wrap-lines .text-line { white-space: pre-wrap; overflow-wrap: anywhere; }
-.text-line::before {
+.file-wrap { min-width: 0; }
+.file-line { display: flex; white-space: pre; padding-right: 0.75rem; content-visibility: auto; contain-intrinsic-size: auto 1.5em; }
+.file-wrap .file-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-line::before {
   content: attr(data-n);
   flex: none;
   width: 3.5rem;
@@ -626,7 +626,7 @@ body {
   color: var(--color-ink-faint);
   user-select: none;
 }
-.text-line > span { min-width: 0; flex: 1; }
+.file-line > span { min-width: 0; flex: 1; }
 .diff-add { background: color-mix(in srgb, var(--color-good) 18%, transparent); }
 .diff-del { background: color-mix(in srgb, var(--color-bad) 18%, transparent); }
 .diff-hunk { color: var(--color-ink-dim); font-weight: 600; }

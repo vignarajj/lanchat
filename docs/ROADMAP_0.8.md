@@ -176,7 +176,11 @@ release, a push.
 | 6 | Highlighting | Done | `feat(chat): highlight code, loaded only when shown` |
 | 7 | Developer tools | Done | `feat(chat): add local developer tools` |
 | 8 | Explain | Done | `feat(ai): explain code and errors with a local model` |
-| UI | Design pass | Not Started | |
+| UI | Design pass | Done | `style(ui): polish the developer tools` |
+
+Checked in headless Chrome with two people against the built app and the real
+server, at 1280×800 and 390×844, light and dark, with a stand-in model. Not
+checked: a physical phone, Safari or Firefox, and a real model's answers.
 
 ## 9. Plan review
 

@@ -120,6 +120,16 @@ upgrade/rollback and known limits.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct
   room-peer delivery, late-join requests while the author is online.
 
+## For developers
+
+- Code: type ``` fences or backticks; blocks have Copy and Wrap and are
+  highlighted in black and white.
+- A long paste can be sent as a file. Text, code, log and diff files open with
+  line numbers.
+- The Chats search box also searches message history, on your device.
+- A tools panel formats JSON, decodes JWTs, Base64 and URLs, and converts
+  times. Nothing is sent.
+
 ## AI assist (0.7, off by default)
 
 "Improve my draft" rewrites what you typed (fix grammar, shorter, friendlier,

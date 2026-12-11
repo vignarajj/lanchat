@@ -20,6 +20,7 @@
     onexplain?: (text: string) => void;
   } = $props();
 
+  const chip = "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition hover:border-ink disabled:opacity-40";
   const started = untrack(() => draft);
   let input = $state(started);
   let tool = $state.raw<Tool | null>(null);
@@ -58,9 +59,9 @@
 
 <!-- Escape closes it; the region itself is not interactive. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="card mb-2 max-h-[50dvh] space-y-2.5 overflow-y-auto bg-surface-1 p-3" aria-label="Developer tools" onkeydown={keydown}>
+<section class="card mb-2 flex max-h-[46dvh] flex-col gap-2.5 overflow-y-auto bg-surface-1 p-3" aria-label="Developer tools" onkeydown={keydown}>
   <div class="flex items-center gap-2">
-    <Icon name="code" size={16} />
+    <Icon name="braces" size={16} />
     <h3 class="flex-1 text-sm font-semibold">Developer tools</h3>
     <button type="button" class="icon-btn size-7" aria-label="Close" onclick={onclose}>
       <Icon name="x" size={15} />
@@ -69,7 +70,7 @@
   <textarea
     bind:this={box}
     bind:value={input}
-    class="field min-h-20 w-full resize-y py-2 font-mono text-[13px]"
+    class="field min-h-20 w-full shrink-0 resize-y [@media(max-height:700px)]:h-12 [@media(max-height:700px)]:min-h-12 py-2 font-mono text-[13px]"
     rows="3"
     spellcheck="false"
     autocapitalize="off"
@@ -77,34 +78,30 @@
     placeholder="Paste JSON, a token, Base64, a time…"
     oninput={() => (result = null)}
   ></textarea>
-  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Convert">
+  <!-- One row to swipe on a phone, so the result has room. -->
+  <div class="flex shrink-0 gap-1.5 overflow-x-auto sm:flex-wrap" role="group" aria-label="Convert">
+    {#if onexplain}
+      <button type="button" class="{chip} border-line-strong bg-surface-0" disabled={input.trim() === ""} onclick={() => onexplain(input)}>
+        <Icon name="sparkles" size={12} /> Explain
+      </button>
+    {/if}
     {#each TOOLS as option (option.id)}
       <button
         type="button"
-        class="rounded-full border px-3 py-1.5 text-xs font-medium transition hover:border-ink {result && tool?.id === option.id ? 'border-ink bg-surface-2' : 'border-line-strong bg-surface-0'}"
+        class="{chip} {result && tool?.id === option.id ? 'border-ink bg-surface-2' : 'border-line-strong bg-surface-0'}"
         aria-pressed={result !== null && tool?.id === option.id}
         onclick={() => run(option)}
       >
         {option.label}
       </button>
     {/each}
-    {#if onexplain}
-      <button
-        type="button"
-        class="rounded-full border border-line-strong bg-surface-0 px-3 py-1.5 text-xs font-medium transition hover:border-ink disabled:opacity-40"
-        disabled={input.trim() === ""}
-        onclick={() => onexplain(input)}
-      >
-        <Icon name="sparkles" size={12} /> Explain
-      </button>
-    {/if}
   </div>
   {#if result && !result.ok}
     <p class="text-xs text-bad" role="alert">{result.error}</p>
   {:else if result}
     {@const output = result.output}
-    <pre class="max-h-40 overflow-auto rounded-control bg-surface-0 px-3 py-2 font-mono text-[13px] break-words whitespace-pre-wrap" aria-label="Result" aria-live="polite">{output}</pre>
-    <div class="flex flex-wrap gap-2">
+    <pre class="min-h-12 flex-1 overflow-auto rounded-control bg-surface-0 px-3 py-2 font-mono text-[13px] break-words whitespace-pre-wrap" aria-label="Result" aria-live="polite">{output}</pre>
+    <div class="flex shrink-0 flex-wrap gap-2">
       <button type="button" class="btn btn-primary btn-sm" onclick={() => put(output)}>Put in message</button>
       <button type="button" class="btn btn-secondary btn-sm" onclick={() => copy(output)}>
         <Icon name="copy" size={14} /> {copied || "Copy"}

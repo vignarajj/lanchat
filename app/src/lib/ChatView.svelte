@@ -755,9 +755,10 @@
         {:else}
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
+          {@const block = (message.rich ?? typedCode(message.text))?.includes("<pre")}
           <div data-mid={message.id} class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
-              class="min-w-0 max-w-[82%] md:max-w-[68%] {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
+              class="min-w-0 {block ? 'max-w-[94%] md:max-w-[84%]' : 'max-w-[82%] md:max-w-[68%]'} {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
                 ? 'text-ink'
                 : out
                   ? 'bg-accent text-accent-ink'
@@ -1069,7 +1070,7 @@
             explaining = null;
           }}
         >
-          <Icon name="code" size={20} />
+          <Icon name="braces" size={20} />
         </button>
         {#if aiOffered}
           <button

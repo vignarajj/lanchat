@@ -60,7 +60,10 @@ curl -sk https://localhost:8443/health
 `AI_ORIGINS` is the operator's switch for bring-your-own-model AI assist
 (`docs/ROADMAP_0.7.md`). The person's browser calls the model directly, so this
 server never sees a draft, a key or an answer; the setting only lets the page
-make that call. Rules, checked when the server starts:
+make that call. When the model is on the person's own device, they can also ask
+it to explain a code block or text they pick, which may be someone else's
+message; the app refuses to do this with a cloud model. Rules, checked when the
+server starts:
 
 - an entry is an origin only: `scheme://host[:port]`, with no path, query,
   fragment, user name, password or wildcard;

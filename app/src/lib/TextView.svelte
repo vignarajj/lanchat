@@ -56,10 +56,10 @@
       </button>
     </div>
     <div class="min-h-0 flex-1 overflow-auto py-2">
-      <div class="text-lines {wrap ? 'text-wrap-lines' : ''}">
+      <div class="file-lines {wrap ? 'file-wrap' : ''}">
         {#each shown.lines as line, index (index)}
           {@const mark = diff ? diffLine(line) : ""}
-          <div class="text-line {mark ? `diff-${mark}` : ''}" data-n={index + 1}><span>{#if tokens}{#each tokens[index] ?? [] as token, at (at)}<span class={token.kind ? `tok-${token.kind}` : undefined}>{token.text}</span>{/each}{:else}{line}{/if}</span></div>
+          <div class="file-line {mark ? `diff-${mark}` : ''}" data-n={index + 1}><span>{#if tokens}{#each tokens[index] ?? [] as token, at (at)}<span class={token.kind ? `tok-${token.kind}` : undefined}>{token.text}</span>{/each}{:else}{line}{/if}</span></div>
         {/each}
       </div>
     </div>

@@ -25,6 +25,7 @@
   const visible = $derived(
     conversations.filter((c) => c.nick.toLowerCase().includes(filter.trim().toLowerCase())),
   );
+  const unmarked = (preview: string) => preview.replace(/```[\w+#.-]*|`/g, "").trim();
   const searching = $derived(kind === "chats" && filter.trim().length >= SEARCH_MIN);
   const names = $derived(new Map(conversations.map((c) => [c.id, c.nick])));
 </script>
@@ -79,7 +80,7 @@
               {#if conversation.draft}
                 <span class="font-semibold text-ink">Draft:</span> {conversation.draft}
               {:else}
-                {conversation.lastPreview || (isGroup ? "Group created" : "Say hello")}
+                {unmarked(conversation.lastPreview) || (isGroup ? "Group created" : "Say hello")}
               {/if}
             </span>
             {#if conversation.unread > 0}
@@ -115,7 +116,7 @@
       {/if}
     {/each}
     {#if searching && hits.length > 0}
-      <h2 class="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-faint uppercase">Messages</h2>
+      <h2 class="px-2.5 pt-3 pb-1 text-xs font-semibold text-ink-dim">Messages</h2>
       <ul>
         {#each hits as hit (hit.messageId)}
           <li>
