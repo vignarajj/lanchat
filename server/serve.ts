@@ -12,11 +12,21 @@ import { PROTOCOL_VERSION } from "./src/protocol.ts";
 import { serveStatic, startServer } from "./src/index.ts";
 import { LinkPreviewer } from "./src/link-preview.ts";
 import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
+import { AdminAuth } from "./src/admin.ts";
+import { runAdminCli, writePidFile } from "./src/admin-cli.ts";
+import { AdminStore, AdminStoreError } from "./src/admin-store.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
   process.env.LANCHAT_ROOT ??
   (path.basename(here) === "server" ? path.join(here, "..") : here);
+
+// Admin settings live here; keep it when moving to a new version.
+const dataDir = process.env.DATA_DIR ?? path.join(root, "data");
+
+if (process.argv[2] === "admin") {
+  process.exit(await runAdminCli(process.argv.slice(3), dataDir));
+}
 
 const port = Number(process.env.PORT ?? 8443);
 const certDir = process.env.CERT_DIR ?? path.join(root, "certs");
@@ -43,6 +53,19 @@ const cert = readFileSync(path.join(certDir, "cert.pem"));
 const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
 
+let adminStore: AdminStore;
+try {
+  adminStore = AdminStore.open(dataDir);
+} catch (error) {
+  if (error instanceof AdminStoreError) {
+    console.error(`[lanchat] ${error.message}`);
+    console.error(`[lanchat] restore that file from a backup, or erase it with: admin reset`);
+    process.exit(1);
+  }
+  throw error;
+}
+const auth = new AdminAuth(adminStore);
+
 const store = new RoomStore();
 const staticHandler = serveStatic(staticDir, { aiOrigins });
 const startedAt = Date.now();
@@ -53,6 +76,7 @@ const running = await startServer(store, {
   port,
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   roomDiscovery,
+  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`) },
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];
     if (url === "/health") {
@@ -94,7 +118,16 @@ for (const address of lanAddresses) {
   console.log(`[lanchat] on the LAN: https://${address}:${running.port}`);
 }
 
+console.log(
+  auth.isSetUp
+    ? `[lanchat] admin passcode set; settings in ${dataDir}`
+    : `[lanchat] no admin passcode yet: open https://localhost:${running.port} on this computer and choose Admin`,
+);
+
+const removePidFile = writePidFile(dataDir);
+
 const shutdown = async () => {
+  removePidFile();
   await running.stop();
   process.exit(0);
 };

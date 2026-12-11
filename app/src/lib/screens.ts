@@ -16,6 +16,7 @@ export const screens = {
   improveDraft: () => import("./ImproveDraft.svelte"),
   devTools: () => import("./DevTools.svelte"),
   explain: () => import("./ExplainPanel.svelte"),
+  admin: () => import("./AdminDialog.svelte"),
 };
 
 export function preloadScreens(): void {

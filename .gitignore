@@ -9,5 +9,6 @@ certs/
 .spike-chrome/
 
 release/
+/data/
 
 .idea/

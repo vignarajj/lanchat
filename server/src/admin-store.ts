@@ -1,0 +1,103 @@
+// What the admin sets (0.9), kept in one small file on the server. There is
+// no database: this file is the whole of the server's lasting state, and
+// deleting it is how an admin whose passcode is forgotten starts again.
+//
+// Messages and files never reach the server, so none are ever in here.
+
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export const ADMIN_FILE = "admin.json";
+
+/** A scrypt hash of the admin passcode with its own salt, both as hex. */
+export interface PasscodeHash {
+  salt: string;
+  hash: string;
+}
+
+export interface AdminData {
+  version: 1;
+  passcode?: PasscodeHash;
+}
+
+export class AdminStoreError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AdminStoreError";
+  }
+}
+
+const hex = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{16,256}$/.test(value);
+
+/** The stored data, or an error naming what is wrong with it. */
+export function parseAdminData(text: string): AdminData {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new AdminStoreError("it is not valid JSON");
+  }
+  if (!raw || typeof raw !== "object" || (raw as AdminData).version !== 1) {
+    throw new AdminStoreError("it is not a version 1 admin file");
+  }
+  const { passcode } = raw as AdminData;
+  if (passcode !== undefined && (!hex(passcode?.salt) || !hex(passcode?.hash))) {
+    throw new AdminStoreError("the passcode entry is damaged");
+  }
+  return { version: 1, ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}) };
+}
+
+export class AdminStore {
+  private written = "";
+
+  private constructor(
+    /** Null keeps everything in memory (tests). */
+    readonly file: string | null,
+    public data: AdminData,
+  ) {}
+
+  static memory(): AdminStore {
+    return new AdminStore(null, { version: 1 });
+  }
+
+  /**
+   * Read `dir`/admin.json; a missing file is a fresh server. A damaged one
+   * throws, so that a server never starts blank over what it could not read.
+   */
+  static open(dir: string): AdminStore {
+    const file = path.join(dir, ADMIN_FILE);
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return new AdminStore(file, { version: 1 });
+      throw new AdminStoreError(`${file} cannot be read: ${(error as Error).message}`);
+    }
+    try {
+      const store = new AdminStore(file, parseAdminData(text));
+      store.written = JSON.stringify(store.data);
+      return store;
+    } catch (error) {
+      throw new AdminStoreError(`${file} cannot be used: ${(error as Error).message}`);
+    }
+  }
+
+  /** Write the data if it changed: a temporary file first, then renamed over. */
+  save(): void {
+    const next = JSON.stringify(this.data);
+    if (!this.file || next === this.written) return;
+    mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    const temp = `${this.file}.tmp`;
+    writeFileSync(temp, `${next}\n`, { mode: 0o600 });
+    chmodSync(temp, 0o600); // an old temporary file keeps its own mode
+    renameSync(temp, this.file);
+    this.written = next;
+  }
+
+  /** Forget everything, on disk too. */
+  reset(): void {
+    this.data = { version: 1 };
+    this.written = "";
+    if (this.file) rmSync(this.file, { force: true });
+  }
+}

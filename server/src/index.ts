@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { createCompressor, isCompressible, pickEncoding } from "./compress.ts";
 import { RoomStore, type PendingRequest, type Room } from "./rooms.ts";
+import { handleAdmin, isAdminRequest, type AdminHttpOptions } from "./admin-http.ts";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "./link-preview.ts";
 import {
   DISCOVERY_BATCH_MS,
@@ -274,6 +275,8 @@ export interface ServerOptions {
    * `room-visible`, so nothing about any room is ever shown to non-members.
    */
   roomDiscovery?: boolean;
+  /** Admin sign-in and settings (0.9). Absent: no admin, anyone makes rooms. */
+  admin?: AdminHttpOptions;
 }
 
 export interface RunningServer {
@@ -313,6 +316,17 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           "cache-control": "no-store",
         });
         res.end(JSON.stringify({ addresses: (options.lanAddresses ?? hostLanAddresses)() }));
+        return;
+      }
+      if (isAdminRequest(req)) {
+        // Without an admin there is still a config to answer, so the app
+        // never takes its own page for one.
+        if (!options.admin) {
+          res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "application/json", "cache-control": "no-store" });
+          res.end(JSON.stringify({ admin: false }));
+          return;
+        }
+        void handleAdmin(req, res, { ...options.admin, originAllowed, headers: SECURITY_HEADERS });
         return;
       }
       staticHandler(req, res);

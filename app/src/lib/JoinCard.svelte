@@ -10,6 +10,9 @@
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
+  import LoadFailed from "./LoadFailed.svelte";
+  import { admin } from "./admin.svelte.ts";
+  import { screens } from "./screens.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
 
   let {
@@ -45,6 +48,9 @@
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
   let url = $state(defaultUrl);
+  let showAdmin = $state(false);
+  // The server being typed under Advanced is asked about once it is complete.
+  untrack(() => void admin.refresh(url));
   // An invite link (QR code) carries the room code: fill it in, but still
   // let the person check their name and press Join themselves.
   const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
@@ -331,6 +337,7 @@
             id="url"
             class="field font-mono text-sm"
             bind:value={url}
+            onchange={() => admin.refresh(url)}
             spellcheck="false"
           />
           {#if stateDetail && phase !== "online"}
@@ -339,5 +346,18 @@
         </div>
       </details>
     </form>
+    {#if admin.config?.admin}
+      <button type="button" class="btn btn-ghost btn-sm mx-auto mt-4" onclick={() => (showAdmin = true)}>
+        <Icon name="shield" size={14} /> {admin.signedIn ? "Admin (signed in)" : "Admin"}
+      </button>
+    {/if}
   </div>
 </div>
+
+{#if showAdmin}
+  {#await screens.admin() then m}
+    <m.default serverUrl={url.trim()} onclose={() => (showAdmin = false)} />
+  {:catch}
+    <LoadFailed />
+  {/await}
+{/if}

@@ -7,6 +7,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RoomStore } from "./src/rooms.ts";
 import { startServer } from "./src/index.ts";
+import { AdminAuth } from "./src/admin.ts";
+import { writePidFile } from "./src/admin-cli.ts";
+import { AdminStore } from "./src/admin-store.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(here, "..");
@@ -24,7 +27,22 @@ const devOrigins = (["localhost", ...Object.keys(networkInterfaces())
   .map((iface) => iface?.address)]
 ).map((host) => `https://${host}:5174`);
 
-const running = await startServer(new RoomStore(), { key, cert, port: 8443, allowedOrigins: devOrigins });
+const dataDir = process.env.DATA_DIR ?? path.join(repoRoot, "data");
+const auth = new AdminAuth(AdminStore.open(dataDir));
+const running = await startServer(new RoomStore(), {
+  key,
+  cert,
+  port: 8443,
+  allowedOrigins: devOrigins,
+  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`) },
+});
+const removePidFile = writePidFile(dataDir);
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    removePidFile();
+    process.exit(0);
+  });
+}
 
 const lanAddresses = Object.values(networkInterfaces())
   .flat()

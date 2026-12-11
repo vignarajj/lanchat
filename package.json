@@ -18,6 +18,7 @@
     "check": "vitest run && tsc --noEmit",
     "gen:certs": "bash scripts/gen-certs.sh",
     "start": "tsx server/serve.ts",
+    "admin": "tsx server/serve.ts admin",
     "package": "node scripts/package.mjs",
     "licenses:report": "node scripts/licenses.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
