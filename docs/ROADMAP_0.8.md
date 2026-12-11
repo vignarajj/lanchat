@@ -167,7 +167,7 @@ release, a push.
 | Phase | Work item | Status | Commit |
 |---|---|---|---|
 | 0 | Baseline and plan | Done | this commit |
-| 1 | Copy and wrap | Not Started | |
+| 1 | Copy and wrap | Done | `feat(chat): copy and wrap code blocks` |
 | 2 | Fences and backticks | Not Started | |
 | 3 | Long paste | Not Started | |
 | 4 | File preview | Not Started | |

@@ -19,6 +19,7 @@
   import { canSave, fileState } from "./file-label.ts";
   import Composer from "./Composer.svelte";
   import { renderRich } from "./rich.ts";
+  import { codeBlocks } from "./code-blocks.ts";
   import { validRich, validText } from "./wire.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
@@ -654,7 +655,7 @@
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
           <div class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
-              class="max-w-[82%] md:max-w-[68%] {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
+              class="min-w-0 max-w-[82%] md:max-w-[68%] {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
                 ? 'text-ink'
                 : out
                   ? 'bg-accent text-accent-ink'
@@ -672,7 +673,7 @@
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
                 {#if message.rich}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap">{@html formattedHtml(message.rich)}</div>
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={formattedHtml(message.rich)}></div>
                 {:else}
                 <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a

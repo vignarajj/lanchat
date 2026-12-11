@@ -579,6 +579,22 @@ body {
   font-size: 0.85em;
   white-space: pre-wrap;
 }
+.rich .code-block { margin: 0.25rem 0; min-width: 0; }
+.rich .code-block pre { margin: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.rich pre.code-nowrap { white-space: pre; overflow-x: auto; }
+.code-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  padding: 0.125rem 0.25rem;
+  white-space: nowrap;
+}
+.code-btn { border-radius: 0.375rem; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 600; cursor: pointer; }
+.code-btn:hover, .code-btn:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); }
+.code-btn[data-code="wrap"][aria-pressed="false"] { opacity: 0.6; }
+@media (pointer: coarse) { .code-btn { min-height: 2rem; padding-inline: 0.75rem; } }
 .rich a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .rich [data-align="center"] { text-align: center; }
 .rich [data-align="right"] { text-align: right; }

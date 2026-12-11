@@ -8,6 +8,7 @@ updating: deleting a room and the list of past members need the new server.
 
 ### New
 
+- **Code blocks:** each has **Copy** and a **Wrap** switch.
 - **Formatted messages:** a formatting bar above the message box with bold,
   italic, underline, strikethrough, heading, lists, quote, code, alignment and
   links. Receivers clean the formatting before showing it. Older copies of the
