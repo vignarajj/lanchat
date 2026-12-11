@@ -43,8 +43,9 @@ describe("sticker wire format", () => {
 });
 
 describe("built-in stickers", () => {
-  it("ships two original packs with unique ids, names and self-contained SVG", () => {
-    expect(STICKER_PACKS.map((p) => p.id)).toEqual(["faces", "notes"]);
+  it("ships three original packs with unique ids, names and self-contained SVG", () => {
+    expect(STICKER_PACKS.map((p) => p.id)).toEqual(["faces", "notes", "work"]);
+    expect(STICKER_PACKS.map((p) => p.stickers.length)).toEqual([24, 24, 12]);
     for (const pack of STICKER_PACKS) {
       expect(pack.stickers.length).toBeGreaterThanOrEqual(8);
       expect(new Set(pack.stickers.map((s) => s.id)).size).toBe(pack.stickers.length);

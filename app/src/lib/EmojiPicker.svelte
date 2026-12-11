@@ -27,6 +27,8 @@
     type EmojiEntry,
   } from "./emoji.ts";
   import { MAX_CUSTOM_STICKERS, STICKER_PACKS, customSticker } from "./stickers.ts";
+  import { NOTE_COLORS, NOTE_TEXT_MAX, makeNoteData } from "./note-sticker.ts";
+  import { randomId } from "./profile.ts";
   import StickerView from "./StickerView.svelte";
   import Icon from "./Icon.svelte";
 
@@ -61,6 +63,24 @@
   let addError = $state("");
   let fileInput = $state<HTMLInputElement | null>(null);
   let panel = $state<HTMLDivElement | null>(null);
+  let writing = $state(false);
+  let noteText = $state("");
+  let noteFill = $state<string>(NOTE_COLORS[0].fill);
+  let noteError = $state("");
+
+  /** Open the note box and put the cursor in it. */
+  const focusNote = (input: HTMLInputElement): void => input.focus({ preventScroll: true });
+
+  function sendNote(event: SubmitEvent): void {
+    event.preventDefault();
+    if (noteText.trim() === "") return;
+    try {
+      onsticker(customSticker(randomId(), makeNoteData(noteText, noteFill)));
+      noteText = "";
+    } catch (error) {
+      noteError = error instanceof Error ? error.message : String(error);
+    }
+  }
 
   /** What the picker shows for an emoji: in the tone this person chose for it. */
   function shown(entry: EmojiEntry): EmojiEntry {
@@ -389,7 +409,51 @@
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto p-2" role="tabpanel" aria-label="Stickers">
       {#if currentPack}
+        {#if currentPack.id === "notes" && writing}
+          <form class="mb-2 space-y-2 rounded-xl border border-line p-2" onsubmit={sendNote}>
+            <div class="flex gap-2">
+              <input
+                class="field min-h-9 min-w-0 flex-1 text-sm"
+                aria-label="Your note"
+                placeholder="Write your own note"
+                maxlength={NOTE_TEXT_MAX}
+                autocomplete="off"
+                bind:value={noteText}
+                use:focusNote
+                oninput={() => (noteError = "")}
+              />
+              <button type="submit" class="btn btn-primary btn-sm" disabled={noteText.trim() === ""}>Send</button>
+            </div>
+            <div class="flex gap-1.5" role="group" aria-label="Note colour">
+              {#each NOTE_COLORS as color (color.fill)}
+                <button
+                  type="button"
+                  class="size-7 rounded-full border-2 transition {noteFill === color.fill ? 'border-ink' : 'border-transparent'}"
+                  style="background: {color.fill}"
+                  aria-label={color.name}
+                  aria-pressed={noteFill === color.fill}
+                  onclick={() => (noteFill = color.fill)}
+                ></button>
+              {/each}
+            </div>
+            {#if noteError}
+              <p class="text-xs text-bad" role="alert">{noteError}</p>
+            {/if}
+          </form>
+        {/if}
         <div class="grid grid-cols-4 gap-1.5">
+          {#if currentPack.id === "notes"}
+            <button
+              type="button"
+              class="grid aspect-square place-content-center justify-items-center gap-1 rounded-xl border border-dashed border-line text-xs text-ink-dim transition hover:border-ink-faint hover:text-ink"
+              aria-label="Write your own note"
+              aria-expanded={writing}
+              onclick={() => (writing = !writing)}
+            >
+              <Icon name="edit" size={20} />
+              Write
+            </button>
+          {/if}
           {#each currentPack.stickers as item (item.id)}
             <button
               type="button"
