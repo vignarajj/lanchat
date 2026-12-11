@@ -19,6 +19,7 @@ import type {
   StatusRecord,
 } from "./storage.ts";
 import { Messenger, type RemotePeer } from "./messaging.ts";
+import { apiBase, loadAdminToken } from "./admin-api.ts";
 import { fileLimits, isPhone } from "./device.ts";
 import { createFileStore, sweepFiles, type FileStore } from "./file-store.ts";
 import {
@@ -300,7 +301,7 @@ export class LanChatSession {
       }
       if (code === "not-owner" || code === "bad-request") {
         // A refused room-control request: tell the person, keep the session.
-        this.notice(code === "not-owner" ? "Only the room owner can change that." : "The room server refused that change.");
+        this.notice(code === "not-owner" ? "Only the admin can change that." : "The room server refused that change.");
         return;
       }
       this.error = { code, message };
@@ -841,7 +842,8 @@ export class LanChatSession {
     if (this.announcements) this.announcements.room = roomCode;
     await this.roomReady;
     const code = passcode?.trim();
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit, didCreate(roomCode));
+    const adminToken = loadAdminToken(apiBase(url) ?? "");
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit, didCreate(roomCode), adminToken || undefined);
     this.emit();
   }
 

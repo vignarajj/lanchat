@@ -1,8 +1,13 @@
 // In-memory room store.
 //
 // Rooms are signaling boundaries only: the store tracks roster membership and
-// routes relay frames. Nothing here is persisted; a server restart loses every
-// room, which the plan accepts (local browser history is authoritative).
+// routes relay frames. Local browser history is authoritative for what was
+// said.
+//
+// Without an admin, nothing here is kept: a server restart loses every room.
+// With one (0.9, `manage`), only the admin makes rooms, so they are saved and
+// stay until the admin deletes them. Owner controls then belong to whoever is
+// signed in as admin, and never pass to a member.
 //
 // Room controls (0.5 phase 2) live here too, because the server is the only
 // place that can enforce them: the creator owns the room, the owner can lock
@@ -37,6 +42,29 @@ const DELETED_MAX = 1000;
 /** How many past joiners a room names. */
 const PEOPLE_MAX = 50;
 
+/** How many members a saved room remembers; the longest-standing go first. */
+const MEMBERS_MAX = 200;
+
+/** A room as it is kept on disk for a server with an admin. */
+export interface SavedRoom {
+  code: string;
+  name?: string;
+  visible: boolean;
+  locked: boolean;
+  /** SHA-256 of the room passcode, as hex. */
+  passcodeHash?: string;
+  members: string[];
+  removed: string[];
+  people: [string, string][];
+}
+
+export interface Managed {
+  rooms: SavedRoom[];
+  /** Is this the token of an admin who is signed in right now? */
+  isAdmin: (token: string) => boolean;
+  save: (rooms: SavedRoom[]) => void;
+}
+
 export interface RoomPeer extends PeerInfo {
   /** Persistent browser-profile id, when the client supplied one. */
   pid?: string;
@@ -44,6 +72,8 @@ export interface RoomPeer extends PeerInfo {
   alive: boolean;
   /** Store-clock time of this join: the longest-present member inherits ownership. */
   joinedAt: number;
+  /** The admin sign-in this connection joined with. */
+  adminToken?: string;
 }
 
 export interface Room {
@@ -152,6 +182,8 @@ export class RoomStore {
   private denied = new Map<string, number>();
   /** Request times per remote address, for the per-address limit. */
   private requestTimes = new Map<string, number[]>();
+  /** Set when the server has an admin. */
+  private managed: Managed | undefined;
 
   constructor(
     private readonly now: () => number = () => Date.now(),
@@ -160,10 +192,95 @@ export class RoomStore {
     private readonly options: { requestsPerAddress?: number } = {},
   ) {}
 
+  /** From now on only `createRoom` makes rooms, and they are saved. */
+  manage(managed: Managed): void {
+    this.managed = managed;
+    for (const saved of managed.rooms) {
+      const room = this.blank(saved.code);
+      Object.assign(room, {
+        visible: saved.visible,
+        locked: saved.locked,
+        members: new Set(saved.members),
+        removed: new Set(saved.removed),
+        people: new Map(saved.people),
+        ...(saved.name !== undefined ? { name: saved.name } : {}),
+        ...(saved.passcodeHash !== undefined ? { passcodeHash: Buffer.from(saved.passcodeHash, "hex") } : {}),
+      });
+      this.rooms.set(room.code, room);
+    }
+  }
+
+  private save(): void {
+    this.managed?.save(
+      [...this.rooms.values()].map((room) => ({
+        code: room.code,
+        ...(room.name !== undefined ? { name: room.name } : {}),
+        visible: room.visible,
+        locked: room.locked,
+        ...(room.passcodeHash !== undefined ? { passcodeHash: room.passcodeHash.toString("hex") } : {}),
+        members: [...room.members].slice(-MEMBERS_MAX),
+        removed: [...room.removed],
+        people: [...room.people],
+      })),
+    );
+  }
+
+  private blank(code: string): Room {
+    return {
+      code,
+      peers: new Map(),
+      locked: false,
+      members: new Set(),
+      people: new Map(),
+      removed: new Set(),
+      visible: false,
+      listingId: randomBytes(8).toString("hex"),
+      admitted: new Map(),
+    };
+  }
+
+  /** A signed-in admin's connection, on a server that has an admin. */
+  private isAdminPeer(peer: RoomPeer): boolean {
+    return peer.adminToken !== undefined && this.managed?.isAdmin(peer.adminToken) === true;
+  }
+
   /**
-   * Join an existing room by code. Codes are minted out of band (the creator
-   * reads one off the spike page), so there is deliberately no
-   * "create empty room" here — the first peer always creates it and owns it.
+   * The admin makes a room: with the code given (to bring back one people
+   * already use), or a new one.
+   */
+  createRoom(
+    code?: string,
+    name?: string,
+  ): { ok: true; room: Room } | { ok: false; code: "bad-code" | "bad-request" | "room-exists" | "room-capacity"; message: string } {
+    if (code !== undefined && !validRoomCode(code)) {
+      return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
+    }
+    if (name !== undefined && !validRoomName(name)) {
+      return { ok: false, code: "bad-request", message: `room name must be 1–${ROOM_NAME_MAX} characters` };
+    }
+    if (code !== undefined && this.rooms.has(code)) {
+      return { ok: false, code: "room-exists", message: "there is already a room with that code" };
+    }
+    if (this.rooms.size >= MAX_ROOMS) return { ok: false, code: "room-capacity", message: "too many rooms" };
+    let fresh = code ?? this.roomId();
+    while (code === undefined && this.rooms.has(fresh)) fresh = this.roomId();
+    const room = this.blank(fresh);
+    if (name !== undefined) room.name = name.trim();
+    this.deleted.delete(fresh);
+    this.rooms.set(fresh, room);
+    this.save();
+    return { ok: true, room };
+  }
+
+  /** Rooms with a connection that joined as admin: their state changes when a sign-in ends. */
+  roomsWithAdmins(): Room[] {
+    return [...this.rooms.values()].filter((room) => [...room.peers.values()].some((peer) => peer.adminToken !== undefined));
+  }
+
+  /**
+   * Join an existing room by code. Without an admin, the first person to
+   * arrive with a new code creates the room and owns it; with one, an unknown
+   * code is refused (see createRoom).
    *
    * Duplicate-tab policy (plan §9 1.2): a second join with the same nick
    * evicts the older session instead of failing — the newer tab wins, the
@@ -182,7 +299,7 @@ export class RoomStore {
     id: string,
     nick: string,
     pid?: string,
-    options: { passcode?: string; address?: string; admit?: string; creator?: boolean } = {},
+    options: { passcode?: string; address?: string; admit?: string; creator?: boolean; adminToken?: string } = {},
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
@@ -191,15 +308,19 @@ export class RoomStore {
       return { ok: false, code: "room-deleted", message: "the room owner deleted this room" };
     }
     const key = identityKey(nick, pid);
+    // The admin comes in whatever the room's controls say.
+    const admin = options.adminToken !== undefined && this.managed?.isAdmin(options.adminToken) === true;
     let room = this.rooms.get(code);
     // Everyone left and nothing keeps the room: it is gone, so the next joiner
     // starts it afresh.
     if (room && this.dropIfOver(room)) room = undefined;
     if (room) {
-      if (room.removed.has(key)) {
+      if (admin) {
+        room.removed.delete(key);
+      } else if (room.removed.has(key)) {
         return { ok: false, code: "removed", message: "the room owner removed you from this room" };
       }
-      if (!room.members.has(key)) {
+      if (!admin && !room.members.has(key)) {
         if (room.locked) {
           return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
         }
@@ -211,22 +332,13 @@ export class RoomStore {
         }
       }
     } else {
+      if (this.managed) return { ok: false, code: "no-room", message: "there is no room with that code" };
       if (this.rooms.size >= MAX_ROOMS) {
         return { ok: false, code: "room-capacity", message: "too many active rooms" };
       }
-      room = {
-        code,
-        peers: new Map(),
-        ownerKey: key,
-        ownerNick: nick,
-        locked: false,
-        members: new Set(),
-        people: new Map(),
-        removed: new Set(),
-        visible: false,
-        listingId: randomBytes(8).toString("hex"),
-        admitted: new Map(),
-      };
+      room = this.blank(code);
+      room.ownerKey = key;
+      room.ownerNick = nick;
       this.rooms.set(code, room);
     }
     let evictedId: string | undefined;
@@ -242,7 +354,14 @@ export class RoomStore {
       return { ok: false, code: "room-full", message: "room already has 5 peers" };
     }
     room.emptiedAt = undefined;
-    room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
+    room.peers.set(id, {
+      id,
+      nick,
+      ...(pid !== undefined ? { pid } : {}),
+      alive: true,
+      joinedAt: this.now(),
+      ...(admin ? { adminToken: options.adminToken } : {}),
+    });
     room.members.add(key);
     if (pid !== undefined) {
       room.people.delete(pid);
@@ -250,12 +369,15 @@ export class RoomStore {
       if (room.people.size > PEOPLE_MAX) room.people.delete(room.people.keys().next().value!);
     }
     room.admitted.delete(key);
-    if (options.creator) room.creatorKey ??= key;
-    if (room.creatorKey === key) room.ownerKey = key;
-    if (room.ownerKey === key) {
-      room.ownerLeftAt = undefined;
-      room.ownerNick = nick;
+    if (!this.managed) {
+      if (options.creator) room.creatorKey ??= key;
+      if (room.creatorKey === key) room.ownerKey = key;
+      if (room.ownerKey === key) {
+        room.ownerLeftAt = undefined;
+        room.ownerNick = nick;
+      }
     }
+    this.save();
     const roster: PeerInfo[] = this.liveRoster(room);
     return evictedId
       ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
@@ -456,6 +578,7 @@ export class RoomStore {
 
   /** Start the owner's grace period when their last connection goes. */
   private noteOwnerLeft(room: Room, peer: RoomPeer): void {
+    if (this.managed) return;
     if (room.ownerKey !== identityKey(peer.nick, peer.pid)) return;
     if (this.ownerPeer(room)) return; // another tab of the owner is still here
     room.ownerLeftAt ??= this.now();
@@ -489,7 +612,8 @@ export class RoomStore {
 
   private ownerPeer(room: Room): RoomPeer | undefined {
     for (const peer of room.peers.values()) {
-      if (peer.alive && identityKey(peer.nick, peer.pid) === room.ownerKey) return peer;
+      if (!peer.alive) continue;
+      if (this.managed ? this.isAdminPeer(peer) : identityKey(peer.nick, peer.pid) === room.ownerKey) return peer;
     }
     return undefined;
   }
@@ -513,21 +637,27 @@ export class RoomStore {
       return { ok: false, code: "bad-request", message: `room name must be 1–${ROOM_NAME_MAX} characters` };
     }
     const owned = this.ownedBy(id);
-    if (owned.ok) owned.room.name = name === null ? undefined : name.trim();
+    if (owned.ok) {
+      owned.room.name = name === null ? undefined : name.trim();
+      this.save();
+    }
     return owned;
   }
 
   /** Owner lists or unlists the room. A room with no name is listed under the default one. */
   setVisible(id: string, visible: boolean): ControlResult {
     const owned = this.ownedBy(id);
-    if (owned.ok) owned.room.visible = visible;
+    if (owned.ok) {
+      owned.room.visible = visible;
+      this.save();
+    }
     return owned;
   }
 
   /** The name a listed room shows: the owner's choice, else "<owner nick>'s room". */
   displayName(room: Room): string {
     if (room.name !== undefined) return room.name;
-    const fallback = `${room.ownerNick ?? "Someone"}'s room`;
+    const fallback = this.managed ? "Unnamed room" : `${room.ownerNick ?? "Someone"}'s room`;
     return [...fallback].slice(0, ROOM_NAME_MAX).join("");
   }
 
@@ -557,7 +687,8 @@ export class RoomStore {
   private ownedBy(id: string): ControlResult {
     const hit = this.find(id);
     if (!hit) return { ok: false, code: "not-in-room", message: "you are not in a room" };
-    if (this.ownerPeer(hit.room)?.id !== id) {
+    const owner = this.managed ? this.isAdminPeer(hit.peer) : this.ownerPeer(hit.room)?.id === id;
+    if (!owner) {
       return { ok: false, code: "not-owner", message: "only the room owner can do that" };
     }
     return { ok: true, room: hit.room };
@@ -573,12 +704,16 @@ export class RoomStore {
     this.deleted.add(owned.room.code);
     if (this.deleted.size > DELETED_MAX) this.deleted.delete(this.deleted.values().next().value!);
     this.forget(owned.room.code);
+    this.save();
     return owned;
   }
 
   setLocked(id: string, locked: boolean): ControlResult {
     const owned = this.ownedBy(id);
-    if (owned.ok) owned.room.locked = locked;
+    if (owned.ok) {
+      owned.room.locked = locked;
+      this.save();
+    }
     return owned;
   }
 
@@ -587,7 +722,10 @@ export class RoomStore {
       return { ok: false, code: "bad-request", message: "passcode must be 4–32 characters" };
     }
     const owned = this.ownedBy(id);
-    if (owned.ok) owned.room.passcodeHash = passcode === null ? undefined : hashPasscode(passcode);
+    if (owned.ok) {
+      owned.room.passcodeHash = passcode === null ? undefined : hashPasscode(passcode);
+      this.save();
+    }
     return owned;
   }
 
@@ -603,11 +741,12 @@ export class RoomStore {
       return { ok: false, code: "unknown-peer", message: "no such peer" };
     }
     const key = identityKey(target.nick, target.pid);
-    if (key === owned.room.ownerKey) return { ok: false, code: "unknown-peer", message: "no such peer" };
+    if (key === owned.room.ownerKey || this.isAdminPeer(target)) return { ok: false, code: "unknown-peer", message: "no such peer" };
     owned.room.removed.add(key);
     owned.room.members.delete(key);
     if (target.pid !== undefined) owned.room.people.delete(target.pid);
     owned.room.peers.delete(targetId);
+    this.save();
     return owned;
   }
 
@@ -666,7 +805,8 @@ export class RoomStore {
 
   /** Forget an empty room, unless it has settings and was only just left. */
   private dropIfOver(room: Room): boolean {
-    if (room.peers.size > 0) return false;
+    // A room the admin made stays until the admin deletes it.
+    if (this.managed || room.peers.size > 0) return false;
     room.emptiedAt ??= this.now();
     const hasSettings =
       room.locked || room.passcodeHash !== undefined || room.visible || room.name !== undefined || room.removed.size > 0;

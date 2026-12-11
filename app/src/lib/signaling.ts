@@ -182,6 +182,7 @@ export class SignalingClient {
     passcode?: string,
     admit?: string,
     creator = false,
+    admin?: string,
   ): void {
     this.url = url;
     this.room = room;
@@ -190,6 +191,7 @@ export class SignalingClient {
     this.passcode = passcode;
     this.admit = admit;
     this.creator = creator;
+    this.admin = admin;
     this.stopped = false;
     this.attempt = 0;
     this.setState("connecting");
@@ -206,10 +208,12 @@ export class SignalingClient {
   private admit: string | undefined;
   /** This browser made the room; said on every join, reconnects included. */
   private creator = false;
+  /** This tab's admin sign-in, so the room treats us as its admin. */
+  private admin: string | undefined;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit, this.creator);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit, this.creator, this.admin);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -288,6 +292,7 @@ export class SignalingClient {
           ...(this.passcode !== undefined ? { passcode: this.passcode } : {}),
           ...(this.admit !== undefined ? { admit: this.admit } : {}),
           ...(this.creator ? { creator: true } : {}),
+          ...(this.admin ? { admin: this.admin } : {}),
         }),
       );
     });

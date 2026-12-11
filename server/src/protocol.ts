@@ -31,6 +31,8 @@ export interface JoinMessage {
   admit?: string;
   /** This browser made the room, so it owns it whenever it is here. */
   creator?: boolean;
+  /** Admin sign-in token (0.9): in this room, with the owner's controls. */
+  admin?: string;
 }
 
 export interface LeaveMessage {
@@ -259,7 +261,7 @@ export type ServerMessage =
   | RequestDeniedMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const ROOM_CODE_LENGTH = 6;
 /** A-Z and 2-9: unambiguous when read aloud or scribbled on paper. */
@@ -345,6 +347,7 @@ export const FATAL_JOIN_ERRORS = [
   "passcode-locked-out",
   "removed",
   "room-deleted",
+  "no-room",
 ] as const;
 
 export function validPasscode(passcode: unknown): passcode is string {
@@ -406,6 +409,9 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         return null;
       }
       if (join.creator !== undefined && typeof join.creator !== "boolean") return null;
+      if (join.admin !== undefined && (typeof join.admin !== "string" || join.admin.length === 0 || join.admin.length > 128)) {
+        return null;
+      }
       return {
         type: "join",
         room: join.room,
@@ -415,6 +421,7 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
         ...(join.creator ? { creator: true } : {}),
         ...(join.admit !== undefined ? { admit: join.admit } : {}),
+        ...(join.admin !== undefined ? { admin: join.admin } : {}),
       };
     }
     case "room-lock": {

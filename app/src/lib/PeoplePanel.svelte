@@ -11,6 +11,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import { carriesFiles, filesFrom } from "./send-files.ts";
+  import { admin } from "./admin.svelte.ts";
 
   let {
     peers,
@@ -71,6 +72,8 @@
   const others = $derived(peers.filter((p) => p.id !== selfId));
   const onlineCount = $derived(others.filter((p) => channelStates[p.id] === "open").length);
   const isOwner = $derived(roomState.owner !== null && roomState.owner === selfId);
+  // On a server with an admin, the room's owner is the admin.
+  const ownerWord = $derived(admin.config?.admin ? "Admin" : "Room owner");
   const ownerName = $derived.by(() => {
     const owner = roomState.owner;
     if (owner === null) return "";
@@ -175,7 +178,7 @@
       </span>
       {#if ownerName}
         <span class="mt-1 flex items-center gap-1 text-xs text-ink-dim">
-          <Icon name="crown" size={13} /> Room owner: {ownerName}
+          <Icon name="crown" size={13} /> {ownerWord}: {ownerName}
         </span>
       {/if}
     </span>
@@ -207,10 +210,10 @@
           <span class="truncate font-semibold">{selfNick}</span>
           <span class="shrink-0 text-xs text-ink-dim">(you)</span>
           {#if isOwner}
-            <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+            <span class="shrink-0 text-ink-dim" title={ownerWord} aria-label={ownerWord}><Icon name="crown" size={14} /></span>
           {/if}
         </span>
-        <span class="block text-xs text-ink-dim">{isOwner ? "Room owner" : "This device"}</span>
+        <span class="block text-xs text-ink-dim">{isOwner ? ownerWord : "This device"}</span>
       </span>
     </li>
     {#each others as peer (peer.id)}
@@ -237,7 +240,7 @@
           <span class="flex items-center gap-1.5">
             <span class="truncate font-semibold">{profile?.nick ?? peer.nick}</span>
             {#if peer.id === roomState.owner}
-              <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+              <span class="shrink-0 text-ink-dim" title={ownerWord} aria-label={ownerWord}><Icon name="crown" size={14} /></span>
             {/if}
           </span>
           <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
@@ -317,7 +320,7 @@
         <Icon name="crown" size={18} /> Room controls
       </h2>
       <p class="mt-1 text-xs text-ink-dim">
-        You're the room owner, so you decide who comes in. People already here can always come back.
+        You're the {ownerWord.toLowerCase()}, so you decide who comes in. People already here can always come back.
       </p>
 
       <div class="mt-4 flex items-center gap-3">

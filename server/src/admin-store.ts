@@ -6,6 +6,8 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { validRoomCode, validRoomName } from "./protocol.ts";
+import type { SavedRoom } from "./rooms.ts";
 
 export const ADMIN_FILE = "admin.json";
 
@@ -18,6 +20,7 @@ export interface PasscodeHash {
 export interface AdminData {
   version: 1;
   passcode?: PasscodeHash;
+  rooms?: SavedRoom[];
 }
 
 export class AdminStoreError extends Error {
@@ -28,6 +31,25 @@ export class AdminStoreError extends Error {
 }
 
 const hex = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{16,256}$/.test(value);
+
+const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === "string");
+
+function savedRoom(value: unknown): SavedRoom {
+  const room = value as SavedRoom;
+  const ok =
+    !!room &&
+    validRoomCode(room.code) &&
+    (room.name === undefined || validRoomName(room.name)) &&
+    typeof room.visible === "boolean" &&
+    typeof room.locked === "boolean" &&
+    (room.passcodeHash === undefined || hex(room.passcodeHash)) &&
+    strings(room.members) &&
+    strings(room.removed) &&
+    Array.isArray(room.people) &&
+    room.people.every((entry) => strings(entry) && entry.length === 2);
+  if (!ok) throw new AdminStoreError("a saved room is damaged");
+  return room;
+}
 
 /** The stored data, or an error naming what is wrong with it. */
 export function parseAdminData(text: string): AdminData {
@@ -44,7 +66,13 @@ export function parseAdminData(text: string): AdminData {
   if (passcode !== undefined && (!hex(passcode?.salt) || !hex(passcode?.hash))) {
     throw new AdminStoreError("the passcode entry is damaged");
   }
-  return { version: 1, ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}) };
+  const { rooms } = raw as AdminData;
+  if (rooms !== undefined && !Array.isArray(rooms)) throw new AdminStoreError("the room list is damaged");
+  return {
+    version: 1,
+    ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}),
+    ...(rooms ? { rooms: rooms.map(savedRoom) } : {}),
+  };
 }
 
 export class AdminStore {

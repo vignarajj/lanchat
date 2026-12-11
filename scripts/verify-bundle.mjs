@@ -20,7 +20,7 @@ await check("health", async () => {
   const res = await fetch(`${base}/health`);
   if (!res.ok) throw new Error(`status ${res.status}`);
   const body = await res.json();
-  if (!body.ok || !body.version || body.protocol !== 1) throw new Error(JSON.stringify(body));
+  if (!body.ok || !body.version || body.protocol !== 2) throw new Error(JSON.stringify(body));
 });
 
 let assetPath = "";
@@ -55,6 +55,14 @@ await check("spa-fallback", async () => {
   const res = await fetch(`${base}/room/ABC123`);
   if (!res.ok) throw new Error(`status ${res.status}`);
   if (!(await res.text()).includes("<div id=\"app\">")) throw new Error("not the app shell");
+});
+
+await check("admin", async () => {
+  const res = await fetch(`${base}/config`);
+  const body = await res.json();
+  if (!res.ok || body.admin !== true) throw new Error(JSON.stringify(body));
+  const room = await fetch(`${base}/admin/rooms`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  if (room.status !== 401) throw new Error(`making a room without signing in gave ${room.status}`);
 });
 
 await check("certificate", async () => {

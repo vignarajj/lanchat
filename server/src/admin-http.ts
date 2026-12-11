@@ -5,9 +5,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import type { AdminAuth, AdminResult } from "./admin.ts";
+import type { RoomStore } from "./rooms.ts";
 
 export const CONFIG_PATH = "/config";
 export const ADMIN_PREFIX = "/admin/";
+const ROOMS_PATH = "/admin/rooms";
 /** Largest request body: room settings, later a small logo. */
 const BODY_MAX = 100_000;
 
@@ -88,6 +90,10 @@ const STATUS: Record<string, number> = {
   locked: 429,
   "not-set-up": 409,
   "already-set-up": 409,
+  "bad-code": 400,
+  "bad-request": 400,
+  "room-exists": 409,
+  "room-capacity": 409,
 };
 
 function unwrap(result: AdminResult): { token: string } {
@@ -103,6 +109,9 @@ export interface AdminHttpContext extends AdminHttpOptions {
   /** The origin rule the signaling socket uses. */
   originAllowed: (req: IncomingMessage) => boolean;
   headers: Readonly<Record<string, string>>;
+  rooms: RoomStore;
+  /** Someone signed out, or a passcode change signed others out. */
+  signInsChanged: () => void;
 }
 
 export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx: AdminHttpContext): Promise<void> {
@@ -164,14 +173,24 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
     if (!ctx.auth.verify(token)) throw new HttpError(401, "signed-out", "sign in again");
     if (path === "/admin/logout") {
       ctx.auth.logout(token);
+      ctx.signInsChanged();
       return reply(200, { ok: true });
+    }
+    if (path === ROOMS_PATH) {
+      const code = text(body.code).trim().toUpperCase();
+      const name = text(body.name).trim();
+      const made = ctx.rooms.createRoom(code === "" ? undefined : code, name === "" ? undefined : name);
+      if (!made.ok) throw new HttpError(STATUS[made.code] ?? 400, made.code, made.message);
+      return reply(200, { code: made.room.code });
     }
     if (path === "/admin/passcode") {
       const result = ctx.auth.change(token, text(body.current), text(body.next), address, local);
       log(result.ok ? `admin passcode changed from ${address}` : `admin passcode change refused for ${address}: ${result.code}`);
       // A wrong current passcode is not a signed-out session.
       if (!result.ok && result.code === "wrong") throw new HttpError(403, "wrong", result.message);
-      return reply(200, unwrap(result));
+      const done = unwrap(result);
+      ctx.signInsChanged();
+      return reply(200, done);
     }
     throw new HttpError(404, "not-found", "no such address");
   } catch (error) {

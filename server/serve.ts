@@ -67,6 +67,19 @@ try {
 const auth = new AdminAuth(adminStore);
 
 const store = new RoomStore();
+store.manage({
+  rooms: adminStore.data.rooms ?? [],
+  isAdmin: (token) => auth.verify(token),
+  save: (rooms) => {
+    adminStore.data.rooms = rooms;
+    try {
+      adminStore.save();
+    } catch (error) {
+      // Keep serving; the next change tries again.
+      console.error(`[lanchat] rooms could not be saved: ${(error as Error).message}`);
+    }
+  },
+});
 const staticHandler = serveStatic(staticDir, { aiOrigins });
 const startedAt = Date.now();
 

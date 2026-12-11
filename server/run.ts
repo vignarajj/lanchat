@@ -28,8 +28,18 @@ const devOrigins = (["localhost", ...Object.keys(networkInterfaces())
 ).map((host) => `https://${host}:5174`);
 
 const dataDir = process.env.DATA_DIR ?? path.join(repoRoot, "data");
-const auth = new AdminAuth(AdminStore.open(dataDir));
-const running = await startServer(new RoomStore(), {
+const adminStore = AdminStore.open(dataDir);
+const auth = new AdminAuth(adminStore);
+const store = new RoomStore();
+store.manage({
+  rooms: adminStore.data.rooms ?? [],
+  isAdmin: (token) => auth.verify(token),
+  save: (rooms) => {
+    adminStore.data.rooms = rooms;
+    adminStore.save();
+  },
+});
+const running = await startServer(store, {
   key,
   cert,
   port: 8443,

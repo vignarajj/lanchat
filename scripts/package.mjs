@@ -62,7 +62,7 @@ cpSync(path.join(root, "server", "node_modules", "ws"), path.join(bundle, "node_
 });
 writeFileSync(
   path.join(bundle, "BUILD.json"),
-  `${JSON.stringify({ version, gitSha: sha, protocol: 1, builtAt: new Date().toISOString() }, null, 2)}\n`,
+  `${JSON.stringify({ version, gitSha: sha, protocol: 2, builtAt: new Date().toISOString() }, null, 2)}\n`,
 );
 execFileSync("tar", ["-czf", `${bundle}.tar.gz`, "-C", releaseRoot, path.basename(bundle)]);
 console.log(`[package] ${bundle}.tar.gz`);

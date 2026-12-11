@@ -12,6 +12,7 @@
   import Logo from "./Logo.svelte";
   import LoadFailed from "./LoadFailed.svelte";
   import { admin } from "./admin.svelte.ts";
+  import { adminErrorText } from "./admin-api.ts";
   import { screens } from "./screens.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
 
@@ -56,8 +57,14 @@
   const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
   let code = $state(untrack(() => invited ?? initialCode));
   let nick = $state(untrack(() => initialNick));
-  // Both choices are on screen from the start: joining needs a code, creating does not.
-  let mode = $state<"join" | "create">("join");
+  // Joining needs a code; creating does not, and on a server with an admin
+  // only the admin is offered it.
+  let picked = $state<"join" | "create">("join");
+  const canCreate = $derived(admin.config !== null && (!admin.config.admin || admin.signedIn));
+  const mode = $derived(canCreate ? picked : "join");
+  let roomName = $state("");
+  let creating = $state(false);
+  let createError = $state("");
   let nickInput = $state<HTMLInputElement | null>(null);
   let passcode = $state("");
   let passcodeInput = $state<HTMLInputElement | null>(null);
@@ -105,16 +112,17 @@
     "room-full": "That room already has 5 people. Try another code.",
     "room-capacity": "The server is full right now. Try again in a moment.",
     "bad-code": "Room codes are exactly 6 letters or digits.",
+    "no-room": "There is no room with that code. Check it, or ask your admin for one.",
     throttled: "Too many requests. Wait a moment and try again.",
     "session-taken": "You opened this room in another tab or on another device.",
-    "room-locked": "The room owner has locked this room. Ask them to unlock it.",
-    "passcode-required": "This room needs a passcode. Ask the room owner for it.",
+    "room-locked": "This room is locked. Ask the admin to unlock it.",
+    "passcode-required": "This room needs a passcode. Ask the person who invited you.",
     "passcode-wrong": "That passcode is not right. Check it and try again.",
     "passcode-locked-out": "Too many wrong passcodes. Wait a minute, then try again.",
-    removed: "The room owner removed you from this room.",
+    removed: "You were removed from this room.",
   };
 
-  const busy = $derived(phase === "connecting" || phase === "reconnecting");
+  const busy = $derived(creating || phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
   const ready = $derived(
     nick.trim().length > 0 &&
@@ -125,13 +133,29 @@
   function submit(e: SubmitEvent): void {
     e.preventDefault();
     if (!ready) return;
-    // A new room is simply the first person arriving with a fresh code.
-    if (mode === "create") {
+    createError = "";
+    if (mode === "create" && admin.config?.admin) void createAsAdmin();
+    // Without an admin, a new room is the first person arriving with a fresh code.
+    else if (mode === "create") {
       const created = newRoomCode();
       rememberCreated(created);
       onjoin(url.trim(), created, nick.trim());
     }
     else onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
+  }
+
+  /** The server makes the room; we then join it like anyone else. */
+  async function createAsAdmin(): Promise<void> {
+    creating = true;
+    try {
+      const { code: made } = await admin.call<{ code: string }>("/admin/rooms", { name: roomName });
+      roomName = "";
+      onjoin(url.trim(), made, nick.trim());
+    } catch (failure) {
+      createError = adminErrorText(failure);
+    } finally {
+      creating = false;
+    }
   }
 
   const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
@@ -176,13 +200,15 @@
       class="card mt-8 animate-rise space-y-5 bg-surface-1 p-5 sm:p-6"
       onsubmit={submit}
     >
-      <div class="segmented" role="group" aria-label="Join or create a room">
-        {#each [{ id: "join", label: "Join a room" }, { id: "create", label: "Create a room" }] as const as option (option.id)}
-          <button type="button" class="min-h-9 flex-1 text-sm" aria-pressed={mode === option.id} onclick={() => (mode = option.id)}>
-            {option.label}
-          </button>
-        {/each}
-      </div>
+      {#if canCreate}
+        <div class="segmented" role="group" aria-label="Join or create a room">
+          {#each [{ id: "join", label: "Join a room" }, { id: "create", label: "Create a room" }] as const as option (option.id)}
+            <button type="button" class="min-h-9 flex-1 text-sm" aria-pressed={mode === option.id} onclick={() => (picked = option.id)}>
+              {option.label}
+            </button>
+          {/each}
+        </div>
+      {/if}
 
       <div class="space-y-1.5">
         <label class="text-sm font-medium" for="nick">Your name</label>
@@ -277,7 +303,7 @@
               class="field"
               bind:value={passcode}
               maxlength="32"
-              placeholder="From the room owner"
+              placeholder="From whoever invited you"
               autocomplete="off"
               spellcheck="false"
             />
@@ -287,6 +313,12 @@
       </div>
 
       {#if mode === "create"}
+        {#if admin.config?.admin}
+          <div class="space-y-1.5">
+            <label class="text-sm font-medium" for="room-name">Room name <span class="font-normal text-ink-dim">(optional)</span></label>
+            <input id="room-name" class="field" bind:value={roomName} maxlength="40" placeholder="Design, Support…" autocomplete="off" />
+          </div>
+        {/if}
         <p class="text-sm text-ink-dim">You get a code to share, and you decide who comes in.</p>
       {/if}
 
@@ -308,6 +340,9 @@
         <p class="-mt-2 text-center text-xs text-ink-dim">Enter your name to {mode === "create" ? "create a room" : "join"}.</p>
       {/if}
 
+      {#if createError}
+        <p class="flex items-start gap-2 text-sm text-bad" role="alert"><Icon name="alert" size={18} /> {createError}</p>
+      {/if}
       {#if phase === "dead" && !error && !taken}
         <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> Couldn't reach the room server. Check the address under Advanced, then try again.

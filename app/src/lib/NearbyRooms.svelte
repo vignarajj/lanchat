@@ -9,6 +9,7 @@
   import type { RoomListing } from "@protocol";
   import { DiscoveryClient, type DiscoveryState } from "./discovery.ts";
   import Icon from "./Icon.svelte";
+  import { admin } from "./admin.svelte.ts";
 
   let {
     url,
@@ -44,7 +45,7 @@
     "request-pending": "You already have a request open.",
     "request-limit": "That room has too many requests waiting. Try again soon.",
     "request-rate": "Too many requests. Wait a minute, then try again.",
-    removed: "The room owner removed you from that room.",
+    removed: "You were removed from that room.",
     "already-member": "You are already in that room in another tab.",
     "nick-taken": "Someone in that room already uses that name. Pick a different name.",
     throttled: "Too many requests. Wait a moment and try again.",
@@ -126,7 +127,7 @@
 
     {#if rooms.length === 0}
       <p class="rounded-control border border-dashed border-line-strong px-3.5 py-3 text-xs text-ink-dim">
-        No rooms are visible right now. Ask someone for a code, or make a new room.
+        No rooms are visible right now. Ask someone for a code{admin.config?.admin && !admin.signedIn ? "." : ", or make a new room."}
       </p>
     {:else}
       <ul class="space-y-2">

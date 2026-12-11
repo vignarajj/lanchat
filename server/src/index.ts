@@ -326,7 +326,14 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           res.end(JSON.stringify({ admin: false }));
           return;
         }
-        void handleAdmin(req, res, { ...options.admin, originAllowed, headers: SECURITY_HEADERS });
+        void handleAdmin(req, res, {
+          ...options.admin,
+          originAllowed,
+          headers: SECURITY_HEADERS,
+          rooms: store,
+          // A sign-in that ended takes its owner controls with it.
+          signInsChanged: () => store.roomsWithAdmins().forEach(broadcastState),
+        });
         return;
       }
       staticHandler(req, res);
@@ -522,6 +529,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             ...(parsed.passcode !== undefined ? { passcode: parsed.passcode } : {}),
             ...(parsed.admit !== undefined ? { admit: parsed.admit } : {}),
             ...(parsed.creator ? { creator: true } : {}),
+            ...(parsed.admin !== undefined ? { adminToken: parsed.admin } : {}),
             address: req.socket.remoteAddress ?? "",
           });
           if (!result.ok) {
