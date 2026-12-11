@@ -1,9 +1,10 @@
 # LAN Chat release notes
 
-## Unreleased
+## 0.8.0
 
-Changes on `main` since 0.7.0. No new dependencies. Restart the server after
-updating: deleting a room and the list of past members need the new server.
+Built on 0.7.0. Adds developer tools, formatted messages and file sharing to
+several people. No new dependencies. Restart the server after updating:
+deleting a room and the list of past members need the new server.
 `docs/USER_GUIDE.md` explains how to use everything here.
 
 ### New

@@ -52,7 +52,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.7.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.8.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### AI assist origins
