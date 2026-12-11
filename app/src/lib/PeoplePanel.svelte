@@ -37,6 +37,7 @@
     onannounce,
     onclearannounce,
     onremove,
+    ondelete,
   }: {
     peers: PeerInfo[];
     selfId: string;
@@ -64,6 +65,7 @@
     onannounce: (text: string) => boolean;
     onclearannounce: () => void;
     onremove: (peerId: string, nick: string) => void;
+    ondelete: () => void;
   } = $props();
 
   const others = $derived(peers.filter((p) => p.id !== selfId));
@@ -492,6 +494,13 @@
           </span>
         </div>
       </form>
+
+      <div class="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+        <p class="text-xs text-ink-dim">Ends the room for everyone.</p>
+        <button type="button" class="btn btn-danger-quiet shrink-0" onclick={ondelete}>
+          <Icon name="trash" size={15} /> Delete room
+        </button>
+      </div>
     </div>
   {/if}
 </section>

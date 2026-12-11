@@ -78,7 +78,7 @@
   const errorCode = $derived(error?.code ?? "");
   $effect(() => {
     // A room that has just turned this browser away is dropped from the list.
-    if (errorCode === "removed") recent = loadRecentRooms();
+    if (errorCode === "removed" || errorCode === "room-deleted") recent = loadRecentRooms();
   });
   $effect(() => {
     if (!PASSCODE_CODES.includes(errorCode)) return;

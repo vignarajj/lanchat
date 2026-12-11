@@ -270,3 +270,17 @@ describe("who has joined", () => {
     expect(state.removed).toEqual(["pidC"]);
   });
 });
+
+describe("deleting a room", () => {
+  it("is for the owner only, and the code stays closed", () => {
+    const { store } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA");
+    store.join(ROOM, "p2", "bob", "pidB");
+    expect(store.deleteRoom("p2")).toMatchObject({ ok: false, code: "not-owner" });
+    const outcome = store.deleteRoom("p1");
+    expect(outcome.ok && [...outcome.room.peers.keys()]).toEqual(["p1", "p2"]);
+    expect(store.roomOf(ROOM)).toBeUndefined();
+    expect(store.join(ROOM, "p3", "bob", "pidB")).toMatchObject({ ok: false, code: "room-deleted" });
+    expect(parseClientMessage({ type: "room-delete" })).toEqual({ type: "room-delete" });
+  });
+});

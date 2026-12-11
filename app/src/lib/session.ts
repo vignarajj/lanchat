@@ -286,8 +286,8 @@ export class LanChatSession {
       this.emit();
     };
     this.signaling.onError = (code, message) => {
-      if (code === "removed") {
-        // The owner removed us: the room is over for this browser profile.
+      if (code === "removed" || code === "room-deleted") {
+        // Removed, or the room itself was deleted: it is over for this browser.
         void this.leave().then(() => {
           this.error = { code, message };
           this.emit();
@@ -545,6 +545,10 @@ export class LanChatSession {
   /** Owner only. Needs a server that offers the list. */
   setRoomVisible(visible: boolean): void {
     if (this.isOwner && this.roomState.discovery) this.signaling.setRoomVisible(visible);
+  }
+
+  deleteRoom(): void {
+    if (this.isOwner) this.signaling.deleteRoom();
   }
 
   removeFromRoom(peerId: string): void {

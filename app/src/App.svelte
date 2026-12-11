@@ -351,6 +351,18 @@
     }
   }
 
+  /** Codes after which this room must not be offered again. */
+  const roomIsGone = (code: string | undefined): boolean => code === "removed" || code === "room-deleted";
+
+  function askDeleteRoom(): void {
+    confirm = {
+      title: `Delete room ${view.room}?`,
+      body: "Everyone is signed out of it and the code stops working. Chats and files stay on each person's device.",
+      label: "Delete room",
+      action: async () => session.deleteRoom(),
+    };
+  }
+
   function sync(): void {
     const wasInRoom = view.self !== null;
     view = snapshot();
@@ -359,7 +371,7 @@
       rememberedAs = "";
       // No point offering a room that will turn this browser away. The reason
       // arrives just after the room is left, so this is not tied to leaving.
-      if (view.error?.code === "removed" && rememberedCode) {
+      if (roomIsGone(view.error?.code) && rememberedCode) {
         forgetRoom(rememberedCode);
         forgetPeople(rememberedCode);
         rememberedCode = "";
@@ -412,7 +424,7 @@
       typing = false;
     }
     if (tab === "files") void refreshAllFiles();
-    if (!view.self && view.error?.code === "removed") clearResume();
+    if (!view.self && roomIsGone(view.error?.code)) clearResume();
     continueResume();
     // The server says who owns the room just after letting us in.
     if (toRepin && view.self && view.roomState.owner !== null) {
@@ -1339,6 +1351,7 @@
                 onannounce={(text) => session.postAnnouncement(text)}
                 onclearannounce={() => session.clearAnnouncement()}
                 onremove={askRemove}
+                ondelete={askDeleteRoom}
               />
             {:catch}
               <LoadFailed />

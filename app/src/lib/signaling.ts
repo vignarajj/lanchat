@@ -264,6 +264,11 @@ export class SignalingClient {
     this.send({ type: "request-decide", id, approve });
   }
 
+  /** Owner only: end the room for everyone. */
+  deleteRoom(): void {
+    this.send({ type: "room-delete" });
+  }
+
   /** Owner only: drop `peer` from the room and bar that profile from rejoining. */
   removeFromRoom(peer: string): void {
     this.send({ type: "room-remove", peer });

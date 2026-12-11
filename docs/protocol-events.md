@@ -25,6 +25,7 @@ documented separately in `payload-events.md`.
 | room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
 | room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
 | room-remove | `{type:'room-remove', peer}` | owner only; `peer` is a session id from the roster |
+| room-delete | `{type:'room-delete'}` | owner only; ends the room for everyone (see Room controls) |
 | room-name | `{type:'room-name', name}` | owner only (0.6); 1–40 characters after trimming, no control or direction-override characters; `null` goes back to the default name |
 | room-visible | `{type:'room-visible', visible}` | owner only (0.6); lists or unlists the room in the nearby-rooms list |
 | discover | `{type:'discover'}` | (0.6) from a socket that has not joined a room: asks for the nearby-rooms list |
@@ -67,6 +68,7 @@ documented separately in `payload-events.md`.
 | passcode-wrong | the passcode does not match | join rejected; counts towards the limit |
 | passcode-locked-out | 5 wrong passcodes from this address in 60 s | join rejected until the window passes |
 | removed | the owner removed this profile from the room | sent to the removed peer, whose socket closes (4003); a later join is rejected |
+| room-deleted | the owner deleted the room | sent to everyone in it, whose sockets close (4003); a later join with that code is rejected |
 | not-owner | a control message from someone who is not the owner | error only |
 | not-in-room | a control message from a socket that is not in a room | error only |
 | bad-request | a control message with an invalid value | error only |
@@ -174,6 +176,12 @@ Additive to v1: older clients never send the control messages and ignore the
   themselves. Someone who clears their browser data gets a new profile id, so
   removal is a social control on a trusted LAN, not a security boundary; the
   lock is the stronger control.
+- **Delete:** everyone in the room, the owner included, gets `room-deleted` and
+  their socket closes with 4003. Open requests to join end `closed`. The server
+  remembers the last 1000 deleted codes, so a tab or an offline member cannot
+  bring the room back; a restart forgets that list with everything else. Apps
+  drop the room from their recent list. Chats and files on devices are not
+  touched.
 - **Lifetime:** controls live in memory with the room. When the last peer
   leaves, the room and its controls are gone; the next joiner starts afresh.
 - **Announcement:** the owner's pinned notice is a DataChannel payload

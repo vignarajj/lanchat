@@ -647,6 +647,21 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           }
           return;
         }
+        if (parsed.type === "room-delete") {
+          const outcome = store.deleteRoom(id);
+          if (!outcome.ok) {
+            send(client, { type: "error", code: outcome.code, message: outcome.message });
+            return;
+          }
+          for (const peerId of outcome.room.peers.keys()) {
+            const target = clients.get(peerId);
+            if (!target) continue;
+            send(target, { type: "error", code: "room-deleted", message: "the room owner deleted this room" });
+            target.socket.close(4003, "room deleted");
+          }
+          markRoomsDirty();
+          return;
+        }
         if (parsed.type === "room-remove") {
           const outcome = store.removePeer(id, parsed.peer);
           if (!outcome.ok) {

@@ -31,6 +31,9 @@ import {
   validRoomName,
 } from "./protocol.ts";
 
+/** How many deleted room codes are remembered. */
+const DELETED_MAX = 1000;
+
 /** How many past joiners a room names. */
 const PEOPLE_MAX = 50;
 
@@ -143,6 +146,8 @@ export class RoomStore {
   private passcodeFailures = new Map<string, number[]>();
   /** Open join requests by id (0.6). */
   private pending = new Map<string, PendingRequest>();
+  /** Codes of rooms their owner deleted, so that open tabs cannot bring them back. */
+  private deleted = new Set<string>();
   /** `${room}|${identity key}` to the time a denial stops counting. */
   private denied = new Map<string, number>();
   /** Request times per remote address, for the per-address limit. */
@@ -181,6 +186,9 @@ export class RoomStore {
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
+    }
+    if (this.deleted.has(code)) {
+      return { ok: false, code: "room-deleted", message: "the room owner deleted this room" };
     }
     const key = identityKey(nick, pid);
     let room = this.rooms.get(code);
@@ -553,6 +561,19 @@ export class RoomStore {
       return { ok: false, code: "not-owner", message: "only the room owner can do that" };
     }
     return { ok: true, room: hit.room };
+  }
+
+  /**
+   * Owner ends the room. Returns it with everyone still listed, for the server
+   * layer to tell and disconnect them.
+   */
+  deleteRoom(id: string): ControlResult {
+    const owned = this.ownedBy(id);
+    if (!owned.ok) return owned;
+    this.deleted.add(owned.room.code);
+    if (this.deleted.size > DELETED_MAX) this.deleted.delete(this.deleted.values().next().value!);
+    this.forget(owned.room.code);
+    return owned;
   }
 
   setLocked(id: string, locked: boolean): ControlResult {

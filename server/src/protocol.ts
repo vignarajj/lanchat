@@ -63,6 +63,11 @@ export interface RoomRemoveMessage {
   peer: string;
 }
 
+/** Room owner only: end the room for everyone. Its code cannot be joined again. */
+export interface RoomDeleteMessage {
+  type: "room-delete";
+}
+
 /** Room owner only: set the name shown in the nearby-rooms list, or clear it (null). */
 export interface RoomNameMessage {
   type: "room-name";
@@ -109,6 +114,7 @@ export type ClientMessage =
   | RelayMessage
   | RoomLockMessage
   | RoomPasscodeMessage
+  | RoomDeleteMessage
   | RoomRemoveMessage
   | RoomNameMessage
   | RoomVisibleMessage
@@ -338,6 +344,7 @@ export const FATAL_JOIN_ERRORS = [
   "passcode-wrong",
   "passcode-locked-out",
   "removed",
+  "room-deleted",
 ] as const;
 
 export function validPasscode(passcode: unknown): passcode is string {
@@ -420,6 +427,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (set.passcode !== null && !validPasscode(set.passcode)) return null;
       return { type: "room-passcode", passcode: set.passcode === null ? null : set.passcode.trim() };
     }
+    case "room-delete":
+      return { type: "room-delete" };
     case "room-remove": {
       const remove = msg as RoomRemoveMessage;
       if (typeof remove.peer !== "string" || remove.peer.length === 0 || remove.peer.length > 64) return null;
