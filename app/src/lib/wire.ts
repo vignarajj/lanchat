@@ -6,6 +6,8 @@
 
 export const PAYLOAD_VERSION = 1;
 export const MAX_TEXT_BYTES = 8 * 1024;
+/** Formatting markup that may ride along with a message's text. */
+export const MAX_RICH_BYTES = 16 * 1024;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const CHUNK_BYTES = 16 * 1024;
 export const OFFER_TTL_MS = 60_000;
@@ -176,6 +178,8 @@ export interface MessageFrame extends EnvelopeBase {
   text: string;
   sticker?: Sticker;
   link?: LinkCard;
+  /** Formatting for `text` (rich.ts). Optional: older apps show the text. */
+  rich?: string;
   /** Disappearing message: deleted this long after delivery (0.5). */
   ttl?: number;
   /**
@@ -289,6 +293,7 @@ export interface GroupMessageFrame extends GroupFrameBase {
   text: string;
   sticker?: Sticker;
   link?: LinkCard;
+  rich?: string;
 }
 
 export interface GroupAckFrame extends GroupFrameBase {
@@ -457,6 +462,11 @@ export function textBytes(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
+/** Size only: what the markup may contain is enforced when it is shown (rich.ts). */
+export function validRich(rich: unknown): rich is string {
+  return typeof rich === "string" && rich.length > 0 && textBytes(rich) <= MAX_RICH_BYTES;
+}
+
 export function validText(text: unknown): text is string {
   return typeof text === "string" && textBytes(text) <= MAX_TEXT_BYTES;
 }
@@ -589,6 +599,8 @@ export function decodeFrame(data: string): Frame | null {
       else delete frame.sticker;
       if (link) frame.link = link;
       else delete frame.link;
+      // Bad formatting costs the formatting, not the message.
+      if (frame.rich !== undefined && (!validRich(frame.rich) || sticker || notice)) delete frame.rich;
       return frame;
     }
     case "ack":
@@ -671,6 +683,7 @@ export function decodeFrame(data: string): Frame | null {
         else delete frame.sticker;
         if (link) frame.link = link;
         else delete frame.link;
+        if (frame.rich !== undefined && (!validRich(frame.rich) || sticker)) delete frame.rich;
         return frame;
       }
     case "group-ack":

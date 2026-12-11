@@ -57,6 +57,8 @@ export interface MessageRecord {
   sticker?: Sticker;
   /** Link preview card from the sender (0.5). */
   link?: LinkCard;
+  /** Formatting for `text`, as it was received or written (rich.ts). */
+  rich?: string;
   /** Disappearing message: lifetime after delivery, in ms (0.5). */
   ttl?: number;
   /** Local time it is deleted; set at delivery. Indexed (schema v6). */

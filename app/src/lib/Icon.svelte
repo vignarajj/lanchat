@@ -62,6 +62,36 @@
     megaphone: '<path d="M4 10v4a1 1 0 0 0 1 1h2l8 4.5V4.5L7 9H5a1 1 0 0 0-1 1z"/><path d="M18.5 9.5a3.5 3.5 0 0 1 0 5M8 15l1.2 4.5"/>',
     "user-x": '<circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.1M17 15l4 4M21 15l-4 4"/>',
     qr: '<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18.5 14h2M14 18.5v2M17.5 18h3v2.5h-3z"/>',
+    bold:
+      '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zm0 7h7a3.5 3.5 0 0 1 0 7H7z"/>',
+    italic:
+      '<path d="M11 5h7M6 19h7M14.5 5l-5 14"/>',
+    underline:
+      '<path d="M7 4v7a5 5 0 0 0 10 0V4M6 20h12"/>',
+    strike:
+      '<path d="M4 12h16M16.5 7.5C15.5 5.8 14 5 12 5 9.500 5 8 6.400 8 8.200c0 .7.2 1.3.7 1.8M7.500 16.5C8.5 18.200 10 19 12 19c2.500 0 4-1.400 4-3.200 0-.7-.2-1.300-.7-1.800"/>',
+    heading:
+      '<path d="M6 5v14M18 5v14M6 12h12"/>',
+    list:
+      '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    "list-numbered":
+      '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.500-.5V9M3.500 15.500c.5-1.200 2.500-1 2.500.3 0 1-2.500 2.700-2.500 2.700H6"/>',
+    quote:
+      '<path d="M10 7H5v6h4c0 2-1 3.500-3 4M19 7h-5v6h4c0 2-1 3.500-3 4"/>',
+    code:
+      '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+    "align-left":
+      '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+    "align-center":
+      '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+    "align-right":
+      '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+    eraser:
+      '<path d="M8 20h12M4.500 15.500l9-9a2 2 0 0 1 2.800 0l3 3a2 2 0 0 1 0 2.800L12 19.500H8z M9.500 10.500l6 6"/>',
+    undo:
+      '<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',
+    format:
+      '<path d="M3 18L8 6l5 12M4.800 14h6.400M21 18v-6.500M21 14.500a3 3 0 1 0 0 .01"/>',
   } as const;
 
   export type IconName = keyof typeof ICONS;

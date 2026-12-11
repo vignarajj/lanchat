@@ -70,6 +70,14 @@ online. You host the group, so it ends if you leave.
 
 ## 4. In a chat
 
+Write in the **Message** box. **Enter** sends; **Shift + Enter** starts a new
+line. The **Aa** button shows or hides the formatting bar: bold, italic,
+underline, strikethrough, heading, bulleted and numbered lists, quote, code,
+left, centre and right alignment, links, clear formatting and undo. On a phone,
+swipe the bar sideways for more. Inside a list, quote or code block, **Enter**
+starts a new line; press the send button, or **Ctrl + Enter** (**⌘ + Enter** on
+a Mac). Pasted text arrives without its old formatting.
+
 ![A chat with messages and two files waiting to be accepted](user-guide/4-chat.png)
 
 | To | Do this |

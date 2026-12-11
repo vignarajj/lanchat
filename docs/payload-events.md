@@ -19,7 +19,7 @@ frames for a different conversation.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,sticker?,link?,ttl?,timer?,timerVersion?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). `ttl`, `timer` and `timerVersion` are for disappearing messages (see Disappearing messages). |
+| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,rich?,sticker?,link?,ttl?,timer?,timerVersion?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). `rich` is the formatted form of `text` (see Formatted messages). `ttl`, `timer` and `timerVersion` are for disappearing messages (see Disappearing messages). |
 | ack | `{v,kind:'ack',room,conversationId,sender,id,ts,ackId}` | Sent only after the receiver's durable write. `ackId` is the message id. Duplicate messages are re-acked. |
 | typing | `{v,kind:'typing',room,conversationId,sender,id,ts,typing}` | Ephemeral; throttled to one frame per 1.5 s and expires after ~4 s. Never persisted. |
 
@@ -76,7 +76,7 @@ forged membership are dropped.
 | Frame | Purpose |
 |---|---|
 | group-invite | Host → member: immutable membership snapshot (3–5), name, host id, created time. |
-| group-msg | Author → host → members: text (or `sticker`), optional `link`, author `seq`, host `relaySeq`. Retries reuse both; the host relays the sticker and link card unchanged. |
+| group-msg | Author → host → members: text (or `sticker`), optional `rich` and `link`, author `seq`, host `relaySeq`. Retries reuse both; the host relays the sticker and link card unchanged. |
 | group-ack | Recipient → host → author: `ackId`, `recipientId`, `relaySeq`. Host receipt is not delivery to everyone. |
 | group-typing | Ephemeral, host-relayed, never persisted. |
 | group-system | Host-generated `created` / `member-left` / `group-ended`, host `relaySeq`. |
@@ -185,6 +185,19 @@ tombstone (id, order, state only), so a late resend of the same id is
 acknowledged but not shown again. Files are deleted outright; one still
 being transferred is checked again a minute later. Export leaves out
 disappearing messages, their tombstones and disappearing files.
+
+## Formatted messages
+
+`rich` is optional on `msg` and `group-msg`: a small subset of HTML, at most
+16 KiB UTF-8, sent alongside `text`, which always carries the same words
+plain. Apps that do not know `rich` show `text`. A `rich` that is too large or
+not a string is dropped and the message is kept.
+
+Nothing in `rich` is trusted. Every receiver cleans it before showing it
+(`app/src/lib/rich.ts`): only bold, italic, underline, strikethrough, line and
+paragraph breaks, lists, quotes, code, one heading size and links survive; the
+only attributes are `href` (`http`, `https` or `mailto`) and `data-align`
+(`center` or `right`). No images, styles, classes or scripts.
 
 ## Link cards
 

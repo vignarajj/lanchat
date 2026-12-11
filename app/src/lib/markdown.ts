@@ -63,7 +63,7 @@ function createPurifier(win: WindowLike): Purifier {
   return purify;
 }
 
-function purifierFor(win: WindowLike): Purifier {
+function windowPurifier(win: WindowLike): Purifier {
   let purify = purifiers.get(win);
   if (purify) return purify;
   purify = createPurifier(win);
@@ -89,13 +89,18 @@ function purifierForPage(): Purifier {
   return pagePurifier;
 }
 
+/** The purifier to use: the page's own, or one working in a test's window. */
+export function purifierFor(win?: WindowLike): Purifier {
+  return win ? windowPurifier(win) : purifierForPage();
+}
+
 /**
  * Markdown source to safe HTML. Tests may pass a jsdom window for DOMPurify to
  * work in; the app leaves it out.
  */
 export function renderMarkdown(source: string, win?: WindowLike): string {
   const html = marked.parse(source, { async: false });
-  return (win ? purifierFor(win) : purifierForPage()).sanitize(html, {
+  return purifierFor(win).sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS,
     FORBID_ATTR,

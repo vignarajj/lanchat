@@ -35,7 +35,7 @@ import {
   parseLinkCard,
   parseSticker,
   disappearLabel,
-  validText,
+  validRich, validText,
   validTimer,
   validTtl,
   type AckFrame,
@@ -277,9 +277,9 @@ export class Messenger {
   async sendText(
     conversationId: string,
     text: string,
-    options: { sticker?: Sticker; link?: LinkCard } = {},
+    options: { sticker?: Sticker; link?: LinkCard; rich?: string } = {},
   ): Promise<MessageRecord> {
-    let { sticker, link } = options;
+    let { sticker, link, rich } = options;
     const conversation = this.conversations.get(conversationId);
     if (!conversation) throw new Error("unknown conversation");
     if (sticker !== undefined) {
@@ -288,6 +288,7 @@ export class Messenger {
       sticker = clean;
       text = "";
       link = undefined;
+      rich = undefined;
     } else if (text.trim().length === 0) throw new Error("message is empty");
     if (link !== undefined) {
       const clean = parseLinkCard(link);
@@ -295,6 +296,7 @@ export class Messenger {
       link = clean;
     }
     if (!validText(text)) throw new Error("message exceeds 8 KiB");
+    if (rich !== undefined && !validRich(rich)) throw new Error("message formatting is too large");
     const peerId = this.profileToPeer.get(conversation.peerId);
     const online = peerId !== undefined && this.transport.isOpen(peerId);
     if (!online && this.queuedCount(conversationId) >= QUEUE_MAX_PER_CHAT) {
@@ -314,6 +316,7 @@ export class Messenger {
       state: online ? "pending" : "queued",
       ...(sticker ? { sticker } : {}),
       ...(link ? { link } : {}),
+      ...(rich ? { rich } : {}),
       ...(ttl ? { ttl } : {}),
     };
     const updatedConversation: Conversation = {
@@ -437,6 +440,7 @@ export class Messenger {
       text: message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
+      ...(message.rich ? { rich: message.rich } : {}),
       ...(message.ttl ? { ttl: message.ttl } : {}),
       ...(message.timer !== undefined ? { timer: message.timer, timerVersion: message.timerVersion } : {}),
     };
@@ -795,6 +799,7 @@ export class Messenger {
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
       ...(frame.link ? { link: frame.link } : {}),
+      ...(frame.rich ? { rich: frame.rich } : {}),
       // The countdown starts now, at delivery.
       ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
     };

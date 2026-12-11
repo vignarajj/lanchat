@@ -1,3 +1,8 @@
+<script module lang="ts">
+  const formattedDrafts = new Map<string, { text: string; html: string }>();
+  const TOOLBAR_KEY = "lanchat.formatting.v1";
+</script>
+
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
@@ -12,6 +17,9 @@
   import { formatBytes, opensInViewer, previewKind } from "./previews.ts";
   import { carriesFiles, filesFrom } from "./send-files.ts";
   import { canSave, fileState } from "./file-label.ts";
+  import Composer from "./Composer.svelte";
+  import { renderRich } from "./rich.ts";
+  import { validRich, validText } from "./wire.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
   import { now } from "./today.svelte.ts";
@@ -68,7 +76,7 @@
     attachDisabled: boolean;
     onback: () => void;
     /** Send text, with the link card for its first link when there is one. */
-    onsend: (text: string, link?: LinkCard) => void;
+    onsend: (text: string, link?: LinkCard, rich?: string) => void;
     /** Ask this server for a link preview; resolves to a plain card when it can't. */
     onlinkpreview: (url: string, signal: AbortSignal) => Promise<LinkCard>;
     onretry: (messageId: string) => void;
@@ -161,14 +169,10 @@
   });
 
   function useImproved(value: string): void {
-    text = value;
-    ondraft(text);
+    composer?.setContent(value);
+    draftChanged(value, null);
     improveOpen = false;
-    const el = composer;
-    queueMicrotask(() => {
-      el?.focus({ preventScroll: true });
-      el?.setSelectionRange(value.length, value.length);
-    });
+    queueMicrotask(() => composer?.focus());
   }
 
   function closePicker(): void {
@@ -178,13 +182,7 @@
 
   /** Type an emoji where the cursor is, keeping the picker open for more. */
   function insertEmoji(char: string): void {
-    const el = composer;
-    const start = el?.selectionStart ?? text.length;
-    const end = el?.selectionEnd ?? text.length;
-    text = text.slice(0, start) + char + text.slice(end);
-    ondraft(text);
-    const caret = start + char.length;
-    queueMicrotask(() => el?.setSelectionRange(caret, caret));
+    composer?.insertText(char);
   }
 
   function sendSticker(sticker: Sticker): void {
@@ -256,7 +254,7 @@
   let currentConversation = untrack(() => conversation.id);
   let scroller = $state<HTMLDivElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
-  let composer = $state<HTMLTextAreaElement | null>(null);
+  let composer = $state<Composer | null>(null);
 
   $effect(() => {
     // Opening a chat should let you type straight away. Only on devices with
@@ -265,9 +263,7 @@
     void conversation.id;
     const el = composer;
     if (!el || typeof matchMedia === "undefined" || !matchMedia("(pointer: fine)").matches) return;
-    queueMicrotask(() => {
-      if (!el.disabled) el.focus({ preventScroll: true });
-    });
+    queueMicrotask(() => el.focus());
   });
 
   $effect(() => {
@@ -275,7 +271,10 @@
       onflushdraft();
       currentConversation = conversation.id;
       improveOpen = false;
+      tooLong = false;
       text = conversation.draft ?? "";
+      html = formattedFor(conversation.id, text);
+      composer?.setContent(text, html);
     }
   });
 
@@ -327,28 +326,66 @@
     composer?.focus();
   }
 
+  const cleaned = new Map<string, string>();
+  function formattedHtml(source: string): string {
+    let safe = cleaned.get(source);
+    if (safe === undefined) cleaned.set(source, (safe = renderRich(source)));
+    return safe;
+  }
+
+  function formattedFor(id: string, draft: string): string | null {
+    const kept = formattedDrafts.get(id);
+    return kept && kept.text === draft ? kept.html : null;
+  }
+
+  let html = $state<string | null>(untrack(() => formattedFor(conversation.id, conversation.draft ?? "")));
+  let tooLong = $state(false);
+
+  function draftChanged(value: string, formatted: string | null): void {
+    text = value;
+    html = formatted;
+    tooLong = false;
+    if (formatted === null) formattedDrafts.delete(conversation.id);
+    else formattedDrafts.set(conversation.id, { text: value, html: formatted });
+    ondraft(value);
+  }
+
+  // The toolbar starts open with a mouse, closed on a touch screen, then as left.
+  let toolbar = $state(
+    untrack(() => {
+      const saved = typeof localStorage === "undefined" ? null : localStorage.getItem(TOOLBAR_KEY);
+      if (saved) return saved === "open";
+      return typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
+    }),
+  );
+
+  function toggleToolbar(): void {
+    toolbar = !toolbar;
+    try {
+      localStorage.setItem(TOOLBAR_KEY, toolbar ? "open" : "closed");
+    } catch {
+      // It still opens and closes for this visit.
+    }
+  }
+
   function submit(): void {
     const value = text;
     if (value.trim().length === 0 || !canWrite) return;
+    const formatted = html ?? undefined;
+    // Checked here so that what was typed is not lost to a refusal.
+    if (!validText(value) || (formatted !== undefined && !validRich(formatted))) {
+      tooLong = true;
+      return;
+    }
     const link = firstLink(value);
     let card: LinkCard | undefined;
     if (link && link !== removedLink) card = draftLink === link && draftCard ? draftCard : plainCard(link);
     stopLinkFetch();
     removedLink = null;
     improveOpen = false;
-    text = "";
-    ondraft("");
-    onsend(value, card);
-  }
-
-  function keydown(event: KeyboardEvent): void {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      submit();
-    } else if (event.key === "Escape" && pickerOpen) {
-      event.preventDefault();
-      pickerOpen = false;
-    }
+    composer?.setContent("");
+    draftChanged("", null);
+    onsend(value, card, formatted);
   }
 
   /** Tapping the message box on a phone swaps the picker for the keyboard. */
@@ -605,11 +642,11 @@
         {:else if message.system}
           <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
         {:else}
-          {@const bigEmoji = message.sticker ? 0 : emojiOnlyCount(message.text)}
+          {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
           <div class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
-              class="max-w-[82%] md:max-w-[68%] {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
+              class="max-w-[82%] md:max-w-[68%] {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
                 ? 'text-ink'
                 : out
                   ? 'bg-accent text-accent-ink'
@@ -626,6 +663,9 @@
               {:else if bigEmoji > 0}
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
+                {#if message.rich}
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap">{@html formattedHtml(message.rich)}</div>
+                {:else}
                 <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a
                         href={part.href}
@@ -634,6 +674,7 @@
                         class="underline underline-offset-2 break-all hover:opacity-80">{part.text}</a
                       >{:else}{part.text}{/if}{/each}
                 </p>
+                {/if}
                 {#if message.link}
                   <div class="mt-1.5 mb-0.5 w-72 max-w-full">
                     <LinkCardView card={message.link} />
@@ -802,7 +843,7 @@
             onuse={useImproved}
             onclose={() => {
               improveOpen = false;
-              composer?.focus({ preventScroll: true });
+              composer?.focus();
             }}
             onsettings={onaisettings}
           />
@@ -811,62 +852,80 @@
         {/await}
       {/key}
     {/if}
-    <div class="relative flex items-end gap-2">
-      <input bind:this={fileInput} type="file" multiple={!group} class="hidden" onchange={pick} />
-      <button
-        class="icon-btn size-11 rounded-full"
-        disabled={!online || attachDisabled}
-        title={attachDisabled ? "Finish the current transfer first" : "Send a file"}
-        onclick={() => fileInput?.click()}
-        aria-label="Attach file"
-      >
-        <Icon name="paperclip" size={20} />
-      </button>
-      <button
-        bind:this={pickerButton}
-        class="icon-btn size-11 rounded-full"
-        disabled={!canWrite}
-        title="Emoji and stickers"
-        aria-label="Emoji and stickers"
-        aria-expanded={pickerOpen}
-        aria-haspopup="dialog"
-        onclick={() => (pickerOpen = !pickerOpen)}
-      >
-        <Icon name={pickerOpen ? "keyboard" : "smile"} size={20} />
-      </button>
-      {#if aiOffered}
+    {#if tooLong}
+      <p class="mb-2 text-xs text-bad" role="alert">Too long to send. Shorten it or send it in parts.</p>
+    {/if}
+    <div class="composer relative rounded-2xl border border-line-strong bg-surface-1 focus-within:border-ink-faint">
+        <Composer
+          bind:this={composer}
+          {toolbar}
+          disabled={!canWrite}
+          placeholder={canWrite ? "Message" : "Waiting for them to come online"}
+          initialText={text}
+          initialHtml={html}
+          onchange={(value, formatted) => {
+            draftChanged(value, formatted);
+            ontyping();
+          }}
+          onsubmit={submit}
+          onescape={() => (pickerOpen = false)}
+          onpointerdown={typeWithKeyboard}
+        />
+      <div class="flex items-center gap-1 px-1.5 pb-1.5">
+        <input bind:this={fileInput} type="file" multiple={!group} class="hidden" onchange={pick} />
         <button
-          class="icon-btn size-11 rounded-full"
-          disabled={!canWrite || (text.trim() === "" && !improveOpen)}
-          title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
-          aria-label="Improve my draft"
-          aria-expanded={improveOpen}
-          onclick={() => (improveOpen = !improveOpen)}
+          class="icon-btn size-10 rounded-full max-sm:size-11"
+          disabled={!online || attachDisabled}
+          title={attachDisabled ? "Finish the current transfer first" : "Send a file"}
+          onclick={() => fileInput?.click()}
+          aria-label="Attach file"
         >
-          <Icon name="sparkles" size={20} />
+          <Icon name="paperclip" size={20} />
         </button>
-      {/if}
-      <textarea
-        bind:this={composer}
-        class="field max-h-32 min-h-11 flex-1 resize-none rounded-3xl bg-surface-1 px-4 py-2.5 text-[15px] focus:border-ink-faint focus:shadow-none"
-        placeholder={canWrite ? "Message" : "Waiting for them to come online"}
-        aria-label="Message"
-        rows="1"
-        disabled={!canWrite}
-        bind:value={text}
-        oninput={() => { ondraft(text); ontyping(); }}
-        onkeydown={keydown}
-        onpointerdown={typeWithKeyboard}
-      ></textarea>
-      <button
-        class="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
-        disabled={!canWrite || text.trim().length === 0}
-        onclick={submit}
-        aria-label="Send message"
-        title="Send (Enter)"
-      >
-        <Icon name="send" size={20} stroke={2.2} />
-      </button>
+        <button
+          bind:this={pickerButton}
+          class="icon-btn size-10 rounded-full max-sm:size-11"
+          disabled={!canWrite}
+          title="Emoji and stickers"
+          aria-label="Emoji and stickers"
+          aria-expanded={pickerOpen}
+          aria-haspopup="dialog"
+          onclick={() => (pickerOpen = !pickerOpen)}
+        >
+          <Icon name={pickerOpen ? "keyboard" : "smile"} size={20} />
+        </button>
+        <button
+          class="icon-btn size-10 rounded-full max-sm:size-11"
+          disabled={!canWrite}
+          title={toolbar ? "Hide formatting" : "Formatting"}
+          aria-label="Formatting options"
+          aria-expanded={toolbar}
+          onclick={toggleToolbar}
+        >
+          <Icon name="format" size={20} />
+        </button>
+        {#if aiOffered}
+          <button
+            class="icon-btn size-10 rounded-full max-sm:size-11"
+            disabled={!canWrite || (text.trim() === "" && !improveOpen)}
+            title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
+            aria-label="Improve my draft"
+            aria-expanded={improveOpen}
+            onclick={() => (improveOpen = !improveOpen)}
+          >
+            <Icon name="sparkles" size={20} />
+          </button>
+        {/if}
+        <button
+          class="ml-auto grid size-10 shrink-0 place-items-center rounded-full max-sm:size-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
+          disabled={!canWrite || text.trim().length === 0}
+          onclick={submit}
+          aria-label="Send message"
+          title="Send (Enter)"
+        >
+          <Icon name="send" size={20} stroke={2.2} />
+        </button>
+      </div>
     </div>
     <!-- Docked under the composer: the chat above makes room for it. -->
     {#if pickerOpen}

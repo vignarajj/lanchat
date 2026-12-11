@@ -655,9 +655,9 @@
     }
   }
 
-  async function send(text: string, link?: LinkCard): Promise<void> {
+  async function send(text: string, link?: LinkCard, rich?: string): Promise<void> {
     if (!activeId) return;
-    const options = link ? { link } : {};
+    const options = { ...(link ? { link } : {}), ...(rich ? { rich } : {}) };
     try {
       if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text, options);
       else await session.messenger?.sendText(activeId, text, options);

@@ -37,6 +37,7 @@ import {
   validStickerData,
   validText,
   validTimer,
+  validRich,
 } from "./wire.ts";
 import { MAX_CUSTOM_STICKERS } from "./stickers.ts";
 
@@ -182,6 +183,7 @@ function cleanMessage(o: unknown): MessageRecord | null {
     if (!link) return null;
     message.link = link;
   }
+  if (validRich(o.rich)) message.rich = o.rich;
   if (o.timer !== undefined) {
     if (!validTimer(o.timer) || !count(o.timerVersion)) return null;
     message.timer = o.timer;
