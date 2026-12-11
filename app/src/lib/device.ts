@@ -22,7 +22,9 @@ export interface FileLimits {
   receive: number;
 }
 
-export function fileLimits(phone: boolean, hasDisk: boolean): FileLimits {
-  if (phone) return { send: PHONE_MAX_FILE_BYTES, receive: PHONE_MAX_FILE_BYTES };
-  return { send: Number.MAX_SAFE_INTEGER, receive: hasDisk ? Number.MAX_SAFE_INTEGER : PHONE_MAX_FILE_BYTES };
+/** The smaller of what this device can take and what the admin allows. */
+export function fileLimits(phone: boolean, hasDisk: boolean, allowed = Number.MAX_SAFE_INTEGER): FileLimits {
+  const send = phone ? PHONE_MAX_FILE_BYTES : Number.MAX_SAFE_INTEGER;
+  const receive = phone || !hasDisk ? PHONE_MAX_FILE_BYTES : Number.MAX_SAFE_INTEGER;
+  return { send: Math.min(send, allowed), receive: Math.min(receive, allowed) };
 }

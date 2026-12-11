@@ -87,6 +87,14 @@ class AdminState {
     brand.use(await this.call<{ name?: string; logo?: string }>("/admin/branding", change));
   }
 
+  /** Null removes the limit. */
+  async setFileLimit(bytes: number | null): Promise<void> {
+    await this.call("/admin/files", { maxFileBytes: bytes });
+    if (!this.config) return;
+    const { maxFileBytes: _, ...rest } = this.config;
+    this.config = bytes === null ? rest : { ...rest, maxFileBytes: bytes };
+  }
+
   async signOut(): Promise<void> {
     await this.call("/admin/logout", {}).catch(() => {});
     this.keep("");

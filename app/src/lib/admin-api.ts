@@ -1,7 +1,7 @@
 // Talking to the server's admin endpoints (0.9, server/src/admin-http.ts).
 // They live on the same host and port as the signaling socket.
 
-import { validAppName, validLogo } from "@protocol";
+import { validAppName, validFileLimit, validLogo } from "@protocol";
 
 export interface ServerConfig {
   /** The server has an admin: only they make rooms. */
@@ -13,6 +13,8 @@ export interface ServerConfig {
   /** The admin's app name and logo, when set. */
   name?: string;
   logo?: string;
+  /** The admin's file size limit; absent means none. */
+  maxFileBytes?: number;
 }
 
 export class AdminError extends Error {
@@ -43,13 +45,14 @@ export function apiBase(signalingUrl: string): string | null {
 
 export function parseConfig(body: unknown): ServerConfig | null {
   if (!body || typeof body !== "object" || typeof (body as ServerConfig).admin !== "boolean") return null;
-  const { admin, setUp, canSetUp, name, logo } = body as ServerConfig;
+  const { admin, setUp, canSetUp, name, logo, maxFileBytes } = body as ServerConfig;
   return {
     admin,
     setUp: setUp === true,
     canSetUp: canSetUp === true,
     ...(validAppName(name) ? { name } : {}),
     ...(validLogo(logo) ? { logo } : {}),
+    ...(validFileLimit(maxFileBytes) ? { maxFileBytes } : {}),
   };
 }
 

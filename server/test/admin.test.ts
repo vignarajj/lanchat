@@ -303,6 +303,21 @@ describe("admin over HTTPS", () => {
     expect((await call("GET", "/config")).body.name).toBeUndefined();
   });
 
+  it("lets only the admin set the file size limit, from the offered sizes", async () => {
+    local = false;
+    expect((await call("POST", "/admin/files", { maxFileBytes: 10 * 1024 * 1024 })).status).toBe(401);
+    const signedIn = bearer((await call("POST", "/admin/login", { passcode: "246810" })).body.token);
+    local = true;
+    for (const bad of [1, -1, "10485760", undefined]) {
+      expect((await call("POST", "/admin/files", { maxFileBytes: bad }, signedIn)).status, String(bad)).toBe(400);
+    }
+    expect((await call("POST", "/admin/files", { maxFileBytes: 10 * 1024 * 1024 }, signedIn)).body).toEqual({ maxFileBytes: 10 * 1024 * 1024 });
+    expect((await call("GET", "/config")).body.maxFileBytes).toBe(10 * 1024 * 1024);
+    expect(parseAdminData(JSON.stringify(store.data)).maxFileBytes).toBe(10 * 1024 * 1024);
+    expect(() => parseAdminData('{"version":1,"maxFileBytes":5}')).toThrow("file size limit");
+    expect((await call("POST", "/admin/files", { maxFileBytes: null }, signedIn)).body).toEqual({});
+  });
+
   it("says there is no admin when started without one", async () => {
     const bare = await startServer(new RoomStore(), {
       key: readFileSync(path.join(scratch, "key.pem")),

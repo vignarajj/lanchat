@@ -347,6 +347,10 @@ export class RoomStore {
     return hit.room;
   }
 
+  all(): Room[] {
+    return [...this.rooms.values()];
+  }
+
   /** Rooms with a connection that joined as admin: their state changes when a sign-in ends. */
   roomsWithAdmins(): Room[] {
     return [...this.rooms.values()].filter((room) => [...room.peers.values()].some((peer) => peer.adminToken !== undefined));

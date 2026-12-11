@@ -180,8 +180,8 @@ export class FileTransferManager {
   private readonly ackBytes: number;
   private readonly store: FileStore | undefined;
   private readonly memoryBytes: number;
-  private readonly maxSendBytes: number;
-  private readonly maxReceiveBytes: number;
+  private maxSendBytes: number;
+  private maxReceiveBytes: number;
   /** Coalesces per-chunk progress refreshes (see progress.ts). */
   private readonly progressTick = new ProgressThrottle(() => this.now());
 
@@ -217,6 +217,12 @@ export class FileTransferManager {
     this.memoryBytes = options.memoryBytes ?? MAX_FILE_BYTES;
     this.maxSendBytes = options.maxSendBytes ?? MAX_FILE_BYTES;
     this.maxReceiveBytes = options.maxReceiveBytes ?? MAX_FILE_BYTES;
+  }
+
+  /** The admin's limit can change while the app is open. */
+  setLimits(send: number, receive: number): void {
+    this.maxSendBytes = send;
+    this.maxReceiveBytes = receive;
   }
 
   /** True while bytes are moving, so leaving the page would break something. */

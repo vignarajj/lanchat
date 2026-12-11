@@ -139,6 +139,8 @@ export interface AdminHttpContext extends AdminHttpOptions {
   discovery: boolean;
   roomChanged: (room: Room) => void;
   roomDeleted: (room: Room) => void;
+  /** The file size limit changed: everyone in a room is told. */
+  limitsChanged: () => void;
 }
 
 export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx: AdminHttpContext): Promise<void> {
@@ -173,7 +175,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
 
     if (req.method === "GET") {
       if (path === CONFIG_PATH) {
-        return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding });
+        return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding, maxFileBytes: ctx.auth.maxFileBytes });
       }
       if (path === "/admin/session" || path === ROOMS_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");
@@ -209,6 +211,13 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         throw new HttpError(400, "bad-request", "use a name of up to 30 characters and a PNG, JPEG or WebP logo");
       }
       return reply(200, ctx.auth.branding);
+    }
+    if (path === "/admin/files") {
+      if (!ctx.auth.setMaxFileBytes(body.maxFileBytes)) {
+        throw new HttpError(400, "bad-request", "that is not one of the file size limits");
+      }
+      ctx.limitsChanged();
+      return reply(200, { maxFileBytes: ctx.auth.maxFileBytes });
     }
     if (path === ROOMS_PATH) {
       const code = text(body.code).trim().toUpperCase();

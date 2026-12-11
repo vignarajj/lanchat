@@ -4,7 +4,7 @@
 
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { AdminStore, PasscodeHash } from "./admin-store.ts";
-import { validAppName, validLogo } from "./protocol.ts";
+import { validAppName, validFileLimit, validLogo } from "./protocol.ts";
 
 export const ADMIN_PASSCODE_PATTERN = /^\d{6}$/;
 /** Wrong tries from one address before it has to wait. */
@@ -64,6 +64,19 @@ export class AdminAuth {
   get branding(): { name?: string; logo?: string } {
     const { appName, logo } = this.store.data;
     return { ...(appName !== undefined ? { name: appName } : {}), ...(logo !== undefined ? { logo } : {}) };
+  }
+
+  get maxFileBytes(): number | undefined {
+    return this.store.data.maxFileBytes;
+  }
+
+  /** Null removes the limit. False when the size is not one of the choices. */
+  setMaxFileBytes(bytes: unknown): boolean {
+    if (bytes !== null && !validFileLimit(bytes)) return false;
+    if (bytes === null) delete this.store.data.maxFileBytes;
+    else this.store.data.maxFileBytes = bytes;
+    this.store.save();
+    return true;
   }
 
   /** Null goes back to the built-in one. False when a value is not allowed. */

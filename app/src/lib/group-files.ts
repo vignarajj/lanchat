@@ -161,6 +161,9 @@ export class GroupFileManager {
   /** Coalesces per-chunk progress refreshes (see progress.ts). */
   private readonly progressTick = new ProgressThrottle(() => this.now());
 
+  /** Largest group file: never over MAX_FILE_BYTES, and the admin may lower it. */
+  private maxBytes = MAX_FILE_BYTES;
+
   private outgoing = new Map<string, Outgoing>();
   private relays = new Map<string, Relay>();
   private incoming = new Map<string, Incoming>();
@@ -181,6 +184,10 @@ export class GroupFileManager {
     this.offerTtlMs = options.offerTtlMs ?? OFFER_TTL_MS;
     this.slowMs = options.slowMs ?? SLOW_RECIPIENT_MS;
     this.yield = options.yield ?? defaultYield;
+  }
+
+  setMaxBytes(bytes: number): void {
+    this.maxBytes = Math.min(bytes, MAX_FILE_BYTES);
   }
 
   get activeOutgoingId(): string | null {
@@ -243,8 +250,8 @@ export class GroupFileManager {
     if (!group) throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
     if (this.activeOutgoing) throw new Error("another outgoing group transfer is active");
-    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > MAX_FILE_BYTES) {
-      throw new Error("file exceeds the 25 MiB limit");
+    if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > this.maxBytes) {
+      throw new Error(`file exceeds the ${this.maxBytes / (1024 * 1024)} MiB limit`);
     }
     const negotiated = this.transport.maxMessageSize(this.transport.peerIdForProfile(group.hostId) ?? "");
     if (negotiated > 0 && negotiated <= 256) throw new Error("channel message limit too small");
@@ -950,6 +957,10 @@ export class GroupFileManager {
       expectedIndex: 0,
       writeChain: Promise.resolve(),
     });
+    if (frame.size > this.maxBytes) {
+      await this.decline(record.id, "over the size limit");
+      return;
+    }
     this.armOfferTimer(record.id);
     this.events.onOffer?.(record, group.id, frame.authorId);
     this.emitChange();
@@ -963,6 +974,27 @@ export class GroupFileManager {
     if (!validOfferShape(frame) || !validSha256(frame.sha256)) return;
     if (this.relays.has(frame.id)) return;
     const now = this.now();
+    // The host passes nothing on that is over the limit: it answers for each
+    // member, so the author's side closes the offer as declined.
+    if (frame.size > this.maxBytes) {
+      for (const member of group.members) {
+        if (member.profileId === frame.authorId) continue;
+        this.sendToProfile(frame.authorId, {
+          v: 1,
+          kind: "group-file-decline",
+          room: this.room,
+          conversationId: group.id,
+          sender: this.profile.id,
+          via: this.profile.id,
+          id: frame.id,
+          ts: now,
+          authorId: frame.authorId,
+          recipientId: member.profileId,
+          reason: "over the size limit",
+        });
+      }
+      return;
+    }
     const groupRecipients: FileRecord["groupRecipients"] = {};
     const recipients = new Map<string, RecipientSend>();
     for (const member of group.members) {

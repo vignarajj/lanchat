@@ -334,6 +334,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           discovery: roomDiscovery,
           roomChanged: broadcastState,
           roomDeleted: endRoom,
+          limitsChanged: () => store.all().forEach(broadcastState),
           // A sign-in that ended takes its owner controls with it.
           signInsChanged: () => store.roomsWithAdmins().forEach(broadcastState),
         });
@@ -412,7 +413,13 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
 
     /** Room controls state goes to every live peer whenever it may have changed. */
     const broadcastState = (room: Room): void => {
-      broadcast(room, { type: "room", ...store.state(room), discovery: roomDiscovery });
+      const maxFileBytes = options.admin?.auth.maxFileBytes;
+      broadcast(room, {
+        type: "room",
+        ...store.state(room),
+        discovery: roomDiscovery,
+        ...(maxFileBytes !== undefined ? { maxFileBytes } : {}),
+      });
       markRoomsDirty();
     };
 

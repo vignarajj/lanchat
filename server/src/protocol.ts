@@ -192,6 +192,8 @@ export interface RoomStateMessage {
    * it is true, so an older server (no field) shows none.
    */
   discovery?: boolean;
+  /** The admin's file size limit in bytes (0.9); absent means none. */
+  maxFileBytes?: number;
 }
 
 /** One room in the nearby-rooms list. Deliberately carries no room code. */
@@ -387,6 +389,13 @@ export function validAppName(name: unknown): name is string {
 
 export function validLogo(logo: unknown): logo is string {
   return typeof logo === "string" && logo.length <= LOGO_MAX && LOGO_PATTERN.test(logo);
+}
+
+/** The file size limits an admin can pick (0.9), in MiB. */
+export const FILE_LIMITS_MIB = [10, 25, 100, 500, 2048] as const;
+
+export function validFileLimit(bytes: unknown): bytes is number {
+  return FILE_LIMITS_MIB.some((mib) => bytes === mib * 1024 * 1024);
 }
 
 export function codeAlphabet(): string {

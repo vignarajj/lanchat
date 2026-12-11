@@ -6,7 +6,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { validAppName, validLogo, validRoomCode, validRoomName } from "./protocol.ts";
+import { validAppName, validFileLimit, validLogo, validRoomCode, validRoomName } from "./protocol.ts";
 import type { SavedRoom } from "./rooms.ts";
 
 export const ADMIN_FILE = "admin.json";
@@ -24,6 +24,8 @@ export interface AdminData {
   /** Absent means the built-in name and logo. */
   appName?: string;
   logo?: string;
+  /** Largest file anyone may send; absent means no limit of the admin's. */
+  maxFileBytes?: number;
 }
 
 export class AdminStoreError extends Error {
@@ -74,12 +76,15 @@ export function parseAdminData(text: string): AdminData {
   const { appName, logo } = raw as AdminData;
   if (appName !== undefined && !validAppName(appName)) throw new AdminStoreError("the app name is damaged");
   if (logo !== undefined && !validLogo(logo)) throw new AdminStoreError("the logo is damaged");
+  const { maxFileBytes } = raw as AdminData;
+  if (maxFileBytes !== undefined && !validFileLimit(maxFileBytes)) throw new AdminStoreError("the file size limit is damaged");
   return {
     version: 1,
     ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}),
     ...(rooms ? { rooms: rooms.map(savedRoom) } : {}),
     ...(appName !== undefined ? { appName } : {}),
     ...(logo !== undefined ? { logo } : {}),
+    ...(maxFileBytes !== undefined ? { maxFileBytes } : {}),
   };
 }
 

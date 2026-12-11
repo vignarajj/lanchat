@@ -325,6 +325,47 @@ describe("GroupManager", () => {
 });
 
 describe("GroupFileManager", () => {
+  it("holds a group file to the admin's limit at the author, the host and a recipient", async () => {
+    const MIB = 1024 * 1024;
+    const bytes = pattern(1000);
+    // Which side has the lower limit: the author refuses to send; a host passes
+    // nothing on; a recipient declines.
+    const author = mesh(3);
+    const a = await author.peers[0]!.groups.createGroup("Limit", ["profile-1", "profile-2"]);
+    await waitFor(() => author.peers[1]!.groups.getGroup(a.id) !== undefined);
+    author.peers[1]!.files.setMaxBytes(500);
+    await expect(author.peers[1]!.files.sendFile(a.id, new TestFile("f.bin", bytes), blobOf(bytes))).rejects.toThrow("limit");
+
+    const host = mesh(3);
+    const h = await host.peers[0]!.groups.createGroup("Limit", ["profile-1", "profile-2"]);
+    await waitFor(() => host.peers[1]!.groups.getGroup(h.id) !== undefined);
+    host.peers[0]!.files.setMaxBytes(500);
+    const refused = await host.peers[1]!.files.sendFile(h.id, new TestFile("f.bin", bytes), blobOf(bytes));
+    await waitFor(() => host.peers[1]!.files.record(refused.id)?.groupRecipients?.["profile-2"] === "declined");
+    expect(host.peers[1]!.files.record(refused.id)?.groupRecipients?.["profile-0"]).toBe("declined");
+    expect(host.peers[1]!.files.activeOutgoingId).toBeNull();
+    expect(host.peers[2]!.files.record(refused.id)).toBeUndefined();
+
+    const member = mesh(3);
+    const m = await member.peers[0]!.groups.createGroup("Limit", ["profile-1", "profile-2"]);
+    await waitFor(() => member.peers[2]!.groups.getGroup(m.id) !== undefined);
+    member.peers[2]!.files.setMaxBytes(500);
+    const sent = await member.peers[0]!.files.sendFile(m.id, new TestFile("f.bin", bytes), blobOf(bytes));
+    await waitFor(() => member.peers[0]!.files.record(sent.id)?.groupRecipients?.["profile-2"] === "declined");
+    await waitFor(() => member.peers[1]!.files.record(sent.id) !== undefined);
+
+    // Raising it cannot lift the group's own 25 MiB.
+    member.peers[0]!.files.setMaxBytes(500 * MIB);
+    const huge: FileSource = {
+      name: "huge.bin",
+      type: "application/octet-stream",
+      size: 25 * MIB + 1,
+      arrayBuffer: async () => new ArrayBuffer(0),
+      slice: () => ({ arrayBuffer: async () => new ArrayBuffer(0) }),
+    };
+    await expect(member.peers[0]!.files.sendFile(m.id, huge)).rejects.toThrow();
+  });
+
   it("delivers a host-authored file only to accepting recipients", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Files", ["profile-1", "profile-2"]);

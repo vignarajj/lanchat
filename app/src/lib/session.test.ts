@@ -345,6 +345,7 @@ describe("LanChatSession room controls", () => {
       name: "Lounge",
       visible: true,
       discovery: true,
+      maxFileBytes: null,
       members: [],
       removed: [],
     });
@@ -395,7 +396,7 @@ describe("LanChatSession room controls", () => {
     expect(socket.sent.filter((m) => m.type.startsWith("room-"))).toEqual([]);
     socket.push({ type: "room", owner: "p2", locked: true, passcode: true });
     expect(session.isOwner).toBe(true);
-    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true, name: null, visible: false, discovery: false, members: [], removed: [] });
+    expect(session.roomState).toEqual({ owner: "p2", locked: true, passcode: true, name: null, visible: false, discovery: false, maxFileBytes: null, members: [], removed: [] });
     expect(session.ownerProfileId()).toBe("alice");
     session.setRoomLocked(false);
     session.setRoomPasscode("abcd");
@@ -407,7 +408,7 @@ describe("LanChatSession room controls", () => {
       { type: "room-remove", peer: "p1" },
     ]);
     await session.leave();
-    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false, members: [], removed: [] });
+    expect(session.roomState).toEqual({ owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false, maxFileBytes: null, members: [], removed: [] });
   });
 
   it("leaves the room and keeps the reason when the owner removes us", async () => {

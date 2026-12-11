@@ -5,7 +5,7 @@
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { didCreate } from "./recent-rooms.ts";
 import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
-import { PROTOCOL_VERSION, ROOM_NAME_MAX, validRoomName, type PeerInfo } from "@protocol";
+import { PROTOCOL_VERSION, ROOM_NAME_MAX, validFileLimit, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
@@ -20,7 +20,7 @@ import type {
 } from "./storage.ts";
 import { Messenger, type RemotePeer } from "./messaging.ts";
 import { apiBase, loadAdminToken } from "./admin-api.ts";
-import { fileLimits, isPhone } from "./device.ts";
+import { fileLimits, isPhone, type FileLimits } from "./device.ts";
 import { createFileStore, sweepFiles, type FileStore } from "./file-store.ts";
 import {
   FileTransferManager,
@@ -74,9 +74,11 @@ export interface RoomControlsState {
   removed: string[];
   /** Whether this server offers the nearby-rooms list; false for an older server or when the operator turned it off. */
   discovery: boolean;
+  /** The admin's file size limit in bytes, or null for none. */
+  maxFileBytes: number | null;
 }
 
-const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false, members: [], removed: [] };
+const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false, maxFileBytes: null, members: [], removed: [] };
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -261,12 +263,14 @@ export class LanChatSession {
         name: cleanText(msg.name, ROOM_NAME_MAX),
         visible: msg.visible === true,
         discovery: msg.discovery === true,
+        maxFileBytes: validFileLimit(msg.maxFileBytes) ? msg.maxFileBytes : null,
         members: (Array.isArray(msg.members) ? msg.members : []).flatMap((m) => {
           const nick = cleanText(m?.nick, 32);
           return typeof m?.pid === "string" && nick ? [{ pid: m.pid, nick }] : [];
         }),
         removed: (Array.isArray(msg.removed) ? msg.removed : []).filter((pid) => typeof pid === "string"),
       };
+      this.applyFileLimits();
       this.announcements?.handleOwnerChange();
       this.emit();
     };
@@ -867,6 +871,7 @@ export class LanChatSession {
     this.controls = null;
     this.announcements = null;
     this.roomState = NO_CONTROLS;
+    this.applyFileLimits();
     this.joinRequests = [];
     this.peers = [];
     this.channelStates = {};
@@ -916,7 +921,18 @@ export class LanChatSession {
 
   /** Largest file this device may send to a person. */
   get maxSendBytes(): number {
-    return fileLimits(this.phone, this.fileStore !== undefined).send;
+    return this.limits().send;
+  }
+
+  private limits(): FileLimits {
+    return fileLimits(this.phone, this.fileStore !== undefined, this.roomState.maxFileBytes ?? undefined);
+  }
+
+  /** Both file managers follow the room's current limit. */
+  private applyFileLimits(): void {
+    const limits = this.limits();
+    this.files?.setLimits(limits.send, limits.receive);
+    this.groupFiles?.setMaxBytes(this.roomState.maxFileBytes ?? Number.MAX_SAFE_INTEGER);
   }
 
   /** Several files to one person with one question for them. */

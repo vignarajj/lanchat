@@ -449,6 +449,21 @@ describe("FileTransferManager", () => {
     h.releaseDrainA();
   });
 
+  it("follows a limit changed while open, on the sending and the receiving side", async () => {
+    const file = new TestFile("big.bin", pattern(1000));
+    const sender = fileHarness();
+    sender.a.setLimits(500, 500);
+    await expect(sender.a.sendFile(sender.convA, "pB", file)).rejects.toThrow("limit");
+    expect(sender.sentA.length).toBe(0);
+
+    const receiver = fileHarness();
+    receiver.b.setLimits(500, 500);
+    const record = await receiver.a.sendFile(receiver.convA, "pB", file);
+    await waitFor(() => receiver.a.record(record.id)?.state === "declined");
+    expect(receiver.a.record(record.id)?.error).toContain("too large");
+    expect(receiver.binaryA()).toBe(0);
+  });
+
   it("refuses, without asking, what this device cannot take", async () => {
     for (const [options, reason] of [
       [{ maxReceiveBytes: 500 }, "too large"],
