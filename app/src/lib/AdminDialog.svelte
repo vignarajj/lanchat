@@ -3,6 +3,7 @@
   // the server's settings.
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
+  import AdminRooms from "./AdminRooms.svelte";
   import { modalFocus } from "./focus.ts";
   import Icon from "./Icon.svelte";
 
@@ -38,7 +39,8 @@
   $effect(() => {
     // Straight to the first field of each step, not the close button.
     void view;
-    const frame = requestAnimationFrame(() => dialog?.querySelector<HTMLInputElement>("input")?.focus());
+    // The panel is a place to look around, not one field to fill.
+    const frame = requestAnimationFrame(() => view !== "panel" && dialog?.querySelector<HTMLInputElement>("input")?.focus());
     return () => cancelAnimationFrame(frame);
   });
 
@@ -112,7 +114,7 @@
 <div class="scrim grid animate-fade place-items-center p-4" role="presentation">
   <div
     bind:this={dialog}
-    class="dialog flex max-h-[90dvh] w-full max-w-md animate-pop flex-col"
+    class="dialog flex max-h-[90dvh] w-full max-w-lg animate-pop flex-col"
     use:modalFocus
     role="dialog"
     aria-modal="true"
@@ -155,7 +157,8 @@
           </p>
         </form>
       {:else}
-        <details class="group">
+        <AdminRooms />
+        <details class="group border-t border-line pt-4">
           <summary class="flex list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
             <Icon name="chevron" size={14} class="transition group-open:rotate-90" /> Change passcode
           </summary>

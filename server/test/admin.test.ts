@@ -265,6 +265,28 @@ describe("admin over HTTPS", () => {
     local = true;
   });
 
+  it("lets a signed-in admin make, change and delete rooms, and no one else", async () => {
+    local = false;
+    for (const [method, route] of [["GET", "/admin/rooms"], ["POST", "/admin/rooms"], ["POST", "/admin/room"], ["POST", "/admin/room/delete"]]) {
+      expect((await call(method!, route!, method === "POST" ? { code: "ABC234" } : undefined)).status, route).toBe(401);
+    }
+    const signedIn = bearer((await call("POST", "/admin/login", { passcode: "246810" })).body.token);
+    local = true;
+    expect((await call("POST", "/admin/rooms", { code: "abc234", name: " Design " }, signedIn)).body).toEqual({ code: "ABC234" });
+    expect((await call("POST", "/admin/rooms", { code: "ABC234" }, signedIn)).status).toBe(409);
+    expect((await call("POST", "/admin/room", { code: "ABC234", locked: "yes" }, signedIn)).status).toBe(400);
+    expect((await call("POST", "/admin/room", { code: "ABC234", passcode: "no", locked: true }, signedIn)).status).toBe(400);
+    expect((await call("POST", "/admin/room", { code: "ZZZZZZ", locked: true }, signedIn)).status).toBe(404);
+    expect((await call("POST", "/admin/room", { code: "ABC234", visible: true, passcode: "sesame" }, signedIn)).status).toBe(200);
+    expect((await call("GET", "/admin/rooms", undefined, signedIn)).body).toEqual({
+      discovery: true,
+      rooms: [{ code: "ABC234", name: "Design", people: 0, visible: true, locked: false, passcode: true }],
+    });
+    expect((await call("POST", "/admin/room/delete", { code: "ABC234" }, signedIn)).status).toBe(200);
+    expect((await call("GET", "/admin/rooms", undefined, signedIn)).body.rooms).toEqual([]);
+    expect((await call("POST", "/admin/room/delete", { code: "ABC234" }, signedIn)).status).toBe(404);
+  });
+
   it("says there is no admin when started without one", async () => {
     const bare = await startServer(new RoomStore(), {
       key: readFileSync(path.join(scratch, "key.pem")),

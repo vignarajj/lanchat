@@ -135,6 +135,18 @@ describe("admin-only rooms", () => {
     expect(after.asMember("n", "newcomer", { passcode: "open sesame" })).toMatchObject({ ok: true });
   });
 
+  it("let someone already inside sign in as admin", () => {
+    const { store, asMember, state } = managed();
+    store.createRoom(ROOM);
+    asMember("m", "mo");
+    expect(store.claimAdmin("m", "guess")).toBeNull();
+    expect(state().owner).toBeNull();
+    expect(store.claimAdmin("m", ADMIN)?.code).toBe(ROOM);
+    expect(state().owner).toBe("m");
+    expect(parseClientMessage({ type: "room-admin", admin: "t" })).toEqual({ type: "room-admin", admin: "t" });
+    expect(parseClientMessage({ type: "room-admin" })).toBeNull();
+  });
+
   it("are refused from a damaged file", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "lanchat-rooms-"));
     try {

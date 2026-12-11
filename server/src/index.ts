@@ -331,6 +331,9 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           originAllowed,
           headers: SECURITY_HEADERS,
           rooms: store,
+          discovery: roomDiscovery,
+          roomChanged: broadcastState,
+          roomDeleted: endRoom,
           // A sign-in that ended takes its owner controls with it.
           signInsChanged: () => store.roomsWithAdmins().forEach(broadcastState),
         });
@@ -420,6 +423,17 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         broadcast(removed.room, { type: "peers", peers: store.liveRoster(removed.room) });
         broadcastState(removed.room);
       }
+    };
+
+    /** The room is deleted: tell everyone in it and disconnect them. */
+    const endRoom = (room: Room): void => {
+      for (const peerId of room.peers.keys()) {
+        const target = clients.get(peerId);
+        if (!target) continue;
+        send(target, { type: "error", code: "room-deleted", message: "the room was deleted" });
+        target.socket.close(4003, "room deleted");
+      }
+      markRoomsDirty();
     };
 
     /** Tell every member a request is over, so their prompts close and they see who decided. */
@@ -598,6 +612,11 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           broadcastState(outcome.room);
           return;
         }
+        if (parsed.type === "room-admin") {
+          const claimed = store.claimAdmin(id, parsed.admin);
+          if (claimed) broadcastState(claimed);
+          return;
+        }
         if (parsed.type === "discover") {
           if (!roomDiscovery) {
             send(client, {
@@ -675,13 +694,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             send(client, { type: "error", code: outcome.code, message: outcome.message });
             return;
           }
-          for (const peerId of outcome.room.peers.keys()) {
-            const target = clients.get(peerId);
-            if (!target) continue;
-            send(target, { type: "error", code: "room-deleted", message: "the room owner deleted this room" });
-            target.socket.close(4003, "room deleted");
-          }
-          markRoomsDirty();
+          endRoom(outcome.room);
           return;
         }
         if (parsed.type === "room-remove") {

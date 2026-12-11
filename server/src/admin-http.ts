@@ -5,11 +5,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import type { AdminAuth, AdminResult } from "./admin.ts";
-import type { RoomStore } from "./rooms.ts";
+import type { Room, RoomChange, RoomStore } from "./rooms.ts";
 
 export const CONFIG_PATH = "/config";
 export const ADMIN_PREFIX = "/admin/";
 const ROOMS_PATH = "/admin/rooms";
+const ROOM_PATH = "/admin/room";
+const ROOM_DELETE_PATH = "/admin/room/delete";
 /** Largest request body: room settings, later a small logo. */
 const BODY_MAX = 100_000;
 
@@ -92,6 +94,8 @@ const STATUS: Record<string, number> = {
   "already-set-up": 409,
   "bad-code": 400,
   "bad-request": 400,
+  "no-room": 404,
+  "discovery-off": 409,
   "room-exists": 409,
   "room-capacity": 409,
 };
@@ -103,6 +107,25 @@ function unwrap(result: AdminResult): { token: string } {
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
+/** The fields of a room change, each of the right type or the request is refused. */
+function roomChange(body: Record<string, unknown>): RoomChange {
+  const change: RoomChange = {};
+  const bad = new HttpError(400, "bad-request", "that is not a room setting");
+  for (const key of ["name", "passcode"] as const) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value !== null && typeof value !== "string") throw bad;
+    change[key] = value;
+  }
+  for (const key of ["visible", "locked"] as const) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (typeof value !== "boolean") throw bad;
+    change[key] = value;
+  }
+  return change;
+}
+
 const bearer = (req: IncomingMessage): string => /^Bearer ([0-9a-f]{1,128})$/.exec(req.headers.authorization ?? "")?.[1] ?? "";
 
 export interface AdminHttpContext extends AdminHttpOptions {
@@ -112,6 +135,10 @@ export interface AdminHttpContext extends AdminHttpOptions {
   rooms: RoomStore;
   /** Someone signed out, or a passcode change signed others out. */
   signInsChanged: () => void;
+  /** The nearby-rooms list is switched on. */
+  discovery: boolean;
+  roomChanged: (room: Room) => void;
+  roomDeleted: (room: Room) => void;
 }
 
 export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx: AdminHttpContext): Promise<void> {
@@ -148,8 +175,9 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       if (path === CONFIG_PATH) {
         return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local });
       }
-      if (path === "/admin/session") {
+      if (path === "/admin/session" || path === ROOMS_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");
+        if (path === ROOMS_PATH) return reply(200, { rooms: ctx.rooms.adminRooms(), discovery: ctx.discovery });
         return reply(200, { ok: true });
       }
       throw new HttpError(404, "not-found", "no such address");
@@ -182,6 +210,22 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       const made = ctx.rooms.createRoom(code === "" ? undefined : code, name === "" ? undefined : name);
       if (!made.ok) throw new HttpError(STATUS[made.code] ?? 400, made.code, made.message);
       return reply(200, { code: made.room.code });
+    }
+    if (path === ROOM_PATH) {
+      const change = roomChange(body);
+      if (change.visible && !ctx.discovery) {
+        throw new HttpError(409, "discovery-off", "the operator has turned off the nearby-rooms list");
+      }
+      const done = ctx.rooms.updateRoom(text(body.code), change);
+      if (!done.ok) throw new HttpError(STATUS[done.code] ?? 400, done.code, done.message);
+      ctx.roomChanged(done.room);
+      return reply(200, { ok: true });
+    }
+    if (path === ROOM_DELETE_PATH) {
+      const room = ctx.rooms.removeRoom(text(body.code));
+      if (!room) throw new HttpError(404, "no-room", "there is no room with that code");
+      ctx.roomDeleted(room);
+      return reply(200, { ok: true });
     }
     if (path === "/admin/passcode") {
       const result = ctx.auth.change(token, text(body.current), text(body.next), address, local);

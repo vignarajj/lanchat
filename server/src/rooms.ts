@@ -58,6 +58,25 @@ export interface SavedRoom {
   people: [string, string][];
 }
 
+/** A room as the admin's list shows it. */
+export interface AdminRoom {
+  code: string;
+  name: string | null;
+  /** People connected now. */
+  people: number;
+  visible: boolean;
+  locked: boolean;
+  passcode: boolean;
+}
+
+/** What the admin changes about a room; absent fields stay as they are. */
+export interface RoomChange {
+  name?: string | null;
+  visible?: boolean;
+  locked?: boolean;
+  passcode?: string | null;
+}
+
 export interface Managed {
   rooms: SavedRoom[];
   /** Is this the token of an admin who is signed in right now? */
@@ -272,6 +291,62 @@ export class RoomStore {
     return { ok: true, room };
   }
 
+  /** Every room, for the admin: by name, then code. */
+  adminRooms(): AdminRoom[] {
+    return [...this.rooms.values()]
+      .map((room) => ({
+        code: room.code,
+        name: room.name ?? null,
+        people: this.liveRoster(room).length,
+        visible: room.visible,
+        locked: room.locked,
+        passcode: room.passcodeHash !== undefined,
+      }))
+      .sort((a, b) => (a.name ?? "\uffff").localeCompare(b.name ?? "\uffff") || a.code.localeCompare(b.code));
+  }
+
+  /** The admin changes a room from outside it. Nothing changes if any value is bad. */
+  updateRoom(code: string, change: RoomChange): { ok: true; room: Room } | { ok: false; code: "no-room" | "bad-request"; message: string } {
+    const room = this.rooms.get(code);
+    if (!room) return { ok: false, code: "no-room", message: "there is no room with that code" };
+    const { name, visible, locked, passcode } = change;
+    if (name !== undefined && name !== null && !validRoomName(name)) {
+      return { ok: false, code: "bad-request", message: `room name must be 1–${ROOM_NAME_MAX} characters` };
+    }
+    if (passcode !== undefined && passcode !== null && !validPasscode(passcode)) {
+      return { ok: false, code: "bad-request", message: "passcode must be 4–32 characters" };
+    }
+    if (name !== undefined) room.name = name === null ? undefined : name.trim();
+    if (visible !== undefined) room.visible = visible;
+    if (locked !== undefined) room.locked = locked;
+    if (passcode !== undefined) room.passcodeHash = passcode === null ? undefined : hashPasscode(passcode);
+    this.save();
+    return { ok: true, room };
+  }
+
+  /** The admin ends a room; the server layer tells and disconnects whoever is in it. */
+  removeRoom(code: string): Room | null {
+    const room = this.rooms.get(code);
+    if (!room) return null;
+    this.end(room);
+    return room;
+  }
+
+  private end(room: Room): void {
+    this.deleted.add(room.code);
+    if (this.deleted.size > DELETED_MAX) this.deleted.delete(this.deleted.values().next().value!);
+    this.forget(room.code);
+    this.save();
+  }
+
+  /** A connection already in a room signs in as admin. */
+  claimAdmin(id: string, token: string): Room | null {
+    const hit = this.find(id);
+    if (!hit || this.managed?.isAdmin(token) !== true) return null;
+    hit.peer.adminToken = token;
+    return hit.room;
+  }
+
   /** Rooms with a connection that joined as admin: their state changes when a sign-in ends. */
   roomsWithAdmins(): Room[] {
     return [...this.rooms.values()].filter((room) => [...room.peers.values()].some((peer) => peer.adminToken !== undefined));
@@ -305,7 +380,7 @@ export class RoomStore {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
     }
     if (this.deleted.has(code)) {
-      return { ok: false, code: "room-deleted", message: "the room owner deleted this room" };
+      return { ok: false, code: "room-deleted", message: "the room was deleted" };
     }
     const key = identityKey(nick, pid);
     // The admin comes in whatever the room's controls say.
@@ -701,10 +776,7 @@ export class RoomStore {
   deleteRoom(id: string): ControlResult {
     const owned = this.ownedBy(id);
     if (!owned.ok) return owned;
-    this.deleted.add(owned.room.code);
-    if (this.deleted.size > DELETED_MAX) this.deleted.delete(this.deleted.values().next().value!);
-    this.forget(owned.room.code);
-    this.save();
+    this.end(owned.room);
     return owned;
   }
 

@@ -82,6 +82,12 @@ export interface RoomVisibleMessage {
   visible: boolean;
 }
 
+/** In a room: this connection has signed in as admin (0.9). */
+export interface RoomAdminMessage {
+  type: "room-admin";
+  admin: string;
+}
+
 /** From a socket that has not joined: send the nearby-rooms list now and on every change. */
 export interface DiscoverMessage {
   type: "discover";
@@ -120,6 +126,7 @@ export type ClientMessage =
   | RoomRemoveMessage
   | RoomNameMessage
   | RoomVisibleMessage
+  | RoomAdminMessage
   | DiscoverMessage
   | RequestJoinMessage
   | RequestCancelMessage
@@ -450,6 +457,11 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       const set = msg as RoomVisibleMessage;
       if (typeof set.visible !== "boolean") return null;
       return { type: "room-visible", visible: set.visible };
+    }
+    case "room-admin": {
+      const claim = msg as RoomAdminMessage;
+      if (typeof claim.admin !== "string" || claim.admin.length === 0 || claim.admin.length > 128) return null;
+      return { type: "room-admin", admin: claim.admin };
     }
     case "discover":
       return { type: "discover" };

@@ -28,6 +28,7 @@
   import { clearResume, loadResume, saveResume, type Resume } from "./lib/resume.ts";
   import { roomFromSearch } from "./lib/invite.ts";
   import { AiService } from "./lib/ai-service.ts";
+  import { admin } from "./lib/admin.svelte.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import { preloadScreens, screens } from "./lib/screens.ts";
   import LoadFailed from "./lib/LoadFailed.svelte";
@@ -101,6 +102,19 @@
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
+  let showAdmin = $state(false);
+  // `view` is replaced on every update; only entering or leaving counts here.
+  const inRoom = $derived(view.self !== null);
+  // A reload goes straight back into the room, past the join screen that
+  // would otherwise ask the server about its admin.
+  $effect(() => {
+    if (inRoom) untrack(() => void admin.refresh(session.serverUrl));
+  });
+  // Signing in while inside a room takes up its admin controls.
+  $effect(() => {
+    const token = admin.token;
+    if (token && inRoom) untrack(() => session.signaling.claimAdmin(token));
+  });
   // History move (0.5 phase 8).
   let showMove = $state(false);
   let moveSecret = $state("");
@@ -1395,6 +1409,7 @@
                 onclear={askClearAll}
                 onimport={importFile}
                 onmove={openMove}
+                onadmin={() => (showAdmin = true)}
               />
             {:catch}
               <LoadFailed />
@@ -1431,6 +1446,14 @@
     </div>
   {/if}
 </div>
+
+{#if showAdmin}
+  {#await screens.admin() then m}
+    <m.default serverUrl={session.serverUrl} onclose={() => (showAdmin = false)} />
+  {:catch}
+    <LoadFailed />
+  {/await}
+{/if}
 
 {#if notice}
   <div

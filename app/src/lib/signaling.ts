@@ -268,6 +268,12 @@ export class SignalingClient {
     this.send({ type: "request-decide", id, approve });
   }
 
+  /** Signed in as admin while already in the room. */
+  claimAdmin(token: string): void {
+    this.admin = token;
+    if (this.phase === "online") this.send({ type: "room-admin", admin: token });
+  }
+
   /** Owner only: end the room for everyone. */
   deleteRoom(): void {
     this.send({ type: "room-delete" });

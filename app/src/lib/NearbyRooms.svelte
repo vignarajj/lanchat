@@ -46,6 +46,7 @@
     "request-limit": "That room has too many requests waiting. Try again soon.",
     "request-rate": "Too many requests. Wait a minute, then try again.",
     removed: "You were removed from that room.",
+    "room-deleted": "That room was deleted.",
     "already-member": "You are already in that room in another tab.",
     "nick-taken": "Someone in that room already uses that name. Pick a different name.",
     throttled: "Too many requests. Wait a moment and try again.",

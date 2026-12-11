@@ -120,6 +120,7 @@
     "passcode-wrong": "That passcode is not right. Check it and try again.",
     "passcode-locked-out": "Too many wrong passcodes. Wait a minute, then try again.",
     removed: "You were removed from this room.",
+    "room-deleted": "That room was deleted.",
   };
 
   const busy = $derived(creating || phase === "connecting" || phase === "reconnecting");
