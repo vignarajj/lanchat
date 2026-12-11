@@ -178,6 +178,10 @@ release, a push.
 | 8 | Explain | Done | `feat(ai): explain code and errors with a local model` |
 | UI | Design pass | Done | `style(ui): polish the developer tools` |
 
+Fixes after testing with a real local model: Ollama is asked not to think (a
+thinking model could use its whole output limit and answer nothing), search
+results drop the code marks, and files over 1 MiB offer only Save.
+
 Checked in headless Chrome with two people against the built app and the real
 server, at 1280×800 and 390×844, light and dark, with a stand-in model. Not
 checked: a physical phone, Safari or Firefox, and a real model's answers.

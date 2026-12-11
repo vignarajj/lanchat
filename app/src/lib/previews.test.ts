@@ -37,6 +37,16 @@ describe("previewKind", () => {
     expect(previewKind({ name: "notes.txt", type: "text/plain" })).toBe("text");
   });
 
+  it("offers no preview for text or Markdown too large to show", () => {
+    const big = 1024 * 1024 + 1;
+    expect(previewKind({ name: "app.log", type: "text/plain", size: big })).toBeNull();
+    expect(previewKind({ name: "huge.json", type: "application/json", size: big })).toBeNull();
+    expect(previewKind({ name: "notes.md", type: "text/markdown", size: big })).toBeNull();
+    expect(previewKind({ name: "app.log", type: "text/plain", size: big - 1 })).toBe("text");
+    // Other kinds have their own viewers and limits.
+    expect(previewKind({ name: "doc.pdf", type: "application/pdf", size: big })).toBe("pdf");
+  });
+
   it("shows text, code, logs and diffs as text", () => {
     for (const [name, type] of [
       ["a.log", ""], ["a.json", "application/json"], ["lib.rs", "application/rls-services+xml"],

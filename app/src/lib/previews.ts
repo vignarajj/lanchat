@@ -18,7 +18,7 @@ export const IMAGE_PREVIEW_TYPES: readonly string[] = [
   "image/bmp",
 ];
 
-/** Markdown larger than this opens as a "save to read" message instead. */
+/** Markdown larger than this is download-only; the viewer checks again. */
 export const MARKDOWN_PREVIEW_MAX = 1024 * 1024;
 
 const MARKDOWN_TYPES = ["text/markdown", "text/x-markdown"];
@@ -39,6 +39,13 @@ function baseType(type: string): string {
 
 /** The preview a file gets, or null when it is download-only. */
 export function previewKind(file: { name: string; type: string; size?: number }): PreviewKind | null {
+  const kind = kindOf(file);
+  // Offer only Save, not an Open that says the file is too large.
+  const max = kind === "text" ? TEXT_PREVIEW_MAX : kind === "markdown" ? MARKDOWN_PREVIEW_MAX : Infinity;
+  return (file.size ?? 0) > max ? null : kind;
+}
+
+function kindOf(file: { name: string; type: string; size?: number }): PreviewKind | null {
   const type = baseType(file.type);
   if (NEVER_TYPES.has(type)) return null;
   // Browsers call a TypeScript file an MPEG stream. A real stream is far
