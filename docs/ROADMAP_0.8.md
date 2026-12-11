@@ -169,7 +169,7 @@ release, a push.
 | 0 | Baseline and plan | Done | this commit |
 | 1 | Copy and wrap | Done | `feat(chat): copy and wrap code blocks` |
 | 2 | Fences and backticks | Done | `feat(chat): show typed fences and backticks as code` |
-| 3 | Long paste | Not Started | |
+| 3 | Long paste | Done | `feat(chat): offer a long paste as a file` |
 | 4 | File preview | Not Started | |
 | 5 | Search | Not Started | |
 | 6 | Highlighting | Not Started | |

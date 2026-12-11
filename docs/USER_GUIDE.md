@@ -84,6 +84,9 @@ and scrolling sideways. You can also type code: put it between backticks, or
 between two lines of ``` (add a language after the first, such as ```sh).
 While a ``` is open, **Enter** starts a new line.
 
+If you paste more than 60 lines or 4 KiB, you are asked whether to **Send as a
+file** or **Paste as text**. A message holds 8 KiB at most.
+
 ![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 
 | To | Do this |

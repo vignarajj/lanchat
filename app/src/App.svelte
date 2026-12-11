@@ -735,27 +735,30 @@
     draftTimer = setTimeout(flushDraft, 300);
   }
 
-  async function attach(chosen: File[], via: "picker" | "drop"): Promise<void> {
+  async function attach(chosen: File[], via: "picker" | "drop"): Promise<boolean> {
     const id = activeId;
-    if (!id) return;
+    if (!id) return false;
     const group = id.startsWith("grp:");
     if (group && chosen.length > 1) {
       notice = "Groups take one file at a time.";
-      return;
+      return false;
     }
     // Several files, or ones that arrived by a drop or paste, are looked over first.
     if (!group && (chosen.length > 1 || via === "drop")) {
       const peerId = session.messenger?.peerIdForConversation(id);
       if (!peerId) notice = "They are offline.";
       else openSendSheet(chosen, [peerId]);
-      return;
+      return peerId !== undefined && peerId !== null;
     }
+    let offered = true;
     try {
       await session.sendFile(id, chosen[0]!, chosen[0]!);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
+      offered = false;
     }
     sync();
+    return offered;
   }
 
   // Choosing files and who gets them.

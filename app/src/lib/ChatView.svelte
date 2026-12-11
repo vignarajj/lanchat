@@ -21,6 +21,7 @@
   import { renderRich } from "./rich.ts";
   import { codeBlocks } from "./code-blocks.ts";
   import { codeHtml } from "./code.ts";
+  import { pasteFile } from "./long-paste.ts";
   import { validRich, validText } from "./wire.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
@@ -89,7 +90,8 @@
     /** Write a pending draft now; called when this view goes away or switches chat. */
     onflushdraft: () => void;
     /** "drop" covers drop and paste, which are easy to do by accident. */
-    onattach: (files: File[], via: "picker" | "drop") => void;
+    /** Resolves false when a single file could not be offered. */
+    onattach: (files: File[], via: "picker" | "drop") => void | Promise<boolean>;
     onaccept: (transferId: string) => void;
     ondecline: (transferId: string) => void;
     oncancel: (transferId: string) => void;
@@ -282,6 +284,7 @@
       currentConversation = conversation.id;
       improveOpen = false;
       tooLong = false;
+      longPaste = null;
       text = conversation.draft ?? "";
       html = formattedFor(conversation.id, text);
       composer?.setContent(text, html);
@@ -384,6 +387,30 @@
     } catch {
       // It still opens and closes for this visit.
     }
+  }
+
+  // A paste too long for the box waits here until the person says what to do.
+  let longPaste = $state<string | null>(null);
+  const pasteSize = $derived(
+    longPaste === null ? "" : `${longPaste.replace(/\n+$/, "").split("\n").length} lines, ${formatBytes(new TextEncoder().encode(longPaste).byteLength)}`,
+  );
+  const fileBlocked = $derived(
+    !online ? `${conversation.nick} is offline, so a file cannot be offered yet.` : attachDisabled ? "Finish the current transfer first." : "",
+  );
+
+  async function sendPasteAsFile(): Promise<void> {
+    const text = longPaste;
+    if (text === null || fileBlocked) return;
+    longPaste = null;
+    // Kept if the offer fails, so nothing pasted is lost.
+    if ((await onattach([pasteFile(text)], "picker")) === false) longPaste = text;
+  }
+
+  function pasteAsText(): void {
+    const text = longPaste;
+    longPaste = null;
+    composer?.focus();
+    if (text !== null) composer?.insertText(text);
   }
 
   function submit(): void {
@@ -872,6 +899,19 @@
         {/await}
       {/key}
     {/if}
+    {#if longPaste !== null}
+      <div class="card mb-2 space-y-2 bg-surface-1 p-3" role="group" aria-label="Long paste">
+        <p class="text-sm">That is a long paste: <span class="font-semibold">{pasteSize}</span>.</p>
+        {#if fileBlocked}<p class="text-xs text-warn">{fileBlocked}</p>{/if}
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary btn-sm" disabled={fileBlocked !== ""} onclick={sendPasteAsFile}>
+            <Icon name="file" size={14} /> Send as a file
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick={pasteAsText}>Paste as text</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick={() => (longPaste = null)}>Discard</button>
+        </div>
+      </div>
+    {/if}
     {#if tooLong}
       <p class="mb-2 text-xs text-bad" role="alert">Too long to send. Shorten it or send it in parts.</p>
     {/if}
@@ -890,6 +930,7 @@
           onsubmit={submit}
           onescape={() => (pickerOpen = false)}
           onpointerdown={typeWithKeyboard}
+          onlongpaste={(value) => (longPaste = value)}
         />
       <div class="flex items-center gap-1 px-1.5 pb-1.5">
         <input bind:this={fileInput} type="file" multiple={!group} class="hidden" onchange={pick} />

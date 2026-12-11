@@ -3,10 +3,11 @@
   // the editing; what is sent is cleaned by rich.ts before anyone sees it.
   import Icon, { type IconName } from "./Icon.svelte";
   import { openFence } from "./code.ts";
+  import { isLongPaste } from "./long-paste.ts";
   import { isFormatted, plainText } from "./rich.ts";
   import { carriesFiles, filesFrom } from "./send-files.ts";
 
-  let { toolbar, disabled, placeholder, initialText, initialHtml, onchange, onsubmit, onescape, onpointerdown }: {
+  let { toolbar, disabled, placeholder, initialText, initialHtml, onchange, onsubmit, onescape, onpointerdown, onlongpaste }: {
     toolbar: boolean;
     disabled: boolean;
     placeholder: string;
@@ -17,6 +18,8 @@
     onsubmit: () => void;
     onescape: () => void;
     onpointerdown: (event: PointerEvent) => void;
+    /** A paste or drop too long to go straight into the box. */
+    onlongpaste: (text: string) => void;
   } = $props();
 
   let editor = $state<HTMLDivElement | null>(null);
@@ -208,16 +211,22 @@
   }
 
   // Pasted and dragged words arrive plain; files are the chat's to handle.
+  function arrive(text: string): void {
+    if (disabled) return;
+    if (isLongPaste(text)) onlongpaste(text);
+    else run("insertText", text);
+  }
+
   function paste(event: ClipboardEvent): void {
     if (filesFrom(event.clipboardData).length > 0) return;
     event.preventDefault();
-    run("insertText", event.clipboardData?.getData("text/plain") ?? "");
+    arrive(event.clipboardData?.getData("text/plain") ?? "");
   }
 
   function drop(event: DragEvent): void {
     if (carriesFiles(event.dataTransfer)) return;
     event.preventDefault();
-    run("insertText", event.dataTransfer?.getData("text/plain") ?? "");
+    arrive(event.dataTransfer?.getData("text/plain") ?? "");
   }
 
   $effect(() => {
