@@ -8,7 +8,7 @@ function clipboard(writeText: (text: string) => Promise<void>): void {
 
 function show(html: string): HTMLElement {
   const node = document.createElement("div");
-  codeBlocks(node, html);
+  codeBlocks(node, { html });
   return node;
 }
 
@@ -70,6 +70,16 @@ describe("code blocks", () => {
     expect(pre.innerHTML).toBe("<b>const</b> a");
   });
 
+  it("offers Explain only when there is a model to ask", () => {
+    const node = document.createElement("div");
+    const explain = vi.fn();
+    const action = codeBlocks(node, { html: "<pre>boom</pre>" });
+    expect(node.querySelector("[data-code=explain]")).toBeNull();
+    action.update({ html: "<pre>boom</pre>", explain });
+    press(node, "explain");
+    expect(explain).toHaveBeenCalledWith("boom");
+  });
+
   it("switches between wrapping and scrolling", () => {
     const node = show("<pre>x</pre>");
     const pre = node.querySelector("pre")!;
@@ -81,8 +91,8 @@ describe("code blocks", () => {
 
   it("shows new content when the message changes", () => {
     const node = document.createElement("div");
-    const action = codeBlocks(node, "<pre>a</pre>");
-    action.update("<pre>b</pre>");
+    const action = codeBlocks(node, { html: "<pre>a</pre>" });
+    action.update({ html: "<pre>b</pre>" });
     expect(node.querySelectorAll(".code-block")).toHaveLength(1);
     expect(node.querySelector("pre")!.textContent).toBe("b");
   });

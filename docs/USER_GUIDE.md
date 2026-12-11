@@ -101,6 +101,10 @@ format or minify JSON, decode a JWT (its signature is not checked), encode or
 decode Base64 and URLs, and convert Unix times and dates. **Put in message**
 adds the result as a code block. Nothing is sent until you send the message.
 
+**Explain.** If AI assist is set up with a model on this device, code blocks and
+the developer tools have **Explain**. It reads the last 4,000 characters of
+that text and shows an answer only to you. It is not offered with a cloud model.
+
 ![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 
 | To | Do this |

@@ -9,12 +9,15 @@
     draft,
     onput,
     onclose,
+    onexplain,
   }: {
     /** The message box text when the panel opened, to start from. */
     draft: string;
     /** Put a result in the message box; `replace` when it came from the draft. */
     onput: (text: string, replace: boolean) => void;
     onclose: () => void;
+    /** Ask a model on this device about the input; absent when there is none. */
+    onexplain?: (text: string) => void;
   } = $props();
 
   const started = untrack(() => draft);
@@ -85,6 +88,16 @@
         {option.label}
       </button>
     {/each}
+    {#if onexplain}
+      <button
+        type="button"
+        class="rounded-full border border-line-strong bg-surface-0 px-3 py-1.5 text-xs font-medium transition hover:border-ink disabled:opacity-40"
+        disabled={input.trim() === ""}
+        onclick={() => onexplain(input)}
+      >
+        <Icon name="sparkles" size={12} /> Explain
+      </button>
+    {/if}
   </div>
   {#if result && !result.ok}
     <p class="text-xs text-bad" role="alert">{result.error}</p>

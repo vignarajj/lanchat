@@ -1,4 +1,5 @@
-// Code blocks in messages: a bar above each one with Wrap and Copy. The
+// Code blocks in messages: a bar above each one with Wrap, Copy and, when a
+// model on this device is set up, Explain. The
 // action owns the message's inner HTML, so what it adds is never mixed with
 // markup Svelte is tracking. It is only given HTML that is already safe
 // (renderRich or our own escaped text).
@@ -43,7 +44,7 @@ export async function highlightBlock(pre: HTMLElement): Promise<void> {
 }
 
 /** Put the bar on every code block under `root`. */
-export function decorateCode(root: Element): void {
+export function decorateCode(root: Element, explainable = false): void {
   const doc = root.ownerDocument;
   for (const pre of root.querySelectorAll("pre")) {
     const block = doc.createElement("div");
@@ -53,6 +54,7 @@ export function decorateCode(root: Element): void {
     const wrap = button(doc, "wrap", "Wrap");
     wrap.setAttribute("aria-pressed", "true");
     bar.append(wrap, button(doc, "copy", "Copy"));
+    if (explainable) bar.append(button(doc, "explain", "Explain"));
     const lang = pre.dataset["lang"];
     if (lang) {
       const label = doc.createElement("span");
@@ -77,31 +79,40 @@ async function copy(target: HTMLButtonElement, text: string): Promise<void> {
   setTimeout(() => (target.textContent = "Copy"), COPIED_MS);
 }
 
-function press(event: Event): void {
-  const target = (event.target as Element).closest<HTMLButtonElement>("button[data-code]");
-  const pre = target?.closest(".code-block")?.querySelector("pre");
-  if (!target || !pre) return;
-  if (target.dataset["code"] === "copy") void copy(target, codeText(pre));
-  else {
-    const wrapped = target.getAttribute("aria-pressed") !== "true";
-    target.setAttribute("aria-pressed", String(wrapped));
-    pre.classList.toggle("code-nowrap", !wrapped);
-  }
+export interface CodeContent {
+  html: string;
+  /** Offer "Explain" on each block. */
+  explain?: (code: string) => void;
 }
 
-/** Svelte action: show `html` in `node`, with the bar on its code blocks. */
-export function codeBlocks(node: HTMLElement, html: string): { update(next: string): void; destroy(): void } {
-  let shown = "";
-  const show = (next: string) => {
-    if (next === shown) return;
-    shown = next;
-    node.innerHTML = next;
-    decorateCode(node);
+/** Svelte action: show the content in `node`, with the bar on its code blocks. */
+export function codeBlocks(node: HTMLElement, content: CodeContent): { update(next: CodeContent): void; destroy(): void } {
+  let current = content;
+  const show = () => {
+    node.innerHTML = current.html;
+    decorateCode(node, current.explain !== undefined);
+  };
+  const press = (event: Event) => {
+    const target = (event.target as Element).closest<HTMLButtonElement>("button[data-code]");
+    const pre = target?.closest(".code-block")?.querySelector("pre");
+    if (!target || !pre) return;
+    const action = target.dataset["code"];
+    if (action === "copy") void copy(target, codeText(pre));
+    else if (action === "explain") current.explain?.(codeText(pre));
+    else {
+      const wrapped = target.getAttribute("aria-pressed") !== "true";
+      target.setAttribute("aria-pressed", String(wrapped));
+      pre.classList.toggle("code-nowrap", !wrapped);
+    }
   };
   node.addEventListener("click", press);
-  show(html);
+  show();
   return {
-    update: show,
+    update(next) {
+      const same = next.html === current.html && (next.explain === undefined) === (current.explain === undefined);
+      current = next;
+      if (!same) show();
+    },
     destroy: () => node.removeEventListener("click", press),
   };
 }

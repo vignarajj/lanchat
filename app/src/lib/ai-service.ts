@@ -2,8 +2,8 @@
 // the operator's allow-list from /health, the provider client and the
 // per-host consent, and tells the screens what is possible right now. No DOM.
 
-import { AiClient, AiError, type AiEndpoint, type AiModel } from "./ai-client.ts";
-import { buildImprovePrompt, cleanImproved, type ImproveStyle } from "./ai-assist.ts";
+import { AiClient, AiError, DRAFT_MAX_CHARS, type AiEndpoint, type AiModel } from "./ai-client.ts";
+import { buildExplainPrompt, buildImprovePrompt, cleanImproved, type ImproveStyle } from "./ai-assist.ts";
 import {
   AiSettingsStore,
   checkBaseUrl,
@@ -223,6 +223,40 @@ export class AiService {
     const text = cleanImproved(result.text);
     if (text === "") throw new AiError("bad-response", "The model sent back an empty answer.");
     return { text, target: result.target };
+  }
+
+  /** Whether to offer "Explain": ready, and as far as we know on this device. */
+  canExplain(): boolean {
+    return this.status() === "ready" && this.target()?.kind === "local";
+  }
+
+  /**
+   * Explains text that may be someone else's, so it goes only to a model on
+   * this device. Checked here, after the model list says where a model really
+   * runs, and before any of the text is sent.
+   */
+  async explain(
+    text: string,
+    handlers: { onDelta?: (text: string) => void; signal?: AbortSignal } = {},
+  ): Promise<{ text: string; target: AiTarget }> {
+    const prepared = await this.prepare(handlers.signal);
+    if (!prepared.ok) throw prepared.error;
+    if (prepared.target.kind !== "local") {
+      throw new AiError("not-allowed", "Explain only works with a model on this device, so that other people’s words stay here.");
+    }
+    const { provider, model } = this.store.get();
+    // An Ollama model we have not seen in its list could be run anywhere.
+    if (provider === "ollama" && !this.modelList.some((m) => m.id === model)) {
+      throw new AiError("unknown-model", "That model is not in Ollama’s list. Pick it again in Settings.");
+    }
+    const result = await this.client.chat(this.endpoint(), {
+      ...buildExplainPrompt(text, DRAFT_MAX_CHARS),
+      ...(handlers.onDelta ? { onDelta: handlers.onDelta } : {}),
+      ...(handlers.signal ? { signal: handlers.signal } : {}),
+    });
+    const answer = result.text.trim();
+    if (answer === "") throw new AiError("bad-response", "The model sent back an empty answer.");
+    return { text: answer, target: result.target };
   }
 
   cancel(): void {

@@ -12,6 +12,9 @@ updating: deleting a room and the list of past members need the new server.
   `backticks` makes code, in old messages too.
 - **Syntax highlighting:** in code blocks and text files, in black and white,
   loaded only when code is on screen.
+- **Explain:** ask a model on your device about a code block or an error. It
+  is offered only when AI assist is set up with a local model, and never sends
+  text to a cloud model.
 - **Developer tools:** format JSON, decode a JWT, Base64 and URL encode or
   decode, and convert times, all on your device.
 - **Message search:** the Chats search box also finds words in messages and

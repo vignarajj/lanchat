@@ -175,7 +175,7 @@ release, a push.
 | 5 | Search | Done | `feat(search): search message history` |
 | 6 | Highlighting | Done | `feat(chat): highlight code, loaded only when shown` |
 | 7 | Developer tools | Done | `feat(chat): add local developer tools` |
-| 8 | Explain | Not Started | |
+| 8 | Explain | Done | `feat(ai): explain code and errors with a local model` |
 | UI | Design pass | Not Started | |
 
 ## 9. Plan review

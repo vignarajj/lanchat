@@ -142,6 +142,10 @@ server allows a model address with `AI_ORIGINS` (see `docs/OPERATOR_RUNBOOK.md`)
 
 Scope and design: `docs/ROADMAP_0.7.md`.
 
+"Explain" reads a code block or text you pick, which may be someone else's, and
+asks only a model on this device: a cloud model, or an Ollama model that is
+routed to one, is refused before any text is sent.
+
 ## Room lifecycle
 
 - joining a room stakes a 6-char code; first joiner creates it in memory

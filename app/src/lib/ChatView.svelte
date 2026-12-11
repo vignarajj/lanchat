@@ -188,6 +188,21 @@
     return status !== "off" && status !== "checking";
   });
 
+  // "Explain" is offered only for a model on this device.
+  const explainable = $derived.by(() => {
+    void aiRev;
+    return ai.canExplain();
+  });
+  let explaining = $state.raw<{ text: string } | null>(null);
+
+  function explain(value: string): void {
+    improveOpen = false;
+    toolsOpen = false;
+    explaining = { text: value };
+  }
+
+  const codeContent = (html: string) => ({ html, ...(explainable ? { explain } : {}) });
+
   function useImproved(value: string): void {
     composer?.setContent(value);
     draftChanged(value, null);
@@ -302,6 +317,7 @@
       tooLong = false;
       longPaste = null;
       toolsOpen = false;
+      explaining = null;
       text = conversation.draft ?? "";
       html = formattedFor(conversation.id, text);
       composer?.setContent(text, html);
@@ -759,9 +775,9 @@
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
                 {#if message.rich}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={formattedHtml(message.rich)}></div>
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(formattedHtml(message.rich))}></div>
                 {:else if typedCode(message.text) !== null}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={typedCode(message.text)!}></div>
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(typedCode(message.text)!)}></div>
                 {:else}
                 <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a
@@ -937,11 +953,21 @@
           <m.default
             draft={text}
             onput={putResult}
+            onexplain={explainable ? explain : undefined}
             onclose={() => {
               toolsOpen = false;
               composer?.focus();
             }}
           />
+        {:catch}
+          <LoadFailed />
+        {/await}
+      {/key}
+    {/if}
+    {#if explaining}
+      {#key explaining}
+        {#await screens.explain() then m}
+          <m.default {ai} text={explaining.text} onclose={() => (explaining = null)} />
         {:catch}
           <LoadFailed />
         {/await}
@@ -1040,6 +1066,7 @@
           onclick={() => {
             toolsOpen = !toolsOpen;
             improveOpen = false;
+            explaining = null;
           }}
         >
           <Icon name="code" size={20} />
@@ -1054,6 +1081,7 @@
             onclick={() => {
               improveOpen = !improveOpen;
               toolsOpen = false;
+              explaining = null;
             }}
           >
             <Icon name="sparkles" size={20} />

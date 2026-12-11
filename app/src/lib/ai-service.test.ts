@@ -244,3 +244,44 @@ describe("AI settings stay out of exports and the move QR", () => {
     expect(users).toEqual(["ai-service.ts", "ai-settings.ts"]);
   });
 });
+
+describe("AiService explain", () => {
+  const chats = (net: ReturnType<typeof network>) => net.calls.filter((c) => c.url.endsWith("/chat/completions"));
+
+  async function ready(options: Parameters<typeof network>[0], settings: Parameters<AiService["update"]>[0]) {
+    const net = network(options);
+    const { svc } = service(net);
+    await svc.init();
+    svc.update(settings);
+    return { net, svc };
+  }
+
+  it("answers from a model on this device, sending the end of a long log", async () => {
+    const { net, svc } = await ready({ aiOrigins: [OLLAMA], answer: ["It ran out of memory."] }, { model: "llama3" });
+    expect(svc.canExplain()).toBe(true);
+    await expect(svc.explain(`${"a".repeat(5_000)}OOM`)).resolves.toMatchObject({ text: "It ran out of memory.", target: { kind: "local" } });
+    const sent = JSON.parse(chats(net)[0]!.body) as { messages: { content: string }[] };
+    expect(sent.messages[1]!.content).toHaveLength(4_000);
+    expect(sent.messages[1]!.content.endsWith("OOM")).toBe(true);
+  });
+
+  it("sends nothing to a cloud host", async () => {
+    const { net, svc } = await ready({ aiOrigins: [CLOUD] }, { provider: "openai", baseUrl: CLOUD, model: "gpt-x" });
+    expect(svc.canExplain()).toBe(false);
+    await expect(svc.explain("secret")).rejects.toMatchObject({ code: "not-allowed" });
+    expect(chats(net)).toHaveLength(0);
+  });
+
+  it("sends nothing to an Ollama model that runs in a cloud", async () => {
+    const tags = { models: [{ name: "big", remote_host: "https://ollama.com:443" }] };
+    const { net, svc } = await ready({ aiOrigins: [OLLAMA], tags }, { model: "big" });
+    await expect(svc.explain("secret")).rejects.toMatchObject({ code: "not-allowed" });
+    expect(chats(net)).toHaveLength(0);
+  });
+
+  it("sends nothing for an Ollama model that is not in the list", async () => {
+    const { net, svc } = await ready({ aiOrigins: [OLLAMA] }, { model: "other" });
+    await expect(svc.explain("secret")).rejects.toMatchObject({ code: "unknown-model" });
+    expect(chats(net)).toHaveLength(0);
+  });
+});
