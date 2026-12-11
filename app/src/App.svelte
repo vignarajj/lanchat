@@ -23,6 +23,7 @@
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob } from "./lib/data-controls.ts";
   import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
+  import { clearKnownPeople, offlinePeople, rememberPeople, type KnownPerson } from "./lib/known-people.ts";
   import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
   import { clearResume, loadResume, saveResume, type Resume } from "./lib/resume.ts";
   import { roomFromSearch } from "./lib/invite.ts";
@@ -315,6 +316,41 @@
     rememberRoom({ code: view.room, name: view.roomState.name, people });
   }
 
+  // Past joiners, so People can list them while they are offline.
+  let offline = $state.raw<KnownPerson[]>([]);
+  let notedPeople = "";
+
+  function notePeople(): void {
+    const self = view.self;
+    if (!self || !view.room) {
+      offline = [];
+      notedPeople = "";
+      return;
+    }
+    const others = view.peers.filter((p) => p.id !== self.id);
+    const online = others.flatMap((p) => {
+      const known = profiles[p.id];
+      return known ? [{ profileId: known.profileId, nick: known.nick, avatar: known.avatar }] : [];
+    });
+    const { members, removed } = view.roomState;
+    const key = JSON.stringify([view.room, others.map((p) => p.nick), online, members, removed]);
+    if (key === notedPeople) return;
+    notedPeople = key;
+    const known = rememberPeople(view.room, { online, members, removed, selfId: session.profile.id });
+    // The roster names people before their profile arrives.
+    offline = offlinePeople(known, [...online, ...others]);
+  }
+
+  async function messageOffline(person: KnownPerson): Promise<void> {
+    try {
+      const conversation = await session.messenger?.openDirect(person.profileId, person.nick, person.avatar);
+      sync();
+      if (conversation) openConversation(conversation.id);
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   function sync(): void {
     const wasInRoom = view.self !== null;
     view = snapshot();
@@ -344,6 +380,7 @@
       if (remote) nextProfiles[peer.id] = remote;
     }
     profiles = nextProfiles;
+    notePeople();
     statuses = session.statusManager?.list(session.room) ?? [];
     if (statusViewer && !statuses.some((s) => s.authorId === statusViewer)) statusViewer = null;
     if (activeId?.startsWith("grp:")) {
@@ -834,6 +871,7 @@
       action: async () => {
         await session.controls?.clearAll();
         clearRecentRooms();
+        clearKnownPeople();
         rememberedAs = "";
         activeId = null;
         mobileChat = false;
@@ -1282,6 +1320,8 @@
                 room={view.room}
                 channelStates={view.channelStates}
                 {profiles}
+                {offline}
+                onmessageoffline={messageOffline}
                 {copied}
                 oncopy={copyRoom}
                 oninvite={() => (showInvite = true)}

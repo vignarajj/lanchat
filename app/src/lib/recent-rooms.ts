@@ -17,9 +17,9 @@ export interface RecentRoom {
   at: number;
 }
 
-type StorageLike = Pick<Storage, "getItem" | "setItem">;
+export type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
-function browserStorage(): StorageLike | null {
+export function browserStorage(): StorageLike | null {
   try {
     return typeof localStorage !== "undefined" ? localStorage : null;
   } catch {

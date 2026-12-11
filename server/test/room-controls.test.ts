@@ -19,7 +19,9 @@ describe("room ownership", () => {
     const { store } = clockStore();
     store.join(ROOM, "p1", "alice", "pidA");
     store.join(ROOM, "p2", "bob", "pidB");
-    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p1", locked: false, passcode: false, name: null, visible: false });
+    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p1", locked: false, passcode: false, name: null, visible: false,
+      members: [{ pid: "pidA", nick: "alice" }, { pid: "pidB", nick: "bob" }], removed: [],
+    });
   });
 
   it("keeps ownership when the owner reconnects within the grace period", () => {
@@ -73,7 +75,7 @@ describe("room ownership", () => {
     advance(EMPTY_ROOM_GRACE_MS);
     const joined = store.join(ROOM, "p2", "bob", "pidB");
     expect(joined.ok).toBe(true);
-    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p2", locked: false, passcode: false, name: null, visible: false });
+    expect(store.state(store.roomOf(ROOM)!)).toEqual({ owner: "p2", locked: false, passcode: false, name: null, visible: false, members: [{ pid: "pidB", nick: "bob" }], removed: [] });
   });
 });
 
@@ -251,5 +253,20 @@ describe("the room's creator", () => {
     const join = { type: "join", room: ROOM, nick: "alice", pv: 1 };
     expect(parseClientMessage({ ...join, creator: true })).toMatchObject({ creator: true });
     expect(parseClientMessage({ ...join, creator: "yes" })).toBeNull();
+  });
+});
+
+describe("who has joined", () => {
+  it("names members who left, and forgets those the owner removed", () => {
+    const { store } = clockStore();
+    store.join(ROOM, "p1", "alice", "pidA");
+    store.join(ROOM, "p2", "bob", "pidB");
+    store.join(ROOM, "p3", "carol", "pidC");
+    store.remove("p2");
+    store.sweep();
+    store.removePeer("p1", "p3");
+    const state = store.state(store.roomOf(ROOM)!);
+    expect(state.members).toEqual([{ pid: "pidA", nick: "alice" }, { pid: "pidB", nick: "bob" }]);
+    expect(state.removed).toEqual(["pidC"]);
   });
 });

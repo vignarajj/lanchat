@@ -62,6 +62,9 @@ the **Message** box and send. Your conversations stay under **Chats**.
 
 ![The People screen, with Send files and Message buttons next to each person](user-guide/3-people.png)
 
+People who have been in the room stay on the list, marked **Offline**, while they
+are away. You can still send them a message; files need them to be online.
+
 **A group:** open **People** and press **New group**. Pick 2 to 4 others who are
 online. You host the group, so it ends if you leave.
 

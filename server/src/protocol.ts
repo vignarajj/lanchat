@@ -167,6 +167,10 @@ export interface RoomStateMessage {
   name?: string | null;
   /** True while the room is listed to people on this server (0.6). */
   visible?: boolean;
+  /** Everyone who has joined, connected or not. Optional: older servers send none. */
+  members?: { pid: string; nick: string }[];
+  /** Profile ids the owner removed from the room. */
+  removed?: string[];
   /**
    * Whether this server offers the nearby-rooms list at all (the operator's
    * `ROOM_DISCOVERY`). The app shows the owner's listing controls only when

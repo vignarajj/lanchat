@@ -67,11 +67,15 @@ export interface RoomControlsState {
   name: string | null;
   /** True while the room is listed to people on this server. */
   visible: boolean;
+  /** Everyone the server says has joined, connected or not. */
+  members: { pid: string; nick: string }[];
+  /** Profile ids the owner removed. */
+  removed: string[];
   /** Whether this server offers the nearby-rooms list; false for an older server or when the operator turned it off. */
   discovery: boolean;
 }
 
-const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false };
+const NO_CONTROLS: RoomControlsState = { owner: null, locked: false, passcode: false, name: null, visible: false, discovery: false, members: [], removed: [] };
 
 export interface SessionEvents {
   onChange?: () => void;
@@ -256,6 +260,11 @@ export class LanChatSession {
         name: cleanText(msg.name, ROOM_NAME_MAX),
         visible: msg.visible === true,
         discovery: msg.discovery === true,
+        members: (Array.isArray(msg.members) ? msg.members : []).flatMap((m) => {
+          const nick = cleanText(m?.nick, 32);
+          return typeof m?.pid === "string" && nick ? [{ pid: m.pid, nick }] : [];
+        }),
+        removed: (Array.isArray(msg.removed) ? msg.removed : []).filter((pid) => typeof pid === "string"),
       };
       this.announcements?.handleOwnerChange();
       this.emit();

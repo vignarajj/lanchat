@@ -2,6 +2,7 @@
   import { PASSCODE_MAX, PASSCODE_MIN, ROOM_NAME_MAX, validPasscode, validRoomName, type PeerInfo } from "@protocol";
   import { untrack } from "svelte";
   import type { ChannelState } from "./peer.ts";
+  import type { KnownPerson } from "./known-people.ts";
   import type { RemotePeer } from "./messaging.ts";
   import type { RoomControlsState } from "./session.ts";
   import type { Announcement } from "./room-announce.ts";
@@ -18,6 +19,8 @@
     room,
     channelStates,
     profiles,
+    offline,
+    onmessageoffline,
     copied,
     roomState,
     announcement,
@@ -41,6 +44,9 @@
     room: string;
     channelStates: Record<string, ChannelState>;
     profiles: Record<string, RemotePeer>;
+    /** People who have joined this room and are not connected now. */
+    offline: KnownPerson[];
+    onmessageoffline: (person: KnownPerson) => void;
     copied: boolean;
     roomState: RoomControlsState;
     announcement: Announcement | null;
@@ -128,7 +134,7 @@
     <div class="min-w-0">
       <h1 class="text-2xl font-semibold tracking-tight">People</h1>
       <p class="mt-1 text-sm text-ink-dim">
-        {others.length === 0 ? "Nobody else here yet" : `${onlineCount} of ${others.length} connected`}
+        {others.length === 0 ? "Nobody else here now" : `${onlineCount} of ${others.length} connected`}{offline.length > 0 ? ` · ${offline.length} offline` : ""}
       </p>
     </div>
     <button
@@ -187,6 +193,121 @@
       </button>
     </span>
   </div>
+
+  <ul class="card mt-5 divide-y divide-line overflow-hidden bg-surface-1">
+    <li class="flex items-center gap-3 px-4 py-3">
+      <span class="relative">
+        <Avatar avatar={selfAvatar} nick={selfNick} px={44} />
+        <span class="absolute right-0 bottom-0 size-3 rounded-full bg-good ring-2 ring-surface-1"></span>
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="flex items-center gap-1.5">
+          <span class="truncate font-semibold">{selfNick}</span>
+          <span class="shrink-0 text-xs text-ink-dim">(you)</span>
+          {#if isOwner}
+            <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+          {/if}
+        </span>
+        <span class="block text-xs text-ink-dim">{isOwner ? "Room owner" : "This device"}</span>
+      </span>
+    </li>
+    {#each others as peer (peer.id)}
+      {@const profile = profiles[peer.id]}
+      {@const state = channelStates[peer.id] ?? "connecting"}
+      {@const ready = !!profile && state === "open"}
+      <li
+        class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3 {dropOn === peer.id ? 'bg-surface-2' : ''}"
+        ondragover={(event) => dragOver(event, peer.id, ready)}
+        ondragleave={() => (dropOn = null)}
+        ondrop={(event) => drop(event, peer.id, ready)}
+      >
+        <span class="relative">
+          <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} px={44} />
+          <span
+            class="absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-surface-1 {state === 'open'
+              ? 'bg-good'
+              : state === 'failed'
+                ? 'bg-bad'
+                : 'animate-pulse bg-warn'}"
+          ></span>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-1.5">
+            <span class="truncate font-semibold">{profile?.nick ?? peer.nick}</span>
+            {#if peer.id === roomState.owner}
+              <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
+            {/if}
+          </span>
+          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
+            {state === "open" ? "Connected" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
+          </span>
+        </span>
+        <button
+          class="btn btn-primary btn-sm max-sm:size-11 max-sm:px-0"
+          disabled={!ready}
+          onclick={() => onsendfiles(peer.id)}
+          aria-label={`Send files to ${profile?.nick ?? peer.nick}`}
+          title="Send files"
+        >
+          <Icon name="paperclip" size={15} /> <span class="max-sm:hidden">Send files</span>
+        </button>
+        <button
+          class="btn btn-secondary btn-sm max-sm:size-11 max-sm:px-0"
+          disabled={!ready}
+          onclick={() => onmessage(peer.id)}
+          aria-label={`Message ${profile?.nick ?? peer.nick}`}
+          title="Message"
+        >
+          <Icon name="chats" size={15} /> <span class="max-sm:hidden">Message</span>
+        </button>
+        {#if isOwner}
+          <button
+            class="icon-btn icon-btn-danger size-8"
+            aria-label={`Remove ${profile?.nick ?? peer.nick} from the room`}
+            title="Remove from room"
+            onclick={() => onremove(peer.id, profile?.nick ?? peer.nick)}
+          >
+            <Icon name="user-x" size={17} />
+          </button>
+        {/if}
+      </li>
+    {/each}
+    {#each offline as person (person.profileId)}
+      <li class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3">
+        <span class="relative">
+          <Avatar avatar={person.avatar} nick={person.nick} px={44} />
+          <span class="absolute right-0 bottom-0 size-3 rounded-full bg-warn ring-2 ring-surface-1"></span>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-semibold">{person.nick}</span>
+          <span class="block text-xs text-ink-dim">Offline</span>
+        </span>
+        <button
+          class="btn btn-secondary btn-sm max-sm:size-11 max-sm:px-0"
+          onclick={() => onmessageoffline(person)}
+          aria-label={`Message ${person.nick}`}
+          title="Message"
+        >
+          <Icon name="chats" size={15} /> <span class="max-sm:hidden">Message</span>
+        </button>
+      </li>
+    {/each}
+    {#if others.length === 0 && offline.length === 0}
+      <li class="px-6 py-12 text-center">
+        <span class="chip mx-auto size-14 rounded-2xl!"><Icon name="people" size={26} /></span>
+        <p class="mt-3 font-semibold">It's quiet in here</p>
+        <p class="mt-1 text-sm text-ink-dim">Share the room code above. People appear here as they join.</p>
+      </li>
+    {/if}
+  </ul>
+  <p class="mt-3 flex items-center gap-1.5 text-xs text-ink-faint">
+    <Icon name="lock" size={13} />
+    {#if roomState.visible}
+      Only people in this room are listed here. The room itself is listed by name on this network.
+    {:else}
+      Only people in this room are listed. Nothing scans your network.
+    {/if}
+  </p>
 
   {#if isOwner}
     <div class="card mt-5 bg-surface-1 p-4" aria-labelledby="room-controls-title">
@@ -373,98 +494,4 @@
       </form>
     </div>
   {/if}
-
-  <ul class="card mt-5 divide-y divide-line overflow-hidden bg-surface-1">
-    <li class="flex items-center gap-3 px-4 py-3">
-      <span class="relative">
-        <Avatar avatar={selfAvatar} nick={selfNick} px={44} />
-        <span class="absolute right-0 bottom-0 size-3 rounded-full bg-good ring-2 ring-surface-1"></span>
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="flex items-center gap-1.5">
-          <span class="truncate font-semibold">{selfNick}</span>
-          <span class="shrink-0 text-xs text-ink-dim">(you)</span>
-          {#if isOwner}
-            <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
-          {/if}
-        </span>
-        <span class="block text-xs text-ink-dim">{isOwner ? "Room owner" : "This device"}</span>
-      </span>
-    </li>
-    {#each others as peer (peer.id)}
-      {@const profile = profiles[peer.id]}
-      {@const state = channelStates[peer.id] ?? "connecting"}
-      {@const ready = !!profile && state === "open"}
-      <li
-        class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3 {dropOn === peer.id ? 'bg-surface-2' : ''}"
-        ondragover={(event) => dragOver(event, peer.id, ready)}
-        ondragleave={() => (dropOn = null)}
-        ondrop={(event) => drop(event, peer.id, ready)}
-      >
-        <span class="relative">
-          <Avatar avatar={profile?.avatar ?? ""} nick={profile?.nick ?? peer.nick} px={44} />
-          <span
-            class="absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-surface-1 {state === 'open'
-              ? 'bg-good'
-              : state === 'failed'
-                ? 'bg-bad'
-                : 'animate-pulse bg-warn'}"
-          ></span>
-        </span>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-1.5">
-            <span class="truncate font-semibold">{profile?.nick ?? peer.nick}</span>
-            {#if peer.id === roomState.owner}
-              <span class="shrink-0 text-ink-dim" title="Room owner" aria-label="Room owner"><Icon name="crown" size={14} /></span>
-            {/if}
-          </span>
-          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
-            {state === "open" ? "Connected" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
-          </span>
-        </span>
-        <button
-          class="btn btn-primary btn-sm max-sm:size-11 max-sm:px-0"
-          disabled={!ready}
-          onclick={() => onsendfiles(peer.id)}
-          aria-label={`Send files to ${profile?.nick ?? peer.nick}`}
-          title="Send files"
-        >
-          <Icon name="paperclip" size={15} /> <span class="max-sm:hidden">Send files</span>
-        </button>
-        <button
-          class="btn btn-secondary btn-sm max-sm:size-11 max-sm:px-0"
-          disabled={!ready}
-          onclick={() => onmessage(peer.id)}
-          aria-label={`Message ${profile?.nick ?? peer.nick}`}
-          title="Message"
-        >
-          <Icon name="chats" size={15} /> <span class="max-sm:hidden">Message</span>
-        </button>
-        {#if isOwner}
-          <button
-            class="icon-btn icon-btn-danger size-8"
-            aria-label={`Remove ${profile?.nick ?? peer.nick} from the room`}
-            title="Remove from room"
-            onclick={() => onremove(peer.id, profile?.nick ?? peer.nick)}
-          >
-            <Icon name="user-x" size={17} />
-          </button>
-        {/if}
-      </li>
-    {:else}
-      <li class="px-6 py-12 text-center">
-        <span class="chip mx-auto size-14 rounded-2xl!"><Icon name="people" size={26} /></span>
-        <p class="mt-3 font-semibold">It's quiet in here</p>
-        <p class="mt-1 text-sm text-ink-dim">Share the room code above. People appear here as they join.</p>
-      </li>
-    {/each}
-  </ul>
-  <p class="mt-3 flex items-center gap-1.5 text-xs text-ink-faint">
-    <Icon name="lock" size={13} />
-    {#if roomState.visible}
-      Only people in this room are listed here. The room itself is listed by name on this network.
-    {:else}
-      Only people in this room are listed. Nothing scans your network.
-    {/if}
-  </p>
 </section>

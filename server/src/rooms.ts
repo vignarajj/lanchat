@@ -31,6 +31,9 @@ import {
   validRoomName,
 } from "./protocol.ts";
 
+/** How many past joiners a room names. */
+const PEOPLE_MAX = 50;
+
 export interface RoomPeer extends PeerInfo {
   /** Persistent browser-profile id, when the client supplied one. */
   pid?: string;
@@ -64,6 +67,8 @@ export interface Room {
   visible: boolean;
   /** Opaque id used in the nearby-rooms list. Unrelated to the room code. */
   listingId: string;
+  /** Everyone who has joined, by profile id, with the name last used. */
+  people: Map<string, string>;
   /** Nick of the current owner, for the default room name. */
   ownerNick?: string;
   /** Approval tokens by identity key: let one approved profile in, once, in place of the passcode. */
@@ -96,6 +101,10 @@ export interface RoomState {
   passcode: boolean;
   name: string | null;
   visible: boolean;
+  /** Everyone who has joined, connected or not, so members can list them. */
+  members: { pid: string; nick: string }[];
+  /** Profile ids the owner removed. */
+  removed: string[];
 }
 
 export type JoinResult =
@@ -204,6 +213,7 @@ export class RoomStore {
         ownerNick: nick,
         locked: false,
         members: new Set(),
+        people: new Map(),
         removed: new Set(),
         visible: false,
         listingId: randomBytes(8).toString("hex"),
@@ -226,6 +236,11 @@ export class RoomStore {
     room.emptiedAt = undefined;
     room.peers.set(id, { id, nick, ...(pid !== undefined ? { pid } : {}), alive: true, joinedAt: this.now() });
     room.members.add(key);
+    if (pid !== undefined) {
+      room.people.delete(pid);
+      room.people.set(pid, nick);
+      if (room.people.size > PEOPLE_MAX) room.people.delete(room.people.keys().next().value!);
+    }
     room.admitted.delete(key);
     if (options.creator) room.creatorKey ??= key;
     if (room.creatorKey === key) room.ownerKey = key;
@@ -479,6 +494,8 @@ export class RoomStore {
       passcode: room.passcodeHash !== undefined,
       name: room.name ?? null,
       visible: room.visible,
+      members: [...room.people].map(([pid, nick]) => ({ pid, nick })),
+      removed: [...room.removed].filter((key) => key.startsWith("pid:")).map((key) => key.slice(4)),
     };
   }
 
@@ -568,6 +585,7 @@ export class RoomStore {
     if (key === owned.room.ownerKey) return { ok: false, code: "unknown-peer", message: "no such peer" };
     owned.room.removed.add(key);
     owned.room.members.delete(key);
+    if (target.pid !== undefined) owned.room.people.delete(target.pid);
     owned.room.peers.delete(targetId);
     return owned;
   }
@@ -614,6 +632,7 @@ export class RoomStore {
           peers: new Map(),
           locked: false,
           members: new Set(),
+          people: new Map(),
           removed: new Set(),
           visible: false,
           listingId: room.listingId,
