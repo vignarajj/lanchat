@@ -34,7 +34,19 @@ describe("previewKind", () => {
     expect(previewKind({ name: "a", type: "text/x-markdown; charset=utf-8" })).toBe("markdown");
     expect(previewKind({ name: "README.md", type: "" })).toBe("markdown");
     expect(previewKind({ name: "notes.markdown", type: "text/plain" })).toBe("markdown");
-    expect(previewKind({ name: "notes.txt", type: "text/plain" })).toBeNull();
+    expect(previewKind({ name: "notes.txt", type: "text/plain" })).toBe("text");
+  });
+
+  it("shows text, code, logs and diffs as text", () => {
+    for (const [name, type] of [
+      ["a.log", ""], ["a.json", "application/json"], ["lib.rs", "application/rls-services+xml"],
+      ["fix.patch", "application/octet-stream"], ["Dockerfile", ""], ["x", "text/csv"], ["main.py", "text/x-python"],
+    ] as const) {
+      expect(previewKind({ name, type }), name).toBe("text");
+    }
+    expect(previewKind({ name: "a.ts", type: "video/mp2t", size: 900 })).toBe("text");
+    expect(previewKind({ name: "a.ts", type: "video/mp2t", size: 5_000_000 })).toBe("video");
+    for (const name of ["page.html", "logo.svg", "a.exe"]) expect(previewKind({ name, type: "" }), name).toBeNull();
   });
 
   it("leaves other files download-only", () => {
@@ -44,7 +56,8 @@ describe("previewKind", () => {
 });
 
 describe("opensInViewer", () => {
-  it("is true for pictures, PDFs and Markdown only", () => {
+  it("is true for what the viewer can open", () => {
+    expect(opensInViewer("text")).toBe(true);
     expect(opensInViewer("image")).toBe(true);
     expect(opensInViewer("pdf")).toBe(true);
     expect(opensInViewer("markdown")).toBe(true);

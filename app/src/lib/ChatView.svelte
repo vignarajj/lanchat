@@ -480,8 +480,8 @@
     onattach(pasted, "drop");
   }
 
-  // File open in the full-screen viewer (picture, PDF or Markdown).
-  let viewing = $state<{ file: FileRecord; blob: Blob; kind: "image" | "pdf" | "markdown" } | null>(null);
+  // File open in the full-screen viewer (picture, PDF, Markdown or text).
+  let viewing = $state<{ file: FileRecord; blob: Blob; kind: "image" | "pdf" | "markdown" | "text" } | null>(null);
 
   function openViewer(file: FileRecord): void {
     const kind = previewKind(file);
@@ -813,7 +813,7 @@
                   <Icon name="x" size={14} /> Cancel
                 </button>
               {/if}
-              {#if kind === "pdf" || kind === "markdown"}
+              {#if kind === "pdf" || kind === "markdown" || kind === "text"}
                 <button class="btn btn-secondary btn-sm" onclick={() => openViewer(file)}>
                   <Icon name="expand" size={14} /> Open
                 </button>

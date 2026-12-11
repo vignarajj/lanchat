@@ -607,4 +607,27 @@ body {
 .rich a { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .rich [data-align="center"] { text-align: center; }
 .rich [data-align="right"] { text-align: right; }
+/* A text file in the viewer. The numbers are drawn, so copying skips them. */
+.text-lines {
+  min-width: max-content;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.text-wrap-lines { min-width: 0; }
+.text-line { display: flex; white-space: pre; padding-right: 0.75rem; content-visibility: auto; contain-intrinsic-size: auto 1.5em; }
+.text-wrap-lines .text-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text-line::before {
+  content: attr(data-n);
+  flex: none;
+  width: 3.5rem;
+  padding-right: 0.75rem;
+  text-align: right;
+  color: var(--color-ink-faint);
+  user-select: none;
+}
+.text-line > span { min-width: 0; flex: 1; }
+.diff-add { background: color-mix(in srgb, var(--color-good) 18%, transparent); }
+.diff-del { background: color-mix(in srgb, var(--color-bad) 18%, transparent); }
+.diff-hunk { color: var(--color-ink-dim); font-weight: 600; }
 .editor:empty::before { content: attr(data-placeholder); color: var(--color-ink-faint); pointer-events: none; }

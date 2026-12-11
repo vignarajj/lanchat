@@ -102,7 +102,8 @@ upgrade/rollback and known limits.
 - Previews: completed pictures show inline and open full size; video and
   audio play inline; PDFs open in a bundled pdf.js viewer (pages, zoom, Save);
   Markdown files render as sanitized HTML that never loads remote images or
-  runs script. Everything else stays download-only. All previewing happens in
+  runs script. Text, code, log and diff files up to 1 MiB open with line
+  numbers. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
 - Link previews: the first link in a message gets a card (title,

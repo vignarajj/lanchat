@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Full-screen viewer for a picture, PDF or Markdown file. The PDF and
+  // Full-screen viewer for a picture, PDF, Markdown or text file. The PDF and
   // Markdown code loads only when such a file is opened.
   import { onDestroy, onMount } from "svelte";
   import type { FileRecord } from "./storage.ts";
@@ -7,6 +7,7 @@
   import { modalFocus } from "./focus.ts";
   import Icon from "./Icon.svelte";
   import PdfView from "./PdfView.svelte";
+  import TextView from "./TextView.svelte";
 
   let {
     file,
@@ -17,7 +18,7 @@
   }: {
     file: FileRecord;
     blob: Blob;
-    kind: "image" | "pdf" | "markdown";
+    kind: "image" | "pdf" | "markdown" | "text";
     ondownload: (id: string) => void;
     onclose: () => void;
   } = $props();
@@ -55,7 +56,7 @@
     }
   }
 
-  const label: Record<PreviewKind, string> = { image: "Picture", pdf: "PDF", markdown: "Markdown", video: "Video", audio: "Audio" };
+  const label: Record<PreviewKind, string> = { image: "Picture", pdf: "PDF", markdown: "Markdown", video: "Video", audio: "Audio", text: "Text" };
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -100,6 +101,8 @@
         </div>
       {:else if kind === "pdf"}
         <PdfView {blob} name={file.name} />
+      {:else if kind === "text"}
+        <TextView {blob} name={file.name} />
       {:else if problem}
         <p class="mx-auto mt-10 max-w-sm px-4 text-center text-sm text-ink-dim" role="alert">{problem}</p>
       {:else if markdown === null}

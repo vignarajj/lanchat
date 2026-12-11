@@ -87,6 +87,10 @@ While a ``` is open, **Enter** starts a new line.
 If you paste more than 60 lines or 4 KiB, you are asked whether to **Send as a
 file** or **Paste as text**. A message holds 8 KiB at most.
 
+**Reading files.** **Open** on a text, code, log or diff file shows it with line
+numbers, with **Wrap** and **Copy all**. Added and removed lines of a diff are
+tinted. Files over 1 MiB can only be saved.
+
 ![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 
 | To | Do this |

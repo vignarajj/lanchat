@@ -10,6 +10,8 @@ updating: deleting a room and the list of past members need the new server.
 
 - **Code blocks:** each has **Copy** and a **Wrap** switch. Typing ``` or
   `backticks` makes code, in old messages too.
+- **Text file preview:** text, code, log and diff files open in the app with
+  line numbers, up to 1 MiB.
 - **Long pastes:** a paste over 60 lines or 4 KiB can be sent as a file.
 - **Formatted messages:** a formatting bar above the message box with bold,
   italic, underline, strikethrough, heading, lists, quote, code, alignment and
