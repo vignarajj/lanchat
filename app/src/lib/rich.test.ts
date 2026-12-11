@@ -33,6 +33,11 @@ describe("formatted messages", () => {
     expect(out.querySelectorAll("a")[1]!.getAttribute("title")).toBe("https://c.example");
   });
 
+  it("shows typed backticks as code, outside code and links", () => {
+    const out = host(renderRich('<b>run</b> `git log`<pre>`kept`</pre><a href="https://c.example">`x`</a>'));
+    expect([...out.querySelectorAll("code")].map((c) => c.textContent)).toEqual(["git log"]);
+  });
+
   it("reads as plain text", () => {
     const element = host('Hello <b>there</b><div><br></div><div>next</div><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol><div><a href="https://e.example/">docs</a></div>');
     expect(plainText(element)).toBe("Hello there\n\nnext\n• a\n• b\n1. c\ndocs (https://e.example/)");

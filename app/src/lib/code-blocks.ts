@@ -32,6 +32,13 @@ export function decorateCode(root: Element): void {
     const wrap = button(doc, "wrap", "Wrap");
     wrap.setAttribute("aria-pressed", "true");
     bar.append(wrap, button(doc, "copy", "Copy"));
+    const lang = pre.dataset["lang"];
+    if (lang) {
+      const label = doc.createElement("span");
+      label.className = "code-lang";
+      label.textContent = lang;
+      bar.prepend(label);
+    }
     pre.replaceWith(block);
     block.append(bar, pre);
   }

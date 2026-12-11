@@ -20,6 +20,7 @@
   import Composer from "./Composer.svelte";
   import { renderRich } from "./rich.ts";
   import { codeBlocks } from "./code-blocks.ts";
+  import { codeHtml } from "./code.ts";
   import { validRich, validText } from "./wire.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
@@ -340,6 +341,14 @@
     let safe = cleaned.get(source);
     if (safe === undefined) cleaned.set(source, (safe = renderRich(source)));
     return safe;
+  }
+
+  // Plain messages with typed code; null for the ones without any.
+  const coded = new Map<string, string | null>();
+  function typedCode(source: string): string | null {
+    let html = coded.get(source);
+    if (html === undefined) coded.set(source, (html = codeHtml(source)));
+    return html;
   }
 
   function formattedFor(id: string, draft: string): string | null {
@@ -674,6 +683,8 @@
               {:else}
                 {#if message.rich}
                   <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={formattedHtml(message.rich)}></div>
+                {:else if typedCode(message.text) !== null}
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={typedCode(message.text)!}></div>
                 {:else}
                 <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a

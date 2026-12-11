@@ -80,7 +80,9 @@ a Mac). Pasted text arrives without its old formatting.
 
 **Code and logs.** A code block in a message has **Copy**, which takes the code
 exactly as written, and **Wrap**, which switches between wrapping long lines
-and scrolling sideways.
+and scrolling sideways. You can also type code: put it between backticks, or
+between two lines of ``` (add a language after the first, such as ```sh).
+While a ``` is open, **Enter** starts a new line.
 
 ![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 

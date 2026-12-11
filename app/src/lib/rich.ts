@@ -3,6 +3,7 @@
 // every time before anything is put on screen, whoever sent it.
 
 import type { WindowLike } from "dompurify";
+import { INLINE_CODE } from "./code.ts";
 import { linkify } from "./links.ts";
 import { purifierFor } from "./markdown.ts";
 
@@ -32,18 +33,41 @@ export function renderRich(source: string, win?: WindowLike): string {
   }
   // Where a link goes can be read before it is followed.
   for (const link of body.querySelectorAll("a[href]")) link.setAttribute("title", link.getAttribute("href")!);
+  inlineCode(body);
   linkText(body);
   return body.innerHTML;
+}
+
+/** The words that are not already a link or code. */
+function proseNodes(root: Element): Text[] {
+  const walk = root.ownerDocument.createTreeWalker(root, 4 /* text nodes */);
+  const texts: Text[] = [];
+  while (walk.nextNode()) texts.push(walk.currentNode as Text);
+  return texts.filter((node) => !node.parentElement?.closest("a, pre, code"));
+}
+
+/** `backticks` typed in a formatted message show as code, as in a plain one. */
+function inlineCode(root: Element): void {
+  const doc = root.ownerDocument;
+  for (const node of proseNodes(root)) {
+    // The capture group puts the code at the odd places.
+    const parts = node.data.split(INLINE_CODE);
+    if (parts.length === 1) continue;
+    node.replaceWith(
+      ...parts.map((part, index) => {
+        if (index % 2 === 0) return doc.createTextNode(part);
+        const code = doc.createElement("code");
+        code.textContent = part;
+        return code;
+      }),
+    );
+  }
 }
 
 /** Turn bare addresses into links, as plain messages do. */
 function linkText(root: Element): void {
   const doc = root.ownerDocument;
-  const walk = doc.createTreeWalker(root, 4 /* text nodes */);
-  const texts: Text[] = [];
-  while (walk.nextNode()) texts.push(walk.currentNode as Text);
-  for (const node of texts) {
-    if (node.parentElement?.closest("a, pre, code")) continue;
+  for (const node of proseNodes(root)) {
     const parts = linkify(node.data);
     if (!parts.some((part) => "href" in part)) continue;
     node.replaceWith(

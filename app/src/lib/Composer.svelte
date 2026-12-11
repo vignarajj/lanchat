@@ -2,6 +2,7 @@
   // The message box: write with formatting, as it will look. The browser does
   // the editing; what is sent is cleaned by rich.ts before anyone sees it.
   import Icon, { type IconName } from "./Icon.svelte";
+  import { openFence } from "./code.ts";
   import { isFormatted, plainText } from "./rich.ts";
   import { carriesFiles, filesFrom } from "./send-files.ts";
 
@@ -201,7 +202,7 @@
       return run("insertParagraph");
     }
     // In a list, a quote or code, Enter starts a new line; with Ctrl or ⌘ it always sends.
-    if (!event.metaKey && !event.ctrlKey && around("li, pre, blockquote")) return;
+    if (!event.metaKey && !event.ctrlKey && (around("li, pre, blockquote") || openFence(plainText(editor!)))) return;
     event.preventDefault();
     onsubmit();
   }
