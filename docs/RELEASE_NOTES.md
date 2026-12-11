@@ -1,5 +1,44 @@
 # LAN Chat release notes
 
+## 0.9.0
+
+Built on 0.8.0. Adds an admin who runs the rooms, your own name and logo, a
+file size limit and many more stickers. No new dependencies.
+`docs/USER_GUIDE.md` explains how to use everything here.
+
+### Before you upgrade
+
+- **Only the admin makes rooms now.** Straight after the first start, open the
+  app on the server computer, press **Admin** and choose a 6-digit passcode.
+- **Rooms from 0.8 are not carried over** (they were never saved). Add each one
+  again with the code people already use, and their recent rooms keep working.
+- **A forgotten passcode cannot be recovered:** the server has to be reset
+  (`node server.mjs admin reset`), which erases rooms and settings.
+- The server now writes a `data/` folder. Keep it with your certificates.
+- The signaling protocol is version 2: tabs left open on the old version are
+  told to reload.
+
+### New
+
+- **Admin sign-in** with a 6-digit passcode, with waits after wrong tries.
+- **Rooms** are made, renamed, listed, locked, given a passcode and deleted
+  from the Admin screen, and stay until deleted.
+- **Your name and logo** on the sign-in screen, sidebar, tab and invite screen.
+- **File size limit:** 10, 25, 100, 500 MiB, 2 GiB or none. The smaller of this
+  and the device's own limit applies.
+- **Stickers:** 24 faces, 24 notes, a work pack of 12, and **Write** to make a
+  note with your own words.
+
+### Changed
+
+- Room controls (lock, passcode, remove, announcement, delete) belong to the
+  signed-in admin and no longer pass to another member.
+- People who are not the admin see **Join** only.
+
+### Fixed
+
+- The cursor stays after an emoji picked from the picker.
+
 ## 0.8.0
 
 Built on 0.7.0. Adds developer tools, formatted messages and file sharing to

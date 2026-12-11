@@ -22,9 +22,10 @@ the end, then:
 
 Only do this for a server you trust. Then reload the page.
 
-## 2. Find or create a room
+## 2. Find a room
 
-Everyone chats inside a **room**. A room holds up to **5 people**.
+Everyone chats inside a **room**. A room holds up to **5 people**. Rooms are
+made by your **admin**, the person who looks after this server.
 
 Type **Your name** first. Then use whichever applies:
 
@@ -34,14 +35,14 @@ Type **Your name** first. Then use whichever applies:
 | A room you were in before | Tap it under **Recent rooms**. This browser keeps the last four; press the cross to forget one, along with the people listed for it. |
 | A 6-character room code | Type it in **Room code** and press **Join room**. |
 | Neither, but the room is listed | Under **Nearby rooms**, press **Ask to join** and wait to be let in. |
-| Neither, and you are the first | Choose **Create a room**, then press **Create room**. Share the code. |
+| Neither | Ask your admin for a code. |
 
 ![The start screen, with one room listed under Nearby rooms](user-guide/1-find-a-room.png)
 
 **Why don't I see any room?** Rooms are private by default. A room appears under
-**Nearby rooms** only after its owner (the person who created it) goes to
-**People** and turns on **Visible on this network**. The list shows the room's
-name and head count, never its code or who is inside.
+**Nearby rooms** only after the admin shows it there, and while someone is in
+it. The list shows the room's name and head count, never its code or who is
+inside.
 
 **Waiting to be let in.** Anyone already in the room can press **Let in** or
 **Decline**. A request waits for 2 minutes. If you are declined, wait 5 minutes
@@ -50,7 +51,7 @@ before asking that room again.
 ![Someone in the room answering a join request](user-guide/2-let-someone-in.png)
 
 You only need approval when you use **Ask to join**. With a code or link you go
-straight in, unless the owner has set a passcode or locked the room.
+straight in, unless the admin has set a passcode or locked the room.
 
 ## 3. Start chatting
 
@@ -111,12 +112,12 @@ that text and shows an answer only to you. It is not offered with a cloud model.
 
 | To | Do this |
 |---|---|
-| Send a file or photo | Press the paperclip, or **Send files** beside a person under People (on a phone, the paperclip there). You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit; on a phone it is 100 MB per file; in groups 25 MB. |
+| Send a file or photo | Press the paperclip, or **Send files** beside a person under People (on a phone, the paperclip there). You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit unless the admin sets one; on a phone it is at most 100 MB per file; in groups 25 MB. |
 | Send several files, or to several people | Choose the files, tick the people, press **Send**. Each person is asked once for the whole list and accepts or declines for themselves. |
 | Notice a file while you are in another tab | The tab title shows who is sending. On a computer, turn on **Settings → Alerts** for a browser notification. |
 | Find a file again | Open **Files**: everything sent and received, newest first, with **Save** and **Remove**. Remove deletes it from this browser only. |
 | Open or keep a received file | **Open** shows pictures, PDFs and Markdown. **Save** downloads it. |
-| Send emoji or a sticker | Press the smiley. You can make a sticker from your own photo. |
+| Send emoji or a sticker | Press the smiley, then **Stickers**: faces, notes and a work pack. Under **Notes**, **Write** makes a note with your own words (up to 40 characters). Under **Mine**, make a sticker from your own photo. |
 | Make messages disappear | Press the timer: 5 minutes to 7 days. One-to-one chats only. |
 | Save a copy of a chat | Press the export button at the top. Files are listed, not included. |
 | Delete a chat from your device | Press the bin at the top. |
@@ -130,27 +131,45 @@ everyone online.
 - **Status:** press **Add status** under **Chats** to share a photo with the room
   for 24 hours.
 - **Invite someone:** press the QR button at the top.
-- **Room owner:** under **People**, lock the room, set a passcode, remove
-  someone, pin an announcement or list the room. You are listed there too,
-  marked "(you)". If the person who created the room drops off, someone else
-  stands in until they return.
-- **Delete the room (owner):** under **People**, press **Delete room** at the
-  bottom. Everyone is signed out and the code stops working. Chats and files
-  stay on each person's device.
 - **Settings:** change your name, picture (a photo or an emoji you pick) and theme; export or import your
   history; move it to another device with a QR code.
 - **Leave:** press the exit button, at the top on a phone and at the bottom of the
   menu on a computer.
 - **Menu (computer):** the button at the bottom left folds the menu down to icons.
 
+## 6. For the admin
+
+**The first time**, open the app on the computer that runs it and press
+**Admin** below the sign-in card. Choose a passcode of 6 digits. After that you
+can sign in from any device; the sign-in lasts for that browser tab.
+
+**Keep the passcode safe: it cannot be recovered.** If it is forgotten, the
+server has to be reset, which erases the rooms and settings (not anyone's
+chats). See `OPERATOR_RUNBOOK.md`.
+
+Signed in, you can **Create a room** from the start screen, and the **Admin**
+screen (also under **Settings**, inside a room) has:
+
+| Section | What you can do |
+|---|---|
+| Rooms | Add a room (with a new code, or one people already use), rename it, show it in nearby rooms, lock it, set a room passcode, copy its code, delete it. Deleting signs everyone out; chats and files stay on their devices. |
+| Name and logo | Replace "LAN Chat" and its icon with your own (PNG, JPEG or WebP). Others see the change when their page next loads. |
+| File size | Set the largest file anyone may send: 10, 25, 100 or 500 MiB, 2 GiB, or no limit. People in rooms follow it at once. |
+| Change passcode | Needs the current one. |
+
+![The admin screen on a phone, with one room open](user-guide/6-admin.png)
+
+Inside a room, a signed-in admin also has the controls under **People**: lock,
+passcode, remove someone, pin an announcement, list the room and **Delete
+room**. Everyone else sees who the admin is.
+
 ## Good to know
 
 - Your chats are saved only in your browser. Clearing browser data deletes them.
   Export anything you want to keep.
 - Refreshing the page keeps you in the room, on the same screen.
-- A room ends when everyone has left, or when the server restarts. (A room with
-  a lock, passcode or listing is held for 30 seconds, so its only member can
-  refresh.) Make a new one.
+- A room stays until the admin deletes it, even when it is empty or the server
+  restarts.
 - Use one tab at a time. Opening LAN Chat again moves your seat to the new tab.
 
 ## If something goes wrong
@@ -159,8 +178,9 @@ everyone online.
 |---|---|
 | The page does not open | Check you are on the same Wi-Fi as the server, and that the address starts with `https://`. |
 | "Couldn't reach the room server" | Install the certificate (step 1), then reload. |
-| The room is full or closed | It already has 5 people, or the owner locked it. |
-| A file was not received | Send it again, and accept it within 60 seconds. |
+| "There is no room with that code" | Check the code. The admin may have deleted the room. |
+| The room is full or closed | It already has 5 people, or the admin locked it. |
+| A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |
 
 ## For the person running the server
 
@@ -177,6 +197,9 @@ Each time:
 pnpm --filter @lanchat/app build
 pnpm start
 ```
+
+The first time, open `https://localhost:8443` on that computer, press
+**Admin** and choose the 6-digit passcode; then make your rooms.
 
 Share `https://<this computer's network address>:8443`. Anyone on your network
 who has the address can open the app. Press Ctrl+C to stop. The certificate

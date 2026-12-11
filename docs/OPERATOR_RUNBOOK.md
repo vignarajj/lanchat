@@ -42,18 +42,43 @@ Environment overrides:
 | `PORT` | `8443` | HTTPS/WSS listen port |
 | `CERT_DIR` | `./certs` | Directory containing `key.pem` and `cert.pem` |
 | `STATIC_DIR` | `./app/dist` | Built frontend |
+| `DATA_DIR` | `./data` | Where the admin's settings and the rooms are kept (0.9). See "Admin" below |
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
 | `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
-| `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. Owners must opt in per room even when it is on |
+| `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. The admin must opt each room in even when it is on |
 
 Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.8.0","protocol":1,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.9.0","protocol":2,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
+
+### Admin
+
+Only the admin makes rooms. There is one admin passcode of **6 digits**, and
+no account or user name.
+
+- **Set it first**, straight after the first start: open the app **on the
+  server computer** and press **Admin** under the sign-in card. Other computers
+  cannot set the first passcode, so nobody on the network can claim a new
+  server. On a server with no screen, stop it and run
+  `node server.mjs admin set-passcode`.
+- After that, sign in from any device with the passcode. A sign-in lasts for
+  that browser tab, at most 12 hours, and ends when the server restarts.
+- Five wrong tries from one address make it wait a minute, doubling up to an
+  hour; after 20 wrong tries from other computers in all, they all wait. The
+  server computer is never locked out by other people's tries.
+- **A forgotten passcode cannot be recovered.** Stop the server and run
+  `node server.mjs admin reset`. It asks you to type `RESET`, then erases the
+  passcode, every saved room, the app name, the logo and the file size limit.
+  Chats and files in people's browsers are not touched.
+- `node server.mjs admin status` says whether a passcode is set and where the
+  file is. `set-passcode` and `reset` refuse to run while the server is up.
+- From a checkout, the same commands are `pnpm admin status`,
+  `pnpm admin set-passcode` and `pnpm admin reset`.
 
 ### AI assist origins
 
@@ -104,6 +129,18 @@ rejection.
 
 ## 4. Data and backup
 
+### On the server
+
+`data/admin.json` (readable only by the account that runs the server) holds
+what the admin set: the passcode and room passcodes as hashes; each room's
+code, name and controls, and the ids and nicknames of its members; the app name
+and logo; the file size limit. Messages and files never reach the server, so
+none are in it. Back it up together with `certs/`, with the server stopped or
+by copying the file (it is replaced in one step, never half written). If the
+file is damaged the server says so and does not start: restore it, or reset.
+
+### In each browser
+
 - IndexedDB holds conversations, messages, groups, file blobs and statuses.
   localStorage holds only the profile id/nickname/avatar and theme.
 - Storage is **best-effort** on the qualified devices (`navigator.storage
@@ -135,19 +172,27 @@ rejection.
 2. Stop the server (`SIGTERM`/`SIGINT`).
 3. Copy the browser profile/IndexedDB if rehearsing on one machine.
 4. Extract the new bundle to a new directory; reuse the same certs and the
-   same origin (scheme/host/port).
+   same origin (scheme/host/port), and copy the old `data/` folder across (or
+   keep it in one place with `DATA_DIR`). Without it the server starts as new,
+   with no passcode and no rooms.
 5. Start `node server.mjs`; confirm `/health` reports the expected version and
    protocol.
-6. Open the app, confirm history is readable, then rejoin rooms (rooms are
-   in-memory and do not survive restart).
+6. Open the app, confirm history is readable, then rejoin rooms. Tabs left
+   open on the old version are told to reload.
+
+**Upgrading from 0.8:** rooms were not saved before, so none are carried over.
+Set the admin passcode, then add each room again with **the code people already
+use** (Admin → Rooms → Add), and their recent rooms keep working.
 
 Rollback:
 
 - Restore the previous bundle **and** its matching protocol/schema together.
 - Never downgrade to a build that cannot read the current IndexedDB schema
   (v6 from 0.5; 0.4.0 used v4). If no compatible rollback exists, use a forward fix.
-- Active rooms are lost on restart by design; clients show the bounded
-  reconnect window and then manual retry.
+- Going back from 0.9 to 0.8: 0.8 ignores `data/`. Rooms are made by whoever
+  joins first again, and the admin's rooms, name, logo and file limit are not
+  used (they are still there after upgrading again). The new built-in stickers
+  show as "Sticker"; written notes still show. Open tabs must be reloaded.
 - Rehearse with a copied disposable profile before touching a pilot profile.
 - Going back from 0.7 to 0.6: no schema change, but 0.6 has no screen for AI
   settings. Ask people who ticked "Remember on this device" to press
@@ -160,8 +205,9 @@ Rollback:
   not contain message content, room codes or bearer tokens.
 - `GET /health` returns version, protocol, room count, whether link previews
   and the nearby-rooms list are on, and uptime.
-- Rooms are in-memory; a restart loses them. Clients reconnect for up to 30 s
-  and then offer manual retry.
+- Rooms are saved in `data/` and come back after a restart. Clients reconnect
+  for up to 30 s and then offer manual retry. The log records admin sign-ins
+  that were refused, with the address, and never a passcode.
 - No WAN-disconnected operation is promised for first load unless the bundle
   has already been loaded from the LAN origin. The app makes no external
   runtime requests.
@@ -231,16 +277,18 @@ in another app.
 
 - Trusted LAN pilot only; nicknames are self-asserted, not authenticated
   identities.
-- Room controls (owner, lock, passcode, remove) are held in server memory and
-  end with the room or a restart. Removal bars a browser profile, and a
-  person who clears their browser data gets a new one; lock the room to keep
-  newcomers out.
+- Room controls (lock, passcode, remove, listing) belong to the admin and are
+  saved with the room. Removal bars a browser profile, and a person who clears
+  their browser data gets a new one; lock the room to keep newcomers out.
+- There is one shared admin passcode; anyone who knows it is the admin.
+- The file size limit is applied by the app on both ends. Files go from device
+  to device, so the server cannot enforce it: a modified app could ignore it.
 - Nearby rooms: a listed room's name and head count are visible to anyone
   who can reach this server, and the room list is not authenticated. Any
   member of a room can let a person in, so a listed room is only as private
-  as its least careful member; the owner can remove someone afterwards. The
+  as its least careful member; the admin can remove someone afterwards. The
   name a requester gives is self-asserted, like every nickname. Turn the
-  feature off with `ROOM_DISCOVERY=off`; owners must opt each room in. An
+  feature off with `ROOM_DISCOVERY=off`; the admin must opt each room in. An
   open landing page keeps one browsing connection, which counts toward the 16
   connections allowed per address.
 - Offline delivery covers direct text messages only, and only from the

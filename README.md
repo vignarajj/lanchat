@@ -19,7 +19,7 @@ joining and chatting, with screenshots.
 ## Layout
 
 ```
-server/   TypeScript + ws: HTTPS/WSS signaling (version-1 protocol, rooms,
+server/   TypeScript + ws: HTTPS/WSS signaling (version-2 protocol, rooms,
           roster, heartbeat, origin/throttle checks, SDP/ICE routing only)
           + production entrypoint serving app/dist and /health
 app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
@@ -41,6 +41,7 @@ scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
 pnpm install
 pnpm gen:certs   # certs/ (gitignored), 30-day self-signed, SAN covers LAN IPs
 pnpm dev         # signaling + spike: https://localhost:8443 (+ LAN URL printed)
+pnpm admin status   # the 6-digit admin passcode: status | set-passcode | reset
 pnpm app         # app dev server: https://localhost:5174 (same certs)
 pnpm test        # Vitest: server (room/signaling) + app (client state machines)
 pnpm typecheck   # tsc --noEmit (server)
@@ -79,8 +80,8 @@ upgrade/rollback and known limits.
   chat moves up to make room) with the device's own emoji font, search, a
   frequently-used row, a strip that jumps between categories, and skin tones
   (press and hold, right click, or the Menu key; the tone chosen for an emoji
-  is remembered). Two built-in sticker packs drawn for LAN Chat, and custom
-  stickers made from a photo. Messages of 1–3 emoji show large. Nothing is
+  is remembered). Three built-in sticker packs drawn for LAN Chat (faces,
+  notes, work), notes you write yourself, and custom stickers made from a photo. Messages of 1–3 emoji show large. Nothing is
   downloaded and no animation library is used.
 - Offline delivery (direct chats): messages to someone offline wait on the
   sender's device, survive a reload, and go out in order when both are next
@@ -158,17 +159,17 @@ routed to one, is refused before any text is sent.
 
 ## Room lifecycle
 
-- joining a room stakes a 6-char code; first joiner creates it in memory
+- only the admin makes rooms (a 6-digit passcode, set first on the server
+  computer); they are saved in `data/` and stay until deleted. An unknown code
+  is refused
 - invite with a QR code: `/?room=CODE` opens the app with the code filled in;
   a second QR code downloads the server certificate (`/lanchat.crt`) for a
   new device
-- room controls: the creator owns the room and can lock it, set a
-  passcode, remove someone (they cannot rejoin while the room exists) and pin
-  an announcement. Ownership passes to the longest-present member 30 s after
-  the owner leaves, and returns to the creator when they rejoin. Controls live
-  in memory with the room
-- nearby rooms: an owner can turn on "Visible on this network" and name the
-  room. The landing screen then lists it (name and head count only, never the
+- room controls: the signed-in admin can lock a room, set a passcode, remove
+  someone (they cannot rejoin while the room exists), pin an announcement and
+  delete it, from inside the room or from the Admin screen
+- nearby rooms: the admin can show a room as "Visible on this network" and name
+  it. The landing screen then lists it (name and head count only, never the
   code or who is inside) with an "Ask to join" button. Any member can let the
   person in or decline; approval gives a one-time token that replaces the
   passcode, so the person joins without ever seeing the code. Locked and full
@@ -177,8 +178,9 @@ routed to one, is refused before any text is sent.
 - a duplicate-tab join with the same nick or persistent profile id **takes
   over** that seat (old socket gets `session-taken`); the new tab continues
   cleanly
-- server restart loses all rooms; the app shows the bounded reconnect window
-  (≤30 s, 0.5s→5s backoff) and then an explicit manual-retry state
+- rooms come back after a server restart; meanwhile the app shows the bounded
+  reconnect window (≤30 s, 0.5s→5s backoff) and then an explicit manual-retry
+  state
 - host-candidate-only ICE: DataChannels establish device-to-device; the server
   is never involved in payload traffic
 
@@ -186,7 +188,8 @@ routed to one, is refused before any text is sent.
 
 - Server = connection setup only. Chat/file/status payloads travel browser
   to browser over WebRTC DataChannels, host-candidate ICE, no STUN/TURN.
-- Rooms = signaling boundary (6-char code, in-memory, lost on restart).
+- Rooms = signaling boundary (6-char code, made by the admin, saved on the
+  server without any content).
 - Bounds: text ≤8 KiB; group files ≤25 MiB; 16 KiB chunks with bounded
   bufferedAmount backpressure; offers expire after 60 s; delivery = receiver
   ack after durable local write.

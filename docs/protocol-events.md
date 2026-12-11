@@ -1,4 +1,4 @@
-# Signaling protocol v1 — event inventory
+# Signaling protocol v2 — event inventory
 
 Single source of truth: `server/src/protocol.ts` (shared with the app through
 the `@protocol` alias). Payloads (chat, files, statuses) never traverse the
@@ -7,7 +7,7 @@ signaling channel — it routes connection setup only.
 ## Handshake
 
 A join frame carries `pv` (protocol version). `pv` missing or not an integer →
-`bad-frame`. Integer `pv !== PROTOCOL_VERSION (1)` → `version-mismatch` error
+`bad-frame`. Integer `pv !== PROTOCOL_VERSION (2)` → `version-mismatch` error
 and the server closes the socket with code 4009.
 
 Join may also carry an optional `pid` (persistent browser-profile id, 1–64
@@ -20,8 +20,9 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| join | `{type:'join', room, nick, pv, pid?, passcode?, admit?, creator?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars), optional `admit` (0.6: the token from `request-approved`, 1–64 chars), optional `creator` (boolean: this browser made the room) |
+| join | `{type:'join', room, nick, pv, pid?, passcode?, admit?, creator?}` | `room` exactly 6 chars `[A-Z0-9]`, `nick` 1–32 chars trimmed, optional `pid` 1–64 chars, optional `passcode` (string, at most 128 chars), optional `admit` (0.6: the token from `request-approved`, 1–64 chars), optional `creator` (boolean: this browser made the room; ignored when the server has an admin), optional `admin` (v2: admin sign-in token, 1–128 chars) |
 | leave | `{type:'leave'}` | drops the peer from its room |
+| room-admin | `{type:'room-admin', admin}` | (v2) this connection, already in a room, has signed in as admin |
 | room-lock | `{type:'room-lock', locked}` | owner only; `locked` is a boolean |
 | room-passcode | `{type:'room-passcode', passcode}` | owner only; 4–32 chars after trimming, no control characters; `null` removes it |
 | room-remove | `{type:'room-remove', peer}` | owner only; `peer` is a session id from the roster |
@@ -43,7 +44,7 @@ documented separately in `payload-events.md`.
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
 | session-taken | `{type:'session-taken', message}` | this client was evicted by a duplicate-tab join |
-| room | `{type:'room', owner, locked, passcode, name?, visible?, members?, removed?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed, and `discovery` says whether the server offers the list at all (the operator's `ROOM_DISCOVERY`); the app shows the owner's listing controls only when it is `true`. `members` (`{pid, nick}`, up to 50) names everyone who has joined, connected or not, and `removed` lists the profile ids the owner removed; the app keeps what it learns so offline people stay listed |
+| room | `{type:'room', owner, locked, passcode, name?, visible?, members?, removed?, maxFileBytes?}` | room controls state, sent to every peer after a join, leave, sweep or control change. `owner` is the owner's session id, or `null` while the owner is away; `passcode` only says whether one is set. Since 0.6 `name` (the owner's chosen name or `null`) and `visible` say how the room is listed, and `discovery` says whether the server offers the list at all (the operator's `ROOM_DISCOVERY`); the app shows the owner's listing controls only when it is `true`. `members` (`{pid, nick}`, up to 50) names everyone who has joined, connected or not, and `removed` lists the profile ids the owner removed; the app keeps what it learns so offline people stay listed. `maxFileBytes` (v2) is the admin's file size limit, absent for none; a change is sent to every room at once |
 | rooms | `{type:'rooms', rooms:[{id,name,count,capacity,state}]}` | (0.6) the whole nearby-rooms list, sent to a `discover`-ing socket at once and again after every change |
 | request-sent | `{type:'request-sent', id, ttlMs}` | (0.6) to the requester: the request reached the room's members and stays open `ttlMs` (2 minutes) |
 | join-request | `{type:'join-request', id, nick}` | (0.6) to every member when someone asks to join; sent again to a member who joins while it is still open |
@@ -56,7 +57,7 @@ documented separately in `payload-events.md`.
 | Code | Meaning | Connection effect |
 |---|---|---|
 | bad-frame | malformed JSON or unknown shape | error only; socket stays open |
-| version-mismatch | join `pv` ≠ 1 | server closes socket (4009) |
+| version-mismatch | join `pv` ≠ 2 | server closes socket (4009) |
 | session-taken | another tab joined with the same nick | evicted client closed (4002) |
 | room-full | room already has 5 peers | join rejected; client must stop and retry manually |
 | room-capacity | server at MAX_ROOMS (200) limit | join rejected |
@@ -68,6 +69,7 @@ documented separately in `payload-events.md`.
 | passcode-wrong | the passcode does not match | join rejected; counts towards the limit |
 | passcode-locked-out | 5 wrong passcodes from this address in 60 s | join rejected until the window passes |
 | removed | the owner removed this profile from the room | sent to the removed peer, whose socket closes (4003); a later join is rejected |
+| no-room | (v2) the server has an admin and there is no room with that code | join rejected |
 | room-deleted | the owner deleted the room | sent to everyone in it, whose sockets close (4003); a later join with that code is rejected |
 | not-owner | a control message from someone who is not the owner | error only |
 | not-in-room | a control message from a socket that is not in a room | error only |
@@ -96,9 +98,42 @@ documented separately in `payload-events.md`.
   optional `pid` even under a different nick — takes over that seat. The old
   socket gets `session-taken` and is closed; the new join proceeds exactly as
   if the seat were free.
-- **Rooms are in-memory:** a server restart loses every room. Clients see it
-  as a transport loss and hit the ≤30s bounded reconnect window, ending in the
+- **Restart:** with an admin, rooms are saved and come back; admin sign-ins do
+  not. Without one (a server started without an admin store, as in tests),
+  rooms are in memory and a restart loses them. Clients see a restart as a
+  transport loss and hit the ≤30s bounded reconnect window, ending in the
   manual-retry (room-lost) state per plan §9.
+
+## Admin (v2)
+
+The packaged server and `pnpm dev` have an admin. Then:
+
+- A join creates nothing: an unknown code is `no-room`.
+- The owner of a room is a connected, signed-in admin; `owner` is `null` while
+  none is there. Ownership never passes to a member, `creator` is ignored, an
+  admin cannot be removed, and a valid `admin` token passes a lock, a passcode
+  and an earlier removal.
+- Rooms and their controls are saved and stay until deleted. A listed room
+  shows in nearby rooms only while someone is in it.
+
+Over HTTPS on the same port, JSON in and out, with `cache-control: no-store`.
+Browser calls must come from an allowed origin. Signed-in calls carry
+`Authorization: Bearer <token>`. Errors are `{error, message, retryAfterMs?}`.
+
+| Request | Needs | Does |
+|---|---|---|
+| GET `/config` | nothing | `{admin, setUp, canSetUp, name?, logo?, maxFileBytes?}`; `{admin:false}` without an admin |
+| POST `/admin/setup` `{passcode}` | the server computer, no passcode yet | sets it; returns `{token}` |
+| POST `/admin/login` `{passcode}` | | returns `{token}`; wrong tries are limited |
+| GET `/admin/session` | signed in | checks the token |
+| POST `/admin/logout` | signed in | ends it |
+| POST `/admin/passcode` `{current, next}` | signed in | changes it and ends other sign-ins |
+| GET `/admin/rooms` | signed in | `{discovery, rooms:[{code,name,people,visible,locked,passcode}]}` |
+| POST `/admin/rooms` `{name?, code?}` | signed in | makes a room; returns `{code}` |
+| POST `/admin/room` `{code, name?, visible?, locked?, passcode?}` | signed in | changes it; `null` clears a name or passcode |
+| POST `/admin/room/delete` `{code}` | signed in | deletes it; people in it get `room-deleted` |
+| POST `/admin/branding` `{name?, logo?}` | signed in | name 1–30 characters; logo a PNG, JPEG or WebP data URL up to 48,000 characters; `null` restores the built-in one |
+| POST `/admin/files` `{maxFileBytes}` | signed in | 10, 25, 100, 500 MiB or 2 GiB in bytes, or `null` |
 
 ## Nearby rooms (0.6)
 

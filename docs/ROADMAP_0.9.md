@@ -1,6 +1,6 @@
 # Roadmap 0.9: admin controls, stickers and the emoji cursor
 
-Written 2026-12-11. Status: **approved** with the recommended answers, being built on `feat/admin-controls`.
+Written 2026-12-11. Status: **approved** with the recommended answers and built on `feat/admin-controls`.
 
 ## Goal
 
@@ -180,14 +180,14 @@ One commit per phase. Merge to `main`, no pull request, as before.
 
 | Phase | Work item | Status | Tests | Docs | Commit |
 |---|---|---|---|---|---|
-| 0 | Emoji cursor | Not Started | No | No | No |
-| 1 | Admin sign-in and reset | Not Started | No | No | No |
-| 2 | Admin-only rooms | Not Started | No | No | No |
-| 3 | Room management | Not Started | No | No | No |
-| 4 | Name and logo | Not Started | No | No | No |
-| 5 | File size limit | Not Started | No | No | No |
-| 6 | Stickers and notes | Not Started | No | No | No |
-| 7 | Release 0.9.0 | Not Started | No | No | No |
+| 0 | Emoji cursor | Done | Yes | Yes | 33d544f |
+| 1 | Admin sign-in and reset | Done | Yes | Yes | 775d341 |
+| 2 | Admin-only rooms | Done | Yes | Yes | 032dffb |
+| 3 | Room management | Done | Yes | Yes | b79ee0d |
+| 4 | Name and logo | Done | Yes | Yes | a82fb10 |
+| 5 | File size limit | Done | Yes | Yes | 60aaf89 |
+| 6 | Stickers and notes | Done | Yes | Yes | 12ab659 |
+| 7 | Release 0.9.0 | Done | Yes | Yes | this commit |
 
 ## Done when
 
@@ -196,4 +196,4 @@ tests, type checks, build and network audit pass, and the documents match.
 
 ## Next step
 
-Run `/plan-checker` on this plan once the decisions above are settled, then build phase by phase.
+Run the full browser pass on the packaged build, then merge into `main`.

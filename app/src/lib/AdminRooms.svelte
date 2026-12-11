@@ -110,7 +110,7 @@
       spellcheck="false"
       bind:value={newCode}
     />
-    <button type="submit" class="btn btn-primary" disabled={busy || (newCode.trim().length > 0 && newCode.trim().length !== 6)}>
+    <button type="submit" class="btn btn-primary max-sm:w-full" disabled={busy || (newCode.trim().length > 0 && newCode.trim().length !== 6)}>
       <Icon name="plus" size={16} /> Add
     </button>
   </form>
@@ -172,7 +172,7 @@
                   type="password"
                   class="field min-w-0 flex-1"
                   aria-label="Room passcode"
-                  placeholder={room.passcode ? "New room passcode" : `Room passcode (${PASSCODE_MIN}+ characters)`}
+                  placeholder={room.passcode ? "New room passcode" : `Passcode (${PASSCODE_MIN}+ characters)`}
                   maxlength="32"
                   autocomplete="off"
                   bind:value={passcode}
