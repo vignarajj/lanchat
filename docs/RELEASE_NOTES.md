@@ -10,6 +10,8 @@ updating: deleting a room and the list of past members need the new server.
 
 - **Code blocks:** each has **Copy** and a **Wrap** switch. Typing ``` or
   `backticks` makes code, in old messages too.
+- **Syntax highlighting:** in code blocks and text files, in black and white,
+  loaded only when code is on screen.
 - **Message search:** the Chats search box also finds words in messages and
   opens the chat at that message.
 - **Text file preview:** text, code, log and diff files open in the app with

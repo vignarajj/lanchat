@@ -82,7 +82,8 @@ a Mac). Pasted text arrives without its old formatting.
 exactly as written, and **Wrap**, which switches between wrapping long lines
 and scrolling sideways. You can also type code: put it between backticks, or
 between two lines of ``` (add a language after the first, such as ```sh).
-While a ``` is open, **Enter** starts a new line.
+While a ``` is open, **Enter** starts a new line. Code is highlighted when the
+language is named, and for JSON, diffs and scripts that start with `#!`.
 
 If you paste more than 60 lines or 4 KiB, you are asked whether to **Send as a
 file** or **Paste as text**. A message holds 8 KiB at most.

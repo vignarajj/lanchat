@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { diffLine, looksLikeDiff, readTextPreview, type TextPreview } from "./text-preview.ts";
   import Icon from "./Icon.svelte";
+  import { highlight, HIGHLIGHT_FILE_MAX, languageForName, tokenLines } from "./highlight.ts";
 
   let { blob, name }: { blob: Blob; name: string } = $props();
 
@@ -11,6 +12,12 @@
   let copied = $state("");
 
   const diff = $derived(shown?.ok === true && looksLikeDiff(name, shown.text));
+  /** Diffs are tinted by line instead. */
+  const tokens = $derived.by(() => {
+    const lang = languageForName(name);
+    if (!shown?.ok || diff || !lang || shown.text.length > HIGHLIGHT_FILE_MAX) return null;
+    return tokenLines(highlight(shown.lines.join("\n"), lang));
+  });
 
   onMount(() => {
     void readTextPreview(blob).then(
@@ -52,7 +59,7 @@
       <div class="text-lines {wrap ? 'text-wrap-lines' : ''}">
         {#each shown.lines as line, index (index)}
           {@const mark = diff ? diffLine(line) : ""}
-          <div class="text-line {mark ? `diff-${mark}` : ''}" data-n={index + 1}><span>{line}</span></div>
+          <div class="text-line {mark ? `diff-${mark}` : ''}" data-n={index + 1}><span>{#if tokens}{#each tokens[index] ?? [] as token, at (at)}<span class={token.kind ? `tok-${token.kind}` : undefined}>{token.text}</span>{/each}{:else}{line}{/if}</span></div>
         {/each}
       </div>
     </div>

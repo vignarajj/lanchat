@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { codeBlocks, codeText } from "./code-blocks.ts";
+import { codeBlocks, codeText, highlightBlock } from "./code-blocks.ts";
 
 function clipboard(writeText: (text: string) => Promise<void>): void {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -51,6 +51,23 @@ describe("code blocks", () => {
     press(node, "copy");
     await vi.advanceTimersByTimeAsync(0);
     expect(node.querySelector("[data-code=copy]")!.textContent).toBe("Can’t copy");
+  });
+
+  it("highlights a known language without changing the words", async () => {
+    const pre = document.createElement("pre");
+    pre.dataset["lang"] = "js";
+    pre.innerHTML = "const a = 1;<br>// two";
+    await highlightBlock(pre);
+    expect(pre.querySelector(".tok-keyword")!.textContent).toBe("const");
+    expect(codeText(pre)).toBe("const a = 1;\n// two");
+  });
+
+  it("leaves a block with formatting in it alone", async () => {
+    const pre = document.createElement("pre");
+    pre.dataset["lang"] = "js";
+    pre.innerHTML = "<b>const</b> a";
+    await highlightBlock(pre);
+    expect(pre.innerHTML).toBe("<b>const</b> a");
   });
 
   it("switches between wrapping and scrolling", () => {

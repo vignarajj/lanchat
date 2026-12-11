@@ -630,6 +630,12 @@ body {
 .diff-add { background: color-mix(in srgb, var(--color-good) 18%, transparent); }
 .diff-del { background: color-mix(in srgb, var(--color-bad) 18%, transparent); }
 .diff-hunk { color: var(--color-ink-dim); font-weight: 600; }
+/* Highlighted code. Weight, slant and dimming; colour only for a diff. */
+.tok-keyword { font-weight: 700; }
+.tok-comment { font-style: italic; opacity: 0.6; }
+.tok-string, .tok-number { opacity: 0.75; }
+.tok-add { background: color-mix(in srgb, var(--color-good) 25%, transparent); }
+.tok-del { background: color-mix(in srgb, var(--color-bad) 25%, transparent); }
 /* The message a search result opened. */
 .found { border-radius: var(--radius-control); background: var(--color-surface-2); outline: 2px solid var(--color-ink-faint); outline-offset: 2px; }
 .editor:empty::before { content: attr(data-placeholder); color: var(--color-ink-faint); pointer-events: none; }

@@ -21,6 +21,27 @@ function button(doc: Document, action: string, label: string): HTMLButtonElement
   return element;
 }
 
+/** Mark up a block when its language is known; the words stay the same. */
+export async function highlightBlock(pre: HTMLElement): Promise<void> {
+  // Bold text or links someone put in a block are left as they wrote them.
+  if (pre.querySelector(":not(br):not(div)")) return;
+  const text = codeText(pre);
+  const { highlight, languageFor, guessLanguage, HIGHLIGHT_BLOCK_MAX } = await import("./highlight.ts");
+  if (text.length > HIGHLIGHT_BLOCK_MAX) return;
+  const lang = pre.dataset["lang"] ? languageFor(pre.dataset["lang"]) : guessLanguage(text);
+  if (!lang) return;
+  const doc = pre.ownerDocument;
+  pre.replaceChildren(
+    ...highlight(text, lang).map((token) => {
+      if (!token.kind) return doc.createTextNode(token.text);
+      const span = doc.createElement("span");
+      span.className = `tok-${token.kind}`;
+      span.textContent = token.text;
+      return span;
+    }),
+  );
+}
+
 /** Put the bar on every code block under `root`. */
 export function decorateCode(root: Element): void {
   const doc = root.ownerDocument;
@@ -41,6 +62,8 @@ export function decorateCode(root: Element): void {
     }
     pre.replaceWith(block);
     block.append(bar, pre);
+    // A failed load leaves the block as plain text.
+    highlightBlock(pre).catch(() => {});
   }
 }
 

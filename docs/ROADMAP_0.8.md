@@ -121,7 +121,8 @@ itself, except where a dependency is stated.
   guess only for JSON, diff and a shebang line.
 - A formatted `<pre>` holding bold text or links is left as written, so no
   formatting is lost.
-- Depends on 1 and 2; used by 4. Limit: 20,000 characters per block.
+- Depends on 1 and 2; used by 4. Limit: 20,000 characters per block and
+  200,000 per file.
 - Tests: tokens rebuild the source exactly.
 
 ### Phase 7: local developer tools
@@ -172,7 +173,7 @@ release, a push.
 | 3 | Long paste | Done | `feat(chat): offer a long paste as a file` |
 | 4 | File preview | Done | `feat(files): preview text, code, log and diff files` |
 | 5 | Search | Done | `feat(search): search message history` |
-| 6 | Highlighting | Not Started | |
+| 6 | Highlighting | Done | `feat(chat): highlight code, loaded only when shown` |
 | 7 | Developer tools | Not Started | |
 | 8 | Explain | Not Started | |
 | UI | Design pass | Not Started | |
