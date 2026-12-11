@@ -1,5 +1,46 @@
 # LAN Chat release notes
 
+## Unreleased
+
+Changes on `main` since 0.7.0. No new dependencies. Restart the server after
+updating: deleting a room and the list of past members need the new server.
+`docs/USER_GUIDE.md` explains how to use everything here.
+
+### New
+
+- **Formatted messages:** a formatting bar above the message box with bold,
+  italic, underline, strikethrough, heading, lists, quote, code, alignment and
+  links. Receivers clean the formatting before showing it. Older copies of the
+  app show the same words as plain text.
+- **Delete room:** the room owner can end a room for everyone. Its code stops
+  working until the server restarts, which forgets every room anyway. Chats and
+  files stay on each person's device.
+- **File sharing:** send several files to several people from People, a chat, a
+  drop or a paste. Each person accepts the whole list once, within 5 minutes.
+  Large files are streamed to disk. Phones take up to 100 MiB per file and
+  groups 25 MiB; between computers there is no set limit.
+- **Files list:** everything sent and received, with Save and Remove.
+- **People:** you are listed too, and people who joined stay listed while they
+  are offline.
+- **Look and feel:** a black and white design that loads faster, a menu that
+  folds away, recent rooms, an emoji picker, status dots, 12-hour times and
+  clearer dates.
+
+### Changed
+
+- The start screen offers **Create a room** beside **Join a room**.
+
+### Fixed
+
+- Refreshing the page keeps you in the room.
+- The person who created a room stays its owner.
+- Hostile Markdown files no longer log content security policy violations.
+
+### Not verified yet
+
+- Safari, Firefox, real phones and two separate computers. The browser checks
+  ran in a Chromium browser on one computer.
+
 ## 0.7.0
 
 Built on 0.6.0. Adds bring-your-own-model AI assist, first slice: "Improve my

@@ -78,7 +78,7 @@ swipe the bar sideways for more. Inside a list, quote or code block, **Enter**
 starts a new line; press the send button, or **Ctrl + Enter** (**⌘ + Enter** on
 a Mac). Pasted text arrives without its old formatting.
 
-![A chat with messages and two files waiting to be accepted](user-guide/4-chat.png)
+![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
 
 | To | Do this |
 |---|---|
