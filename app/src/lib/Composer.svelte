@@ -110,12 +110,31 @@
     };
   }
 
+  // The browser raises an input event for each paragraph a long paste makes. Reading the whole box
+  // for each one is quadratic, so input events are folded into one read after the edit is done.
+  let editing = false;
+  let readQueued = false;
+  function inputEvent(): void {
+    if (editing || readQueued) return;
+    readQueued = true;
+    queueMicrotask(() => {
+      readQueued = false;
+      refresh();
+      changed();
+    });
+  }
+
   function run(command: string, value?: string): void {
     if (!editor || disabled) return;
     focus();
-    document.execCommand("styleWithCSS", false, "false");
-    document.execCommand("defaultParagraphSeparator", false, "div");
-    document.execCommand(command, false, value);
+    editing = true;
+    try {
+      document.execCommand("styleWithCSS", false, "false");
+      document.execCommand("defaultParagraphSeparator", false, "div");
+      document.execCommand(command, false, value);
+    } finally {
+      editing = false;
+    }
     refresh();
     changed();
   }
@@ -280,7 +299,7 @@
     aria-multiline="true"
     aria-disabled={disabled}
     data-placeholder={placeholder}
-    oninput={() => { refresh(); changed(); }}
+    oninput={inputEvent}
     onkeydown={keydown}
     onpaste={paste}
     ondrop={drop}

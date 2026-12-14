@@ -39,6 +39,8 @@ on whoever made them, and the app copes with a lost network. No new dependencies
 
 ### Fixed
 
+- Pasting a very long text (tens of thousands of characters) as text froze the message box for
+  many seconds; it now takes about a second or two.
 - A person briefly dropped from the server's list no longer loses a working
   chat link.
 
