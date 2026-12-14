@@ -83,7 +83,7 @@ export class PeerPair {
   private remote: string | undefined;
 
   constructor(
-    private readonly signaling: SignalingClient,
+    private readonly signaling: Pick<SignalingClient, "relay">,
     readonly peerId: string,
     readonly selfId: string,
     private readonly events: PeerEvents = {},

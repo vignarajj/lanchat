@@ -392,7 +392,7 @@ describe("room controls", () => {
     a.send({ type: "room-remove", peer: b.id() });
     expect(await b.next("error")).toMatchObject({ code: "removed" });
     expect(await b.closed()).toBe(4003);
-    expect((await a.next<{ peers: unknown[] }>("peers")).peers).toEqual([{ id: a.id(), nick: "alice" }]);
+    expect((await a.next<{ peers: unknown[] }>("peers")).peers).toEqual([{ id: a.id(), nick: "alice", pid: "pid-rm-a" }]);
     const again = await connect();
     again.send(joinAs("CTRL03", "bob", "pid-rm-b"));
     expect(await again.next("error")).toMatchObject({ code: "removed" });

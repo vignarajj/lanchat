@@ -8,6 +8,11 @@
 export interface PeerInfo {
   id: string;
   nick: string;
+  /**
+   * The person's profile id, when they gave one. It stays the same when the
+   * connection is lost and made again, which `id` does not.
+   */
+  pid?: string;
 }
 
 export interface JoinMessage {
@@ -270,7 +275,7 @@ export type ServerMessage =
   | RequestDeniedMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const ROOM_CODE_LENGTH = 6;
 /** A-Z and 2-9: unambiguous when read aloud or scribbled on paper. */

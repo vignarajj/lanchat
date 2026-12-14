@@ -135,6 +135,19 @@ export class LanChatSession {
   offers: FileRecord[] = [];
 
   private readonly pairs = new Map<string, PeerPair>();
+  /**
+   * Everything in the app files a person under their profile id, which stays
+   * the same when a connection to the server is lost and made again. The
+   * server's own connection ids are used only to address its frames.
+   */
+  private sigOf = new Map<string, string>();
+  private keyOf = new Map<string, string>();
+  /** The server's id for the room owner, as last sent. */
+  private ownerSig: string | null = null;
+  /** The server's id for this connection. */
+  private selfSig = "";
+  /** People on the server's list at the last update of this connection. */
+  private rosterKeys = new Set<string>();
   /** Pending re-creation of pairs whose connection failed, by peer id. */
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly restartAttempts = new Map<string, number>();
@@ -225,23 +238,26 @@ export class LanChatSession {
       this.emit();
     };
     this.signaling.onJoined = (msg) => {
-      this.self = { id: msg.id, nick: msg.nick };
+      this.selfSig = msg.id;
       this.room = msg.room;
-      this.peers = msg.peers;
+      this.rosterKeys = new Set();
+      this.peers = this.liftRoster(msg.peers);
+      this.self = { id: this.keyOf.get(msg.id) ?? msg.id, nick: msg.nick };
       this.error = null;
       this.joinRequests = [];
       this.startRoom(msg.room);
-      this.syncPairs(msg.peers);
+      this.syncPairs(this.peers);
       this.emit();
     };
     this.signaling.onPeers = (msg) => {
       if (this.phase !== "online") return;
-      this.peers = msg.peers;
-      this.syncPairs(msg.peers);
+      this.peers = this.liftRoster(msg.peers);
+      this.syncPairs(this.peers);
       this.emit();
     };
     this.signaling.onRelay = (msg) => {
-      const id = msg.from.id;
+      const id = this.keyOf.get(msg.from.id);
+      if (id === undefined) return;
       const inRoster = this.self !== null && id !== this.self.id && this.peers.some((p) => p.id === id);
       let pair = this.pairs.get(id);
       const action = classifyRelay(pair, msg.kind, msg.payload, inRoster);
@@ -256,8 +272,9 @@ export class LanChatSession {
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
     this.signaling.onRoom = (msg) => {
+      this.ownerSig = msg.owner;
       this.roomState = {
-        owner: msg.owner,
+        owner: this.keyOfSig(msg.owner),
         locked: msg.locked,
         passcode: msg.passcode,
         name: cleanText(msg.name, ROOM_NAME_MAX),
@@ -271,6 +288,7 @@ export class LanChatSession {
         removed: (Array.isArray(msg.removed) ? msg.removed : []).filter((pid) => typeof pid === "string"),
       };
       this.applyFileLimits();
+      this.closeRemovedLinks();
       this.announcements?.handleOwnerChange();
       this.emit();
     };
@@ -316,6 +334,10 @@ export class LanChatSession {
       // now join from another device as well as another tab.
       const message = "You opened this room in another tab or on another device.";
       this.taken = message;
+      // The other tab is the one in the room now. Close this tab's links, or the others would
+      // keep talking to a tab that is no longer there.
+      for (const [id, pair] of [...this.pairs]) this.dropPair(id, pair);
+      this.channelStates = {};
       this.phase = "dead";
       this.stateDetail = message;
       this.emit();
@@ -557,7 +579,8 @@ export class LanChatSession {
   }
 
   removeFromRoom(peerId: string): void {
-    if (this.isOwner && peerId !== this.self?.id) this.signaling.removeFromRoom(peerId);
+    const sig = this.sigOf.get(peerId);
+    if (this.isOwner && sig !== undefined && peerId !== this.self?.id) this.signaling.removeFromRoom(sig);
   }
 
   postAnnouncement(text: string): boolean {
@@ -665,14 +688,49 @@ export class LanChatSession {
     });
   }
 
+  /** Turn the server's list into one filed by profile id, and remember how to address each person. */
+  private liftRoster(roster: PeerInfo[]): PeerInfo[] {
+    this.sigOf = new Map();
+    this.keyOf = new Map();
+    const lifted = roster.map((p) => {
+      const key = p.pid ?? p.id;
+      this.sigOf.set(key, p.id);
+      this.keyOf.set(p.id, key);
+      return { ...p, id: key };
+    });
+    if (this.roomState.owner !== null || this.ownerSig !== null) {
+      this.roomState = { ...this.roomState, owner: this.keyOfSig(this.ownerSig) };
+    }
+    return lifted;
+  }
+
+  private keyOfSig(sig: string | null): string | null {
+    return sig === null ? null : (this.keyOf.get(sig) ?? sig);
+  }
+
+  /** The owner took someone out: close our links to them, wherever the server's list stands. */
+  private closeRemovedLinks(): void {
+    for (const pid of this.roomState.removed) {
+      const pair = this.pairs.get(pid);
+      if (!pair) continue;
+      this.dropPair(pid, pair);
+      delete this.channelStates[pid];
+    }
+  }
+
   private syncPairs(roster: PeerInfo[]): void {
     if (!this.self) return;
+    const removed = new Set(this.roomState.removed);
     for (const [id, pair] of [...this.pairs]) {
-      if (!roster.some((p) => p.id === id)) {
-        this.dropPair(id, pair);
-        delete this.channelStates[id];
-      }
+      if (roster.some((p) => p.id === id)) continue;
+      // A working link to someone the server does not list yet is kept: after a lost server
+      // connection the others come back one by one. One the server listed a moment ago and
+      // now does not has left.
+      if (pair.channelState === "open" && !this.rosterKeys.has(id) && !removed.has(id)) continue;
+      this.dropPair(id, pair);
+      delete this.channelStates[id];
     }
+    this.rosterKeys = new Set(roster.map((p) => p.id));
     for (const id of [...this.restartTimers.keys()]) {
       if (!roster.some((p) => p.id === id)) this.clearRestart(id);
     }
@@ -688,7 +746,12 @@ export class LanChatSession {
     if (!this.self) throw new Error("not in a room");
     this.clearRestartTimer(peerId);
     const pair: PeerPair = new PeerPair(
-      this.signaling,
+      {
+        relay: (to, kind, payload) => {
+          const sig = this.sigOf.get(to);
+          if (sig !== undefined) this.signaling.relay(sig, kind, payload);
+        },
+      },
       peerId,
       this.self.id,
       {
@@ -704,6 +767,11 @@ export class LanChatSession {
             this.moveReceiver?.handlePeerClose(id);
           }
           if (state === "failed") this.scheduleRestart(id, pair);
+          if ((state === "closed" || state === "failed") && !this.peers.some((p) => p.id === id)) {
+            // Kept while the server did not list them; now the link itself is gone.
+            this.dropPair(id, pair);
+            delete this.channelStates[id];
+          }
           this.emit();
         },
         onOpen: (id, channel) => {
@@ -875,6 +943,11 @@ export class LanChatSession {
     this.joinRequests = [];
     this.peers = [];
     this.channelStates = {};
+    this.sigOf = new Map();
+    this.keyOf = new Map();
+    this.ownerSig = null;
+    this.selfSig = "";
+    this.rosterKeys = new Set();
     this.self = null;
     this.room = "";
     this.phase = "idle";

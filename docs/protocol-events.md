@@ -1,4 +1,4 @@
-# Signaling protocol v2 — event inventory
+# Signaling protocol v3 — event inventory
 
 Single source of truth: `server/src/protocol.ts` (shared with the app through
 the `@protocol` alias). Payloads (chat, files, statuses) never traverse the
@@ -7,7 +7,7 @@ signaling channel — it routes connection setup only.
 ## Handshake
 
 A join frame carries `pv` (protocol version). `pv` missing or not an integer →
-`bad-frame`. Integer `pv !== PROTOCOL_VERSION (2)` → `version-mismatch` error
+`bad-frame`. Integer `pv !== PROTOCOL_VERSION (3)` → `version-mismatch` error
 and the server closes the socket with code 4009.
 
 Join may also carry an optional `pid` (persistent browser-profile id, 1–64
@@ -39,7 +39,7 @@ documented separately in `payload-events.md`.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| joined | `{type:'joined', id, nick, room, peers, serverTime?}` | full roster incl. self; `serverTime` is the server wall clock for room-relative status expiry |
+| joined | `{type:'joined', id, nick, room, peers, serverTime?}` | full roster incl. self, each entry `{id, nick, pid?}` (v3: `pid`, the profile id, which stays the same when a connection is lost and made again, while `id` is new for every connection; the app files people by `pid` and uses `id` only to address `relay` frames); `serverTime` is the server wall clock for room-relative status expiry |
 | peers | `{type:'peers', peers}` | roster delta broadcast on any membership change |
 | relay | `{type:'relay', from:{id,nick}, kind, payload}` | setup traffic only |
 | error | `{type:'error', code, message}` | see codes below |
@@ -101,8 +101,10 @@ documented separately in `payload-events.md`.
 - **Restart:** with an admin, rooms are saved and come back; admin sign-ins do
   not. Without one (a server started without an admin store, as in tests),
   rooms are in memory and a restart loses them. Clients see a restart as a
-  transport loss and hit the ≤30s bounded reconnect window, ending in the
-  manual-retry (room-lost) state per plan §9.
+  transport loss. Since 0.10 the client keeps retrying (backing off to one try
+  every 15 s, and at once when the network returns or the tab is shown) and keeps
+  every open DataChannel; it closes a link only when the channel itself closes, the
+  server drops someone it had listed, or the owner removed them (`removed`).
 
 ## Admin (v2)
 

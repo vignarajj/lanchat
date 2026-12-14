@@ -682,7 +682,7 @@ export class RoomStore {
 
   /** Roster for a room, live peers only. */
   liveRoster(room: Room): PeerInfo[] {
-    return [...room.peers.values()].filter((p) => p.alive).map(({ id, nick }) => ({ id, nick }));
+    return [...room.peers.values()].filter((p) => p.alive).map(({ id, nick, pid }) => ({ id, nick, ...(pid !== undefined ? { pid } : {}) }));
   }
 
   roomOf(code: string): Room | undefined {

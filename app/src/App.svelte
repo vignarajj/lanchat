@@ -3,7 +3,6 @@
   import {
     LanChatSession,
     PROTOCOL_VERSION,
-    RECONNECT_WINDOW_MS,
     type ChannelState,
     type Conversation,
     type FileRecord,
@@ -536,12 +535,17 @@
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         void session.statusManager?.cleanupExpired().then(sync);
+        session.signaling.nudge();
       }
     };
+    // The network is back: try the server now rather than at the end of the wait.
+    const onOnline = () => session.signaling.nudge();
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
     return () => {
       media?.removeEventListener?.("change", onChange);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
     };
   });
 
@@ -1176,9 +1180,15 @@
             {:else if view.phase === "dead"}
               Lost connection to the room server.
             {:else}
-              Reconnecting to the room…
+              Can't reach the room server. Keep chatting with people who are already connected; it
+              will keep trying.
             {/if}
           </span>
+          {#if view.phase === "reconnecting"}
+            <button class="btn btn-sm" onclick={() => session.signaling.nudge()}>
+              <Icon name="retry" size={14} /> Try now
+            </button>
+          {/if}
           {#if view.phase === "dead"}
             <button
               class="btn btn-primary btn-sm"

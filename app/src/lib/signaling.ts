@@ -3,7 +3,7 @@
 // Typed WSS client for the @lanchat/server protocol. Owns:
 // - the versioned join handshake (PROTOCOL_VERSION),
 // - a bounded reconnect window: tries a new session for at most
-//   RECONNECT_WINDOW_MS, backing off 500ms→5s; past the window the client is
+//   RECONNECT_WINDOW_MS (default: no end), backing off 500ms→15s; past a window the client is
 //   "dead" and only a manual retry re-arms it (room-lost UX, plan §Phase1).
 // - server error codes surfaced verbatim for the join screen.
 //
@@ -62,9 +62,10 @@ export function defaultSignalingUrl(
   return dev ? `wss://${loc.hostname}:${DEV_SIGNALING_PORT}` : `wss://${loc.host}`;
 }
 
+/** A bounded retry window, for callers that ask for one. The app itself never gives up. */
 export const RECONNECT_WINDOW_MS = 30_000;
 const BACKOFF_BASE_MS = 500;
-const BACKOFF_CAP_MS = 5_000;
+const BACKOFF_CAP_MS = 15_000;
 
 export interface SignalingEvents {
   onState?: (state: SignalingState, detail: string) => void;
@@ -83,6 +84,8 @@ export interface SignalingEvents {
 }
 
 export interface SignalingSocket {
+  /** 0 while still connecting, as a browser WebSocket reports it. */
+  readonly readyState?: number;
   send(data: string): void;
   close(): void;
   addEventListener(type: "open", fn: () => void): void;
@@ -124,7 +127,7 @@ export class SignalingClient {
       onJoinRequestResolved: events.onJoinRequestResolved,
       onTaken: events.onTaken,
     };
-    this.windowMs = opts.reconnectWindowMs ?? RECONNECT_WINDOW_MS;
+    this.windowMs = opts.reconnectWindowMs ?? Number.POSITIVE_INFINITY;
   }
 
   /** Assignable event handlers; the App UI wires these directly. */
@@ -236,7 +239,20 @@ export class SignalingClient {
   }
 
   send(message: ClientMessage): void {
-    if (this.socket) this.socket.send(JSON.stringify(message));
+    // A socket still connecting cannot send; the frame is dropped like one for a closed socket.
+    if (this.socket && this.socket.readyState !== 0) this.socket.send(JSON.stringify(message));
+  }
+
+  /** The network came back or the tab was shown: try now instead of waiting out the delay. */
+  nudge(): void {
+    if (this.phase !== "reconnecting" || this.stopped) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnecting = false;
+    this.attempt = 0;
+    this.open();
   }
 
   relay(to: string, kind: "sdp" | "ice", payload: unknown): void {

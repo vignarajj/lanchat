@@ -436,3 +436,158 @@ describe("LanChatSession room controls", () => {
     await session.leave();
   });
 });
+
+describe("LanChatSession links across a lost server connection", () => {
+  async function withBob() {
+    const sockets: FakeSocket[] = [];
+    const pcs: (FakePc & RTCPeerConnection)[] = [];
+    const signaling = new SignalingClient(() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      queueMicrotask(() => socket.open());
+      return socket;
+    });
+    const session = new LanChatSession({
+      profile: alice,
+      storage: new MemoryChatStorage(),
+      signaling,
+      pcFactory: () => {
+        const pc = fakePc();
+        pcs.push(pc);
+        return pc;
+      },
+    });
+    await session.join("wss://x", "ABC234", "Alice");
+    await Promise.resolve();
+    const socket = sockets[0]!;
+    // Adam sorts below Alice, so Alice offers. People are told apart by profile id; the server's own ids change with every connection.
+    socket.push({
+      type: "joined",
+      id: "p2",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [
+        { id: "p1", nick: "Bob", pid: "adam" },
+        { id: "p2", nick: "Alice", pid: "alice" },
+      ],
+    });
+    await flush();
+    const open = pcs[0]!.channel!;
+    open.readyState = "open";
+    open.onopen?.();
+    return { session, socket, pcs };
+  }
+
+  it("files people by profile id and sends frames to the server's id for them", async () => {
+    const { session, socket, pcs } = await withBob();
+    expect(session.self?.id).toBe("alice");
+    expect(session.peers.map((p) => p.id)).toEqual(["adam", "alice"]);
+    expect(session.channelStates.adam).toBe("open");
+    pcs[0]!.onicecandidate?.({ candidate: { toJSON: () => ({ candidate: "x" }) } } as unknown as RTCPeerConnectionIceEvent);
+    const sent = socket.sent.find((f) => f.type === "relay" && f.kind === "ice");
+    expect(sent?.to).toBe("p1"); // the server's id for him, not the profile id
+    await session.leave();
+  });
+
+  it("keeps an open link when the server comes back with a new list that lacks the person", async () => {
+    const { session, socket, pcs } = await withBob();
+    // The server restarted: Alice is the first one back, under a new id, and Bob is not there yet.
+    socket.push({
+      type: "joined",
+      id: "p0",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [{ id: "p0", nick: "Alice", pid: "alice" }],
+    });
+    await flush();
+    expect(pcs.length).toBe(1);
+    expect(pcs[0]!.closed).toBe(false);
+    expect(session.channelStates.adam).toBe("open");
+
+    // Bob arrives under an id that Alice's old id used to have: still the same link.
+    socket.push({
+      type: "peers",
+      peers: [
+        { id: "p1", nick: "Bob", pid: "adam" },
+        { id: "p0", nick: "Alice", pid: "alice" },
+      ],
+    });
+    await flush();
+    expect(pcs.length).toBe(1);
+    expect(pcs[0]!.closed).toBe(false);
+    await session.leave();
+  });
+
+  it("does not hand a link to someone else who takes the same server id", async () => {
+    const { session, socket, pcs } = await withBob();
+    socket.push({
+      type: "joined",
+      id: "p0",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [
+        { id: "p1", nick: "Cal", pid: "cal" },
+        { id: "p0", nick: "Alice", pid: "alice" },
+      ],
+    });
+    await flush();
+    // Bob's link stays Bob's; Cal, now "p1", gets a link of his own.
+    expect(pcs[0]!.closed).toBe(false);
+    expect(pcs.length).toBe(2);
+    expect(session.channelStates.adam).toBe("open");
+    expect(session.channelStates.cal).toBe("connecting");
+    await session.leave();
+  });
+
+  it("closes the link to someone the server listed and then dropped", async () => {
+    const { session, socket, pcs } = await withBob();
+    socket.push({ type: "peers", peers: [{ id: "p2", nick: "Alice", pid: "alice" }] });
+    await flush();
+    expect(pcs[0]!.closed).toBe(true);
+    expect(session.channelStates.adam).toBeUndefined();
+    await session.leave();
+  });
+
+  it("closes the link to someone the owner removed, even if the server never listed them again", async () => {
+    const { session, socket, pcs } = await withBob();
+    socket.push({
+      type: "joined",
+      id: "p0",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [{ id: "p0", nick: "Alice", pid: "alice" }],
+    });
+    await flush();
+    expect(pcs[0]!.closed).toBe(false);
+    socket.push({ type: "room", owner: "p0", locked: false, passcode: false, name: null, members: [], removed: ["adam"] });
+    await flush();
+    expect(pcs[0]!.closed).toBe(true);
+    await session.leave();
+  });
+
+  it("drops frames for a person the server does not know", async () => {
+    const { session, socket, pcs } = await withBob();
+    socket.push({
+      type: "joined",
+      id: "p0",
+      nick: "Alice",
+      room: "ABC234",
+      peers: [{ id: "p0", nick: "Alice", pid: "alice" }],
+    });
+    await flush();
+    const before = socket.sent.length;
+    pcs[0]!.onicecandidate?.({ candidate: { toJSON: () => ({ candidate: "x" }) } } as unknown as RTCPeerConnectionIceEvent);
+    expect(socket.sent.length).toBe(before);
+    await session.leave();
+  });
+
+  it("finds the owner by profile id", async () => {
+    const { session, socket } = await withBob();
+    socket.push({ type: "room", owner: "p1", locked: false, passcode: false, name: null, members: [], removed: [] });
+    expect(session.roomState.owner).toBe("adam");
+    expect(session.isOwner).toBe(false);
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, name: null, members: [], removed: [] });
+    expect(session.isOwner).toBe(true);
+    await session.leave();
+  });
+});

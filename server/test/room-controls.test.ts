@@ -168,7 +168,7 @@ describe("removing a member", () => {
     store.join(ROOM, "p2", "bob", "pidB");
     const removed = store.removePeer("p1", "p2");
     expect(removed.ok).toBe(true);
-    expect(store.liveRoster(store.roomOf(ROOM)!)).toEqual([{ id: "p1", nick: "alice" }]);
+    expect(store.liveRoster(store.roomOf(ROOM)!)).toEqual([{ id: "p1", nick: "alice", pid: "pidA" }]);
     expect(store.join(ROOM, "p3", "robert", "pidB")).toMatchObject({ ok: false, code: "removed" });
   });
 
