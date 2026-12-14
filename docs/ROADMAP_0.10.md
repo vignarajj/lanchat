@@ -205,7 +205,7 @@ order. Phases 1 and 2 could ship alone; 3 to 5 ship together.
 | 4 | Catching up | Done | Yes | Yes | 48523ab |
 | 4b | Long messages, group photo, description | Done | Yes | Yes | b09d06e, fb1a942 |
 | 5 | Group files | Done | Yes | Yes | a493470 |
-| 6 | Release 0.10.0 | Docs and version done; checks and browser pass next | | | |
+| 6 | Release 0.10.0 | Done: checks, packaged bundle and browser pass | Yes | Yes | a6c7de2, 89ca035, 5165003, e9262ec |
 
 ### Measured with `node scripts/load-peers.mjs`
 
@@ -214,11 +214,12 @@ order. Phases 1 and 2 could ship alone; 3 to 5 ship together.
 | 5 | all linked, 13 signaling frames per person |
 | 30 | all linked in 10.7 s, 88 frames per person, none refused, 10 MiB heap per tab |
 | 60 | all linked (59 links each) 0.7 s after the last join, 178 frames per person, none refused, 24 s |
-| 100 | see the note below |
+| 100 | not reached on this machine: 48 of 99 links on the best page after 10 s, down to 1 after 174 s (100 pages on one Mac) |
 
 One headless Chrome cannot hold ~50 isolated pages (it runs out of sockets), so the script spreads
 people over several Chromes, 25 each. Sixty to a hundred pages on one Mac is the limit of the machine,
-not of the app.
+not of the app. The 100-person figure is therefore **not measured**; the groups and rooms limit of 100 is
+enforced and unit-tested, but 100 real devices have not been tried.
 
 ## Done when
 
