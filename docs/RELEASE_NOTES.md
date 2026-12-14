@@ -1,5 +1,51 @@
 # LAN Chat release notes
 
+## 0.10.0
+
+Built on 0.9.0. Rooms and groups take many more people, groups no longer depend
+on whoever made them, and the app copes with a lost network. No new dependencies.
+
+### Before you upgrade
+
+- The signaling protocol is now version 3: tabs left open on the old version are
+  told to reload.
+- Run the server on a computer that stays on. People already connected keep
+  chatting if it stops, but nobody can join or reload until it is back.
+- The browser database is unchanged (version 6).
+
+### New
+
+- **Rooms hold up to 100 people** and groups up to 100. Nothing in the app
+  shows a number: the 101st is refused with a plain message. One other person
+  is enough for a group.
+- **Groups have no host.** Everyone sends to everyone. The group carries on when
+  the person who made it is away or leaves, a message for someone away waits and
+  goes out when they are back, and a person coming back is brought up to date by
+  anyone who has what they missed (latest 500 messages; files are not re-sent).
+- **Group picture and description**, from **Group info**. Anyone can change the
+  name, picture or description; the latest change is kept and shown in the chat.
+- **Messages of any length**, in groups and in direct chats (sent in pieces).
+- **Group files** go straight from the sender to each member who accepts, three at
+  a time.
+- **Picking people for a group** has Select all and a search box.
+
+### Changed
+
+- When the connection to the server is lost the app says that people already
+  connected can keep chatting, keeps trying for as long as it takes, and tries
+  at once when the network or the tab returns. There is no "try again" wall.
+- Removing a group's chat now leaves the group and tells the others.
+- Leaving a room no longer ends the groups you made.
+
+### Fixed
+
+- A person briefly dropped from the server's list no longer loses a working
+  chat link.
+
+### Rolling back
+
+See `docs/OPERATOR_RUNBOOK.md` §5.
+
 ## 0.9.0
 
 Built on 0.8.0. Adds an admin who runs the rooms, your own name and logo, a

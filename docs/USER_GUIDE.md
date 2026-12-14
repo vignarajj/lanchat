@@ -24,7 +24,7 @@ Only do this for a server you trust. Then reload the page.
 
 ## 2. Find a room
 
-Everyone chats inside a **room**. A room holds up to **5 people**. Rooms are
+Everyone chats inside a **room**. Rooms are
 made by your **admin**, the person who looks after this server.
 
 Type **Your name** first. Then use whichever applies:
@@ -66,8 +66,17 @@ the **Message** box and send. Your conversations stay under **Chats**.
 People who have been in the room stay on the list, marked **Offline**, while they
 are away. You can still send them a message; files need them to be online.
 
-**A group:** open **People** and press **New group**. Pick 2 to 4 others who are
-online. You host the group, so it ends if you leave.
+**A group:** open **People** and press **New group**. Pick the people who are
+online now (**Select all** picks everyone shown; with many people, type to
+find someone). Anyone can be away later: the group carries on, and people who
+come back are brought up to date from whoever has what they missed. No one
+hosts it, so it does not end when the person who made it leaves.
+
+Open **Group info** (press the group's name at the top of the chat) to add a
+picture, change the name or write a description. Anyone in the group can change
+them; the latest change is kept and everyone is told in the chat. Removing the
+group's chat (the bin) leaves the group: the others are told, and it does not
+come back for you.
 
 ## 4. In a chat
 
@@ -87,7 +96,7 @@ While a ``` is open, **Enter** starts a new line. Code is highlighted when the
 language is named, and for JSON, diffs and scripts that start with `#!`.
 
 If you paste more than 60 lines or 4 KiB, you are asked whether to **Send as a
-file** or **Paste as text**. A message holds 8 KiB at most.
+file** or **Paste as text**. Messages can be as long as you like.
 
 **Reading files.** **Open** on a text, code, log or diff file shows it with line
 numbers, with **Wrap** and **Copy all**. Added and removed lines of a diff are
@@ -179,7 +188,8 @@ room**. Everyone else sees who the admin is.
 | The page does not open | Check you are on the same Wi-Fi as the server, and that the address starts with `https://`. |
 | "Couldn't reach the room server" | Install the certificate (step 1), then reload. |
 | "There is no room with that code" | Check the code. The admin may have deleted the room. |
-| The room is full or closed | It already has 5 people, or the admin locked it. |
+| The room is full or closed | The room has no space left, or the admin locked it. |
+| "Can't reach the room server" | People already connected carry on chatting. The app keeps trying and joins again by itself when the server is back; **Try now** tries at once. |
 | A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |
 
 ## For the person running the server

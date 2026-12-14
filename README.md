@@ -1,7 +1,7 @@
 # LAN Chat
 
-Self-hosted browser chat for a trusted LAN pilot: 1-to-1 DMs, small groups
-hosted by their creator, consent-based file transfer, local-only history, and
+Self-hosted browser chat for a trusted LAN pilot: 1-to-1 DMs, groups of any
+size with no host, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
@@ -25,8 +25,9 @@ server/   TypeScript + ws: HTTPS/WSS signaling (version-2 protocol, rooms,
 app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           (IndexedDB, ack/retry, unread, drafts, typing, export/clear),
           bounded file transfer (consent, chunking, integrity),
-          creator-hosted groups, 24-hour photo statuses, themes, and
-          peer pair lifecycle (perfect negotiation, ≤30s reconnect)
+          groups without a host, 24-hour photo statuses, themes, and
+          peer pair lifecycle (perfect negotiation, reconnects for as long
+          as it takes)
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
 docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
           PHASE_0…6 reports, operator/release runbooks, PLAN_STATUS.md,
@@ -116,8 +117,11 @@ upgrade/rollback and known limits.
   7 days, set per chat from the timer button. Both people see a notice when
   it changes. Messages and files are deleted that long after delivery on
   both devices, and are never exported.
-- Groups: 3–5 peers including the creator host; host relays text/files with
-  per-recipient delivery and consent. Host loss ends the group; no migration.
+- Groups: any number of people (the limit is checked quietly when one is made),
+  no host. Every member sends to every other member; delivery is tracked for
+  each person; a returning member is brought up to date by anyone who has what
+  they missed (latest 500 messages). Files go from the sender to each member
+  who accepts. Any member can set the group's name, picture and description.
 - Statuses: one photo + optional caption per peer, 24-hour expiry, direct
   room-peer delivery, late-join requests while the author is online.
 
@@ -178,9 +182,9 @@ routed to one, is refused before any text is sent.
 - a duplicate-tab join with the same nick or persistent profile id **takes
   over** that seat (old socket gets `session-taken`); the new tab continues
   cleanly
-- rooms come back after a server restart; meanwhile the app shows the bounded
-  reconnect window (≤30 s, 0.5s→5s backoff) and then an explicit manual-retry
-  state
+- rooms come back after a server restart; meanwhile people already connected
+  keep chatting, and the app keeps trying (backoff up to 15 s) for as long as
+  it takes, rejoining by itself and straight away when the network returns
 - host-candidate-only ICE: DataChannels establish device-to-device; the server
   is never involved in payload traffic
 
@@ -190,11 +194,12 @@ routed to one, is refused before any text is sent.
   to browser over WebRTC DataChannels, host-candidate ICE, no STUN/TURN.
 - Rooms = signaling boundary (6-char code, made by the admin, saved on the
   server without any content).
-- Bounds: text ≤8 KiB; group files ≤25 MiB; 16 KiB chunks with bounded
+- Bounds: a message of any length (sent in pieces; refused quietly past 1 MiB); group files ≤25 MiB; 16 KiB chunks with bounded
   bufferedAmount backpressure; offers expire after 60 s; delivery = receiver
   ack after durable local write.
-- Group of ≤5 is hosted by its creator (Approach A): creator leaves → that
-  group is unavailable. By design, not an accident.
+- Groups have no host (0.10): the person who made one is a member like any
+  other. The server is still needed to find people and to join or reload, but
+  not to carry on chatting with people already connected.
 
 ## License
 

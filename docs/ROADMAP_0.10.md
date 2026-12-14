@@ -198,14 +198,27 @@ order. Phases 1 and 2 could ship alone; 3 to 5 ship together.
 
 | Phase | Work item | Status | Tests | Docs | Commit |
 |---|---|---|---|---|---|
-| 0 | Measure at 100 | Not Started | No | No | No |
-| 1 | Reconnect and stable identity | Not Started | No | No | No |
-| 2 | 100-person rooms | Not Started | No | No | No |
-| 3 | Groups without a relay | Not Started | No | No | No |
-| 4 | Catching up | Not Started | No | No | No |
-| 4b | Long messages, group photo, description | Not Started | No | No | No |
-| 5 | Group files | Not Started | No | No | No |
-| 6 | Release 0.10.0 | Not Started | No | No | No |
+| 0 | Measure at 100 | Done for 5, 30 and 60 people (see below) | Yes (script) | Yes | 98c451b |
+| 1 | Reconnect and stable identity | Done | Yes | Yes | 5bdc7ca |
+| 2 | 100-person rooms | Done | Yes | Yes | c8b962b |
+| 3 | Groups without a relay | Done | Yes | Yes | a1d39a2 |
+| 4 | Catching up | Done | Yes | Yes | 48523ab |
+| 4b | Long messages, group photo, description | Done | Yes | Yes | b09d06e, fb1a942 |
+| 5 | Group files | Done | Yes | Yes | a493470 |
+| 6 | Release 0.10.0 | Docs and version done; checks and browser pass next | | | |
+
+### Measured with `node scripts/load-peers.mjs`
+
+| People | Result |
+|---|---|
+| 5 | all linked, 13 signaling frames per person |
+| 30 | all linked in 10.7 s, 88 frames per person, none refused, 10 MiB heap per tab |
+| 60 | all linked (59 links each) 0.7 s after the last join, 178 frames per person, none refused, 24 s |
+| 100 | see the note below |
+
+One headless Chrome cannot hold ~50 isolated pages (it runs out of sockets), so the script spreads
+people over several Chromes, 25 each. Sixty to a hundred pages on one Mac is the limit of the machine,
+not of the app.
 
 ## Done when
 
@@ -216,5 +229,4 @@ order. Phases 1 and 2 could ship alone; 3 to 5 ship together.
 
 ## Next step
 
-Agree the decisions above, then start Phase 0. Its numbers can still change the limit of 100
-before anything is built on it.
+The full pass in ego lite, the fixes it finds, then merge into `main`.

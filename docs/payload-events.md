@@ -19,7 +19,7 @@ frames for a different conversation.
 
 | Frame | Shape | Notes |
 |---|---|---|
-| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,rich?,sticker?,link?,ttl?,timer?,timerVersion?}` | `text` is plain text, ≤8 KiB UTF-8. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). `rich` is the formatted form of `text` (see Formatted messages). `ttl`, `timer` and `timerVersion` are for disappearing messages (see Disappearing messages). |
+| msg | `{v,kind:'msg',room,conversationId,sender,id,ts,seq,text,rich?,sticker?,link?,ttl?,timer?,timerVersion?}` | `text` is plain text. A frame holds ≤32 KiB; a longer message (up to 1 MiB, refused quietly beyond) is sent as pieces, `part: {i, n}` on each (first piece carries `rich`, `link` and `ttl`), and put back together before it is stored or shown. `seq` is the sender's per-conversation sequence. A sticker message has empty `text` and a `sticker` (see Stickers). `link` is a link preview card (see Link cards). `rich` is the formatted form of `text` (see Formatted messages). `ttl`, `timer` and `timerVersion` are for disappearing messages (see Disappearing messages). |
 | ack | `{v,kind:'ack',room,conversationId,sender,id,ts,ackId}` | Sent only after the receiver's durable write. `ackId` is the message id. Duplicate messages are re-acked. |
 | typing | `{v,kind:'typing',room,conversationId,sender,id,ts,typing}` | Ephemeral; throttled to one frame per 1.5 s and expires after ~4 s. Never persisted. |
 
@@ -65,50 +65,41 @@ outgoing and one incoming transfer run at a time. Sender/relay queues are
 bounded by a 1 MiB high-water mark and one-chunk-at-a-time reads; text and ack
 frames interleave with the transfer.
 
-## Groups (creator-hosted relay)
+## Groups (every member to every member)
 
-Group frames carry `conversationId = grp:<uuid>`, `sender` (the original
-author), `via` (the peer that put the frame on this channel) and the normal
-room/version/id/timestamp fields. The host validates membership on every
-frame; members accept relayed frames only from the group host. Outsiders and
-forged membership are dropped.
+Since 0.10 a group has no host. Group frames carry `conversationId = grp:<uuid>`,
+`sender` (the author) and `via` (the peer that put the frame on this channel; it
+must be the peer's own profile). A member sends to every other member over the
+direct channel; nobody relays. A member is listened to only if they are in the
+group, and a member speaks only for themselves, except that a member who holds a
+message may send it on to someone who missed it (`group-msg` with the original
+author in `sender`). Outsiders and forged membership are dropped.
 
 | Frame | Purpose |
 |---|---|
-| group-invite | Host → member: immutable membership snapshot (3–5), name, host id, created time. |
-| group-msg | Author → host → members: text (or `sticker`), optional `rich` and `link`, author `seq`, host `relaySeq`. Retries reuse both; the host relays the sticker and link card unchanged. |
-| group-ack | Recipient → host → author: `ackId`, `recipientId`, `relaySeq`. Host receipt is not delivery to everyone. |
-| group-typing | Ephemeral, host-relayed, never persisted. |
-| group-system | Host-generated `created` / `member-left` / `group-ended`, host `relaySeq`. |
-| group-file-offer | Author → host → members: file metadata + per-recipient consent. |
-| group-file-accept / decline / cancel | Recipient consent/cancellation via the host. |
-| group-file-end | Author → host → accepting recipients: totals + SHA-256. |
-| group-file-complete | Recipient → host → author: `ok` / error for that recipient. |
-| group-file-flow | Host → member author: `paused` true/false, relay backpressure. |
+| group-invite | Sender → member: membership (2 to 100, avatars left out above 8), name, `hostId` (who made it; only a label), created time, and the current `photo`, `about`, `infoAt`, `infoBy`. Sent when the group is made and again whenever two members connect; a member who never had the group takes it, one who has it takes a later name, picture or description from it. |
+| group-msg | Author → every member: text (or `sticker`), optional `rich` and `link`, author `seq`, a Lamport-style `relaySeq`, the author's `ts` (a time far from the receiver's clock is clamped). A long text is split: `part {i, n}` marks piece `i` of `n`; the first carries the extras, the receiver joins the pieces before using the message. |
+| group-ack | Recipient → author: `ackId`, `recipientId`. Delivery is tracked per member; a message is *delivered* when every member still in the group has it. |
+| group-typing | Ephemeral, to every member, never persisted. |
+| group-system | `member-left`: a member says that they left. Only a member can say it, about themselves. |
+| group-have | Sent when two members connect: the ids of the latest 500 messages held and who is known to have left. The other sends what is missing and notes who left. |
+| group-info | A member changed the name, picture (`photo`, an image data URL or an emoji) or description (`about`, ≤500 characters). The later `infoAt` wins, ties by `infoBy`. Sent by the one who changed it. |
+| group-file-offer | Author → every connected member: file metadata; each member consents. |
+| group-file-accept / decline | Member → author about themselves. |
+| group-file-cancel | Author → member (stop, offer expired, slow recipient), or member → author about themselves. |
+| group-file-end | Author → each accepting member: totals + SHA-256. |
+| group-file-complete | Member → author: `ok` / error for that member. |
 
-Group file chunks reuse the binary chunk frame. The host forwards bytes only
-to accepting recipients and keeps a bounded 4 MiB queue per recipient; a
-slow recipient is failed independently.
+A message for a member who is away waits on the author's device and goes out when
+their link opens. The author sends file bytes to accepting members three at a
+time; a member waiting for a turn is not timed out. A member whose link stays
+full for 10 s is failed alone as "slow recipient", and members who never answer
+within the 60 s offer window are let go. Group file chunks reuse the binary
+chunk frame. (`group-file-flow` and the relay it served were removed in 0.10.)
 
-Relay flow control (member-authored files). We chose two simple rules over
-serving late acceptors from a host copy, because the host keeps no copy
-unless it accepted too:
-
-- **Consent first.** The author streams only once every recipient has
-  answered (accept, decline, or host-reported offline) or its 60 s offer
-  window has closed. A member who accepts late, but inside the window, gets
-  the whole file. After the window, the host queues up to 4 MiB for a
-  member who never answered, so an accept already on its way can still
-  arrive. If the queue passes 4 MiB, the host treats the offer as expired:
-  it sends the member `group-file-cancel` with reason "offer expired" and
-  the author a `group-file-decline`.
-- **Backpressure.** When any accepted recipient's queue passes 2 MiB, the
-  host sends the author `group-file-flow {paused:true}`. It sends
-  `{paused:false}` once every queue is under 1 MiB, so the author goes at
-  the slowest accepted recipient's pace. If one recipient keeps the author
-  paused for 10 s, the host fails it as "slow recipient" and resumes the
-  others. This is less than the 30 s receive stall. The 4 MiB cap still
-  applies as a hard limit.
+A group message is not kept for people who left; nothing for a member who
+removed the chat is sent again (a hidden `left` record stops the group coming
+back).
 
 ## Statuses (room-scoped photo)
 

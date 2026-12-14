@@ -53,7 +53,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.9.0","protocol":2,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.10.0","protocol":3,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### Admin
@@ -189,6 +189,11 @@ Rollback:
 - Restore the previous bundle **and** its matching protocol/schema together.
 - Never downgrade to a build that cannot read the current IndexedDB schema
   (v6 from 0.5; 0.4.0 used v4). If no compatible rollback exists, use a forward fix.
+- Going back from 0.10 to 0.9: no schema change (the database stays at version
+  6). Groups of more than five people do not work there. Groups made under 0.10 have no host, so 0.9 shows them as hosted by
+  whoever made them and unavailable while that person is away; messages sent
+  in pieces arrive as separate pieces, and 0.9 cannot read group pictures or
+  descriptions. Tell people to reload their tabs.
 - Going back from 0.9 to 0.8: 0.8 ignores `data/`. Rooms are made by whoever
   joins first again, and the admin's rooms, name, logo and file limit are not
   used (they are still there after upgrading again). The new built-in stickers
@@ -206,7 +211,8 @@ Rollback:
 - `GET /health` returns version, protocol, room count, whether link previews
   and the nearby-rooms list are on, and uptime.
 - Rooms are saved in `data/` and come back after a restart. Clients reconnect
-  for up to 30 s and then offer manual retry. The log records admin sign-ins
+  for as long as it takes (backoff up to 15 s, straight away when the network
+  returns); people already connected keep chatting meanwhile. The log records admin sign-ins
   that were refused, with the address, and never a passcode.
 - No WAN-disconnected operation is promised for first load unless the bundle
   has already been loaded from the LAN origin. The app makes no external
@@ -301,11 +307,21 @@ in another app.
   own copy after the move, and messages that arrive at one later never
   reach the other. Anyone who sees the move QR code within its 10 minutes
   and is in the room first can receive the history.
-- Groups require the creator/host browser to remain connected. The host can
-  read group content.
+- A group has no host: it works while at least two of its members are
+  connected to each other, and members who were away are brought up to date
+  by any member who has the messages (the latest 500 per group; files missed
+  are not sent again). The server must be running for anyone to join, reload
+  or find people; people already connected do not need it. Run it on a
+  machine that stays on.
 - Group files are capped at 25 MiB, and direct files at 100 MiB on phones
   (computers have no cap; large files use the browser's private disk storage); statuses at 1 MiB after compression. Group
-  fanout is bounded but depends on the host's uplink.
+  fanout is three members at a time from the sender's device and depends on
+  its uplink. Every member of a group holds a direct link to every other, so a
+  group or room of many people is limited by what each device and the Wi-Fi
+  can carry, not by a figure the app shows; it refuses a 101st person with a plain message.
+  The server allows 100 people in a room and 1,200 signaling frames per client
+  per 10 s (`MAX_SOCKETS_PER_IP` raises the per-address socket cap, for tests
+  with many tabs on one computer).
 - Link previews show what the site served to the server, and a sender's
   modified app could send any title or picture. A card therefore always
   starts its site line with the link's real host name, and nothing opens

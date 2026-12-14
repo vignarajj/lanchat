@@ -31,7 +31,7 @@ held in server memory and disappear when empty or when the server restarts.
 
 ## Capabilities and Constraints
 
-- Rooms hold at most 5 people. Groups are 3 to 5 and end when the host leaves.
+- Rooms and groups take any number of people up to the server's own ceiling, which is never shown. A group has no host: every member sends to every other member, and carries on when anyone is away.
 - Files up to 25 MiB; the receiver must accept.
 - The server sends a strict Content Security Policy that must not be loosened.
 - Everything is served from the one origin: no CDN fonts, scripts or images.
