@@ -110,7 +110,7 @@
 
   const ERROR_TEXT: Record<string, string> = {
     "version-mismatch": "This page is out of date. Reload to get the latest version.",
-    "room-full": "That room already has 5 people. Try another code.",
+    "room-full": "That room is full. Try another code.",
     "room-capacity": "The server is full right now. Try again in a moment.",
     "bad-code": "Room codes are exactly 6 letters or digits.",
     "no-room": "There is no room with that code. Check it, or ask your admin for one.",

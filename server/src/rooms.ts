@@ -430,7 +430,7 @@ export class RoomStore {
       }
     }
     if (room.peers.size >= ROOM_MAX_PEERS) {
-      return { ok: false, code: "room-full", message: "room already has 5 peers" };
+      return { ok: false, code: "room-full", message: "the room is full" };
     }
     room.emptiedAt = undefined;
     room.peers.set(id, {
@@ -503,7 +503,7 @@ export class RoomStore {
     }
     if (room.locked) return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
     const live = this.liveRoster(room).length;
-    if (live >= ROOM_MAX_PEERS) return { ok: false, code: "room-full", message: "room already has 5 peers" };
+    if (live >= ROOM_MAX_PEERS) return { ok: false, code: "room-full", message: "the room is full" };
     for (const peer of room.peers.values()) {
       if (peer.alive && identityKey(peer.nick, peer.pid) === key) {
         return { ok: false, code: "already-member", message: "you are already in this room" };

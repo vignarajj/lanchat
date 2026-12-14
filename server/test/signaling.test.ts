@@ -17,6 +17,7 @@ import { request as httpsRequest } from "node:https";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "../src/link-preview.ts";
 import {
   FRAME_LIMIT,
+  RELAY_FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
   FRAME_WINDOW_MS,
   MAX_CONNECTIONS_PER_IP,
@@ -297,19 +298,21 @@ describe("signaling", () => {
     }
   });
 
-  it("caps rooms at five peers (group = 5 including host)", async () => {
+  it("lets a full room's worth of signaling frames through, far past the limit for other frames", async () => {
     const code = "FFF777";
-    const clients: Client[] = [];
-    for (let i = 0; i < 5; i++) {
-      const c = await connect();
-      clients.push(c);
-      c.send(join(code, `n${i}`));
-      await c.next("joined");
+    const a = await connect();
+    const b = await connect();
+    a.send(join(code, "a"));
+    await a.next("joined");
+    b.send(join(code, "b"));
+    await b.next("joined");
+    const total = FRAME_LIMIT * 3;
+    expect(total).toBeLessThan(RELAY_FRAME_LIMIT);
+    for (let i = 0; i < total; i++) {
+      a.send({ type: "relay", to: b.id(), kind: "ice", payload: { n: i } });
     }
-    const sixth = await connect();
-    sixth.send(join(code, "sixth"));
-    await expect(sixth.next("error")).resolves.toMatchObject({ code: "room-full" });
-    await Promise.all([...clients.map((c) => c.close()), sixth.close()]);
+    for (let i = 0; i < total; i++) await b.next("relay");
+    await Promise.all([a.close(), b.close()]);
   });
 
   it("evicts silent clients via heartbeat and sweeps empty rooms", async () => {

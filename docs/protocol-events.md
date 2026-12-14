@@ -59,7 +59,7 @@ documented separately in `payload-events.md`.
 | bad-frame | malformed JSON or unknown shape | error only; socket stays open |
 | version-mismatch | join `pv` ≠ 2 | server closes socket (4009) |
 | session-taken | another tab joined with the same nick | evicted client closed (4002) |
-| room-full | room already has 5 peers | join rejected; client must stop and retry manually |
+| room-full | the room is full | join rejected; client must stop and retry manually |
 | room-capacity | server at MAX_ROOMS (200) limit | join rejected |
 | bad-code | room code malformed | join rejected |
 | unknown-peer | relay target not in the sender's room | error only |

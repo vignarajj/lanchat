@@ -23,6 +23,7 @@ import {
   DISCOVERY_BATCH_MS,
   REQUEST_TTL_MS,
   FRAME_LIMIT,
+  RELAY_FRAME_LIMIT,
   FRAME_VIOLATION_LIMIT,
   FRAME_WINDOW_MS,
   MAX_CONNECTIONS_PER_IP,
@@ -52,6 +53,8 @@ interface Client {
   misses: number;
   /** Timestamps of data frames inside the current throttle window. */
   frameTimes: number[];
+  /** Timestamps of data frames other than relays inside the current window. */
+  controlTimes: number[];
   /** Windows in which the client exceeded the frame limit. */
   throttleViolations: number;
   /**
@@ -490,6 +493,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         socket,
         misses: 0,
         frameTimes: [],
+        controlTimes: [],
         throttleViolations: 0,
         throttledUntil: 0,
       };
@@ -504,9 +508,14 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         // the socket.
         if (socket.readyState !== socket.OPEN) return;
         const t = nowMs();
-        client.frameTimes = client.frameTimes.filter((ts) => t - ts < FRAME_WINDOW_MS);
-        if (client.frameTimes.length >= FRAME_LIMIT) {
-          if (t < client.throttledUntil) return;
+        // True when this frame is over `limit` for the window: it is refused, and a burst counts
+        // once.
+        const refuse = (times: number[], limit: number): boolean => {
+          const recent = times.filter((ts) => t - ts < FRAME_WINDOW_MS);
+          times.length = 0;
+          times.push(...recent);
+          if (times.length < limit) return false;
+          if (t < client.throttledUntil) return true;
           client.throttledUntil = t + FRAME_WINDOW_MS;
           client.throttleViolations += 1;
           send(client, {
@@ -520,8 +529,11 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             socket.close(1008, "throttled");
             setTimeout(() => socket.terminate(), CLOSE_FLUSH_MS).unref();
           }
-          return;
-        }
+          return true;
+        };
+        // Everything is held to the relay allowance; frames that are not relays also to FRAME_LIMIT,
+        // once they have been read.
+        if (refuse(client.frameTimes, RELAY_FRAME_LIMIT)) return;
         client.frameTimes.push(t);
 
         let parsed: ClientMessage | null;
@@ -529,6 +541,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           parsed = parseClientMessage(JSON.parse(data.toString()));
         } catch {
           parsed = null;
+        }
+        if (parsed && parsed.type !== "relay") {
+          if (refuse(client.controlTimes, FRAME_LIMIT)) return;
+          client.controlTimes.push(t);
         }
         if (!parsed) {
           send(client, { type: "error", code: "bad-frame", message: "unrecognized message" });

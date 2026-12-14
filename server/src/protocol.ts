@@ -282,8 +282,8 @@ export const ROOM_CODE_LENGTH = 6;
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /** nicks <= 32 chars per plan §Bounds. */
 export const NICK_MAX = 32;
-export const ROOM_MAX_PEERS = 5;
-/** Guard against runaway room creation; one pilot room needs 1-5. */
+export const ROOM_MAX_PEERS = 100;
+/** Guard against runaway room creation. */
 export const MAX_ROOMS = 200;
 
 /**
@@ -294,6 +294,12 @@ export const MAX_ROOMS = 200;
  */
 export const FRAME_WINDOW_MS = 10_000;
 export const FRAME_LIMIT = 120;
+/**
+ * Frames of every kind in one window. Joining a full room sends one description and a few
+ * network addresses to each of the others, a few hundred frames at once, so signaling relays
+ * get a much higher allowance than anything else; everything but a relay stays under FRAME_LIMIT.
+ */
+export const RELAY_FRAME_LIMIT = 1200;
 /** Closes the connection (1008) after this many violating windows. */
 export const FRAME_VIOLATION_LIMIT = 5;
 

@@ -51,7 +51,7 @@ describe("parseRooms", () => {
         { ...listing, id: "x".repeat(65) },
         { ...listing, name: "   " },
         { ...listing, count: -1 },
-        { ...listing, count: 6 },
+        { ...listing, count: 101 },
         { ...listing, count: 1.5 },
         { ...listing, capacity: 0 },
         { ...listing, state: "weird" },

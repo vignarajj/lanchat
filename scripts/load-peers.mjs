@@ -83,41 +83,49 @@ async function run(count) {
   const { token } = await post(port, "/admin/setup", { passcode: "246810" });
   await post(port, "/admin/rooms", { code: "LOAD01" }, token);
 
-  const debugPort = 9300 + Math.floor(Math.random() * 90);
-  const profile = mkdtempSync(path.join(tmpdir(), "lanchat-chrome-"));
-  const chrome = spawn(CHROME, [
-    "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
-    "--ignore-certificate-errors", "--no-first-run", "about:blank",
-  ], { stdio: "ignore" });
-  let ws;
-  for (let i = 0; i < 60 && !ws; i++) {
-    try {
-      const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
-      ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 100 * 1024 * 1024 });
-      await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
-    } catch { ws = undefined; await sleep(200); }
-  }
-  if (!ws) throw new Error("no browser");
-  let seq = 0;
-  const pending = new Map();
-  ws.on("message", (raw) => {
-    const m = JSON.parse(raw);
-    const p = m.id && pending.get(m.id);
-    if (!p) return;
-    pending.delete(m.id);
-    m.error ? p.reject(new Error(`${p.method}: ${m.error.message}`)) : p.resolve(m.result);
-  });
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = ++seq;
-      pending.set(id, { resolve, reject, method });
-      ws.send(JSON.stringify({ id, method, params, sessionId }));
+  // One Chrome holds only so many peer links before it runs out of sockets, so many people are
+  // spread over several, each with its own profile.
+  const PER_BROWSER = Number(process.env.PER_BROWSER) || 25;
+  const browsers = [];
+  for (let k = 0; k < Math.ceil(count / PER_BROWSER); k++) {
+    const debugPort = 9300 + Math.floor(Math.random() * 600);
+    const profile = mkdtempSync(path.join(tmpdir(), "lanchat-chrome-"));
+    const chrome = spawn(CHROME, [
+      "--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
+      "--ignore-certificate-errors", "--no-first-run", "about:blank",
+    ], { stdio: "ignore" });
+    let ws;
+    for (let i = 0; i < 60 && !ws; i++) {
+      try {
+        const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
+        ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 100 * 1024 * 1024 });
+        await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
+      } catch { ws = undefined; await sleep(200); }
+    }
+    if (!ws) throw new Error("no browser");
+    let seq = 0;
+    const pending = new Map();
+    ws.on("message", (raw) => {
+      const m = JSON.parse(raw);
+      const p = m.id && pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      m.error ? p.reject(new Error(`${p.method}: ${m.error.message}`)) : p.resolve(m.result);
     });
+    const send = (method, params = {}, sessionId) =>
+      new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, method });
+        ws.send(JSON.stringify({ id, method, params, sessionId }));
+      });
+    browsers.push({ ws, send, chrome, profile });
+  }
 
   const pages = [];
   const started = Date.now();
   try {
     for (let i = 0; i < count; i++) {
+      const { send } = browsers[Math.floor(i / PER_BROWSER)];
       const { browserContextId } = await send("Target.createBrowserContext");
       const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -137,12 +145,17 @@ async function run(count) {
     const linked = () => Promise.all(pages.map((p) => p.ev(`window.__lc.channels.filter((c) => c.readyState === "open").length`)));
     let counts_ = [];
     let settled = null;
-    for (let t = 0; t < 240; t++) {
+    for (let t = 0; t < Number(process.env.WAIT_TICKS || 240); t++) {
       counts_ = await linked();
       if (counts_.every((n) => n >= want)) { settled = Date.now(); break; }
+      if (t % 20 === 0) console.log(`  ${Math.round((Date.now() - lastJoin) / 1000)}s: fewest links ${Math.min(...counts_)}, most ${Math.max(...counts_)} of ${want}`);
       await sleep(500);
     }
     if (!settled) console.log("first screen:", JSON.stringify((await pages[0].ev(`document.body.innerText`)).slice(0, 300)));
+    const inRoom = (await Promise.all(pages.map((p) => p.ev(`/Find people/.test(document.body.innerText)`)))).filter(Boolean).length;
+    const spread = {};
+    for (const n of counts_) spread[n] = (spread[n] ?? 0) + 1;
+    console.log(`in the room: ${inRoom} of ${count}; links open per person (links: people):`, JSON.stringify(spread));
     const stats = await Promise.all(pages.map((p) => p.ev(`({ sent: window.__lc.sent, refused: window.__lc.refused, heap: performance.memory ? performance.memory.usedJSHeapSize : 0 })`)));
     const sum = (k) => stats.reduce((a, s) => a + s[k], 0);
     const result = {
@@ -158,12 +171,16 @@ async function run(count) {
     };
     return result;
   } finally {
-    ws.close();
-    chrome.kill("SIGKILL");
+    for (const b of browsers) {
+      b.ws.close();
+      b.chrome.kill("SIGKILL");
+    }
     server.kill("SIGTERM");
-    await sleep(300);
-    rmSync(data, { recursive: true, force: true });
-    rmSync(profile, { recursive: true, force: true });
+    await sleep(1500);
+    // Chrome may still be writing for a moment; a leftover temp folder is harmless.
+    for (const dir of [data, ...browsers.map((b) => b.profile)]) {
+      try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch {}
+    }
   }
 }
 

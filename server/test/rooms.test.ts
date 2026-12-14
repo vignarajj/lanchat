@@ -27,14 +27,14 @@ describe("RoomStore", () => {
     ]);
   });
 
-  it("rejects a sixth peer — groups are 5 including the host", () => {
+  it("holds 100 people and refuses the 101st with a message that names no number", () => {
     const store = new RoomStore();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 100; i++) {
       const joined = store.join("ABC123", `p${i}`, `n${i}`);
       expect(joined.ok).toBe(true);
     }
-    const sixth = store.join("ABC123", "p9", "sixth");
-    expect(sixth).toMatchObject({ ok: false, code: "room-full" });
+    const next = store.join("ABC123", "p900", "one-more");
+    expect(next).toMatchObject({ ok: false, code: "room-full", message: "the room is full" });
   });
 
   it("takes over the same browser profile even when the nickname changed", () => {
