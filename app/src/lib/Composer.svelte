@@ -110,18 +110,19 @@
     };
   }
 
-  // The browser raises an input event for each paragraph a long paste makes. Reading the whole box
-  // for each one is quadratic, so input events are folded into one read after the edit is done.
+  // The browser raises an input event for each paragraph a long insertion makes. Reading the whole box
+  // for each one is quadratic, so input events are folded into one read once the insertion is done.
   let editing = false;
-  let readQueued = false;
+  let readTimer: ReturnType<typeof setTimeout> | undefined;
+  function readNow(): void {
+    clearTimeout(readTimer);
+    readTimer = undefined;
+    refresh();
+    changed();
+  }
   function inputEvent(): void {
-    if (editing || readQueued) return;
-    readQueued = true;
-    queueMicrotask(() => {
-      readQueued = false;
-      refresh();
-      changed();
-    });
+    if (editing || readTimer !== undefined) return;
+    readTimer = setTimeout(readNow, 0);
   }
 
   function run(command: string, value?: string): void {
@@ -226,6 +227,7 @@
     // In a list, a quote or code, Enter starts a new line; with Ctrl or ⌘ it always sends.
     if (!event.metaKey && !event.ctrlKey && (around("li, pre, blockquote") || openFence(plainText(editor!)))) return;
     event.preventDefault();
+    if (readTimer !== undefined) readNow();
     onsubmit();
   }
 
