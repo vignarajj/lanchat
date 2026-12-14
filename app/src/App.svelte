@@ -298,7 +298,7 @@
       id: group.id,
       peerId: group.hostId,
       nick: group.name,
-      avatar: "",
+      avatar: group.photo ?? "",
       room: group.room,
       createdAt: group.createdAt,
       updatedAt: group.lastMessageAt,
@@ -907,10 +907,13 @@
   function askClearConversation(): void {
     if (!activeConversation) return;
     const id = activeConversation.id;
+    const isGroup = id.startsWith("grp:");
     confirm = {
-      title: `Clear conversation with ${activeConversation.nick}?`,
-      body: "Removes local messages, drafts and file copies for this chat. Profile and theme are kept. Other people keep their copies.",
-      label: "Clear chat",
+      title: isGroup ? `Leave ${activeConversation.nick}?` : `Clear conversation with ${activeConversation.nick}?`,
+      body: isGroup
+        ? "You leave the group and its messages are removed from this device. The others are told, and keep their copies."
+        : "Removes local messages, drafts and file copies for this chat. Profile and theme are kept. Other people keep their copies.",
+      label: isGroup ? "Leave group" : "Clear chat",
       action: async () => {
         await session.controls?.clearConversation(id);
         if (activeId === id) activeId = null;
@@ -1311,6 +1314,10 @@
                     onretryfile={retryFile}
                     ondownload={downloadFile}
                     onclear={askClearConversation}
+                    ongroupinfo={async (patch) => {
+                      if (activeId && session.groupManager) await session.groupManager.updateInfo(activeId, patch);
+                      sync();
+                    }}
                     onexport={exportConversation}
                     stickers={customStickers}
                     onsticker={sendSticker}

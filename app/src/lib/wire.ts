@@ -4,6 +4,8 @@
 // the room session, conversation, sender profile and message/transfer id.
 // Text is plain text; file bytes use a binary chunk frame with a JSON header.
 
+import { safeAvatar } from "./profile.ts";
+
 export const PAYLOAD_VERSION = 1;
 /** Text in one frame: a piece of a longer message, or a short message whole. */
 export const MAX_TEXT_BYTES = 32 * 1024;
@@ -18,6 +20,8 @@ export const MAX_PIECES = 4096;
 export const GROUP_MEMBERS_MAX = 100;
 /** Most messages of one group a member lists, and sends, when catching another up. */
 export const GROUP_HAVE_MAX = 500;
+/** Longest group description, in characters. */
+export const GROUP_ABOUT_MAX = 500;
 /** Formatting markup that may ride along with a message's text. */
 export const MAX_RICH_BYTES = 16 * 1024;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -298,6 +302,23 @@ export interface GroupInviteFrame extends GroupFrameBase {
   hostId: string;
   members: GroupMemberWire[];
   createdAt: number;
+  /** The group's picture, description and when they were set; see GroupInfoFrame. */
+  photo?: string;
+  about?: string;
+  infoAt?: number;
+  infoBy?: string;
+}
+
+/** A member changed the group's name, picture or description. The later change wins. */
+export interface GroupInfoFrame extends GroupFrameBase {
+  kind: "group-info";
+  name: string;
+  /** Empty when there is no picture. */
+  photo: string;
+  /** Empty when there is no description. */
+  about: string;
+  infoAt: number;
+  infoBy: string;
 }
 
 export interface GroupMessageFrame extends GroupFrameBase {
@@ -405,6 +426,7 @@ export type GroupFrame =
   | GroupTypingFrame
   | GroupSystemFrame
   | GroupHaveFrame
+  | GroupInfoFrame
   | GroupFileOfferFrame
   | GroupFileAcceptFrame
   | GroupFileDeclineFrame
@@ -500,6 +522,22 @@ export function validText(text: unknown): text is string {
 /** A whole message, as written and stored. */
 export function validMessageText(text: unknown): text is string {
   return typeof text === "string" && textBytes(text) <= MAX_MESSAGE_BYTES;
+}
+
+/** A group's picture, description and when they were set, if what is there is sound. */
+function groupInfoFields(o: Record<string, unknown>): { photo?: string; about?: string; infoAt?: number; infoBy?: string } | null {
+  if (typeof o.infoAt !== "number" || !Number.isSafeInteger(o.infoAt) || o.infoAt < 0) return null;
+  if (typeof o.infoBy !== "string" || o.infoBy.length === 0 || o.infoBy.length > 64) return null;
+  const out: { photo?: string; about?: string; infoAt: number; infoBy: string } = { infoAt: o.infoAt, infoBy: o.infoBy };
+  if (o.photo !== undefined && o.photo !== "") {
+    if (!safeAvatar(o.photo)) return null;
+    out.photo = o.photo;
+  }
+  if (o.about !== undefined && o.about !== "") {
+    if (typeof o.about !== "string" || o.about.length > GROUP_ABOUT_MAX) return null;
+    out.about = o.about;
+  }
+  return out;
 }
 
 /** Which piece of how many; null when it is not a sensible one. */
@@ -710,7 +748,28 @@ export function decodeFrame(data: string): Frame | null {
         });
       }
       if (typeof o.createdAt !== "number" || !Number.isFinite(o.createdAt)) return null;
-      return { ...(o as unknown as GroupInviteFrame), members };
+      // The picture and description are extras: bad ones are left off, not a reason to refuse the group.
+      const info = groupInfoFields(o);
+      const invite = { ...(o as unknown as GroupInviteFrame), members } as GroupInviteFrame;
+      delete invite.photo;
+      delete invite.about;
+      delete invite.infoAt;
+      delete invite.infoBy;
+      return info ? { ...invite, ...info } : invite;
+    }
+    case "group-info": {
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      if (typeof o.name !== "string" || o.name.trim().length === 0 || o.name.length > 64) return null;
+      const info = groupInfoFields(o);
+      if (!info || info.infoAt === undefined || info.infoBy === undefined) return null;
+      return {
+        ...(o as unknown as GroupInfoFrame),
+        name: o.name.trim(),
+        photo: info.photo ?? "",
+        about: info.about ?? "",
+        infoAt: info.infoAt,
+        infoBy: info.infoBy,
+      };
     }
     case "group-msg":
       if (typeof o.via !== "string" || o.via.length === 0) return null;

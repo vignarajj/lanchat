@@ -393,6 +393,82 @@ describe("GroupManager", () => {
   });
 });
 
+describe("GroupManager name, picture and description", () => {
+  const photo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const infoOf = (peer: Peer, id: string) => {
+    const g = peer.groups.getGroup(id)!;
+    return { name: g.name, photo: g.photo, about: g.about };
+  };
+
+  it("lets any member change them, for everyone, and says so in the chat", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Old name", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    await peers[1]!.groups.updateInfo(group.id, { name: "New name", photo, about: "Weekend plans" });
+    await waitFor(() => peers[2]!.groups.getGroup(group.id)?.name === "New name");
+    for (const peer of peers) expect(infoOf(peer, group.id)).toEqual({ name: "New name", photo, about: "Weekend plans" });
+    const notice = peers[0]!.groups.getMessages(group.id).find((m) => m.system && /renamed/.test(m.text));
+    expect(notice?.text).toBe("P1 renamed the group to “New name”. P1 changed the group picture. P1 changed the group description");
+    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.system && m.text.startsWith("You renamed"))).toBe(true);
+  });
+
+  it("settles on the later change when two people change it at once", async () => {
+    const { peers, setOffline } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Start", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    setOffline(2, true);
+    await peers[0]!.groups.updateInfo(group.id, { about: "first" });
+    await new Promise((r) => setTimeout(r, 5));
+    await peers[1]!.groups.updateInfo(group.id, { about: "second" });
+    setOffline(2, false);
+    // The one who was away is told by each; whichever order, the later change stands.
+    peers[1]!.groups.handlePeerOpen("profile-2");
+    peers[0]!.groups.handlePeerOpen("profile-2");
+    peers[2]!.groups.handlePeerOpen("profile-0");
+    await waitFor(() => peers[2]!.groups.getGroup(group.id)?.about === "second");
+    expect(infoOf(peers[0]!, group.id).about).toBe("second");
+  });
+
+  it("catches a returning member up and clears a picture or description when asked", async () => {
+    const { peers, setOffline } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Away", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    await peers[0]!.groups.updateInfo(group.id, { photo, about: "x" });
+    setOffline(2, true);
+    await peers[0]!.groups.updateInfo(group.id, { photo: "", about: "" });
+    await waitFor(() => peers[1]!.groups.getGroup(group.id)?.photo === undefined);
+    setOffline(2, false);
+    peers[1]!.groups.handlePeerOpen("profile-2");
+    await waitFor(() => peers[2]!.groups.getGroup(group.id)?.photo === undefined && peers[2]!.groups.getGroup(group.id)?.about === undefined);
+  });
+
+  it("refuses a bad picture, a blank name and a long description, and ignores outsiders", async () => {
+    const { peers } = mesh(4);
+    const group = await peers[0]!.groups.createGroup("Rules", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    await expect(peers[0]!.groups.updateInfo(group.id, { photo: "javascript:alert(1)" })).rejects.toThrow("picture");
+    await expect(peers[0]!.groups.updateInfo(group.id, { name: "  " })).rejects.toThrow("name");
+    await expect(peers[0]!.groups.updateInfo(group.id, { about: "a".repeat(501) })).rejects.toThrow("long");
+    const frame = JSON.stringify({ v: 1, kind: "group-info", room: "ABC234", conversationId: group.id, sender: "profile-3", via: "profile-3", id: "i", ts: 1, name: "Hijacked", photo: "", about: "", infoAt: Date.now() + 10, infoBy: "profile-3" });
+    peers[1]!.groups.receive("p3", frame);
+    // And a member speaking in another member's name.
+    const forged = JSON.stringify({ v: 1, kind: "group-info", room: "ABC234", conversationId: group.id, sender: "profile-0", via: "profile-0", id: "j", ts: 1, name: "Forged", photo: "", about: "", infoAt: Date.now() + 10, infoBy: "profile-2" });
+    peers[1]!.groups.receive("p0", forged);
+    expect(peers[1]!.groups.getGroup(group.id)?.name).toBe("Rules");
+  });
+
+  it("gives a member who never had the group its current name and picture", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Before", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    await peers[0]!.groups.updateInfo(group.id, { name: "After", photo });
+    await peers[2]!.groups.clearAll();
+    peers[0]!.groups.handlePeerOpen("profile-2");
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    expect(infoOf(peers[2]!, group.id)).toEqual({ name: "After", photo, about: undefined });
+  });
+});
+
 describe("GroupManager catching up", () => {
   /** Both ends of a link that has just opened, as the session does when the greeting arrives. */
   const connect = (peers: Peer[], a: number, b: number) => {

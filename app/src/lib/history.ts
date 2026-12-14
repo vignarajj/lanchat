@@ -28,6 +28,7 @@ import type {
 } from "./storage.ts";
 import {
   MAX_FILE_BYTES,
+  GROUP_ABOUT_MAX,
   GROUP_MEMBERS_MAX,
   CHUNK_BYTES,
   parseLinkCard,
@@ -143,6 +144,9 @@ function cleanGroup(o: unknown): GroupRecord | null {
     members: members as GroupMember[],
     createdAt: o.createdAt,
     relaySeq: o.relaySeq,
+    ...(safeAvatar(o.photo) ? { photo: o.photo } : {}),
+    ...(typeof o.about === "string" && o.about.length > 0 && o.about.length <= GROUP_ABOUT_MAX ? { about: o.about } : {}),
+    ...(count(o.infoAt) && id(o.infoBy) ? { infoAt: o.infoAt, infoBy: o.infoBy } : {}),
     state: o.state as GroupState,
     lastMessageAt: o.lastMessageAt,
     lastPreview: o.lastPreview,

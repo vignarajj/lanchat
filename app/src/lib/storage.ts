@@ -102,6 +102,13 @@ export interface GroupRecord {
   createdAt: number;
   /** Counter every member moves forward past what they have seen; it orders a person's own messages. */
   relaySeq: number;
+  /** A picture for the group: a small image or an emoji, as for a person. */
+  photo?: string;
+  /** What the group is about, in a few lines. */
+  about?: string;
+  /** When, and by whom, the name, photo and description were last set; the later change wins. */
+  infoAt?: number;
+  infoBy?: string;
   state: GroupState;
   lastMessageAt: number;
   lastPreview: string;

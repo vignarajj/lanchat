@@ -23,6 +23,7 @@
   import { codeHtml } from "./code.ts";
   import { pasteFile } from "./long-paste.ts";
   import { validMessageText, validRich } from "./wire.ts";
+  import GroupInfo from "./GroupInfo.svelte";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
   import { now } from "./today.svelte.ts";
@@ -55,6 +56,7 @@
     onretryfile,
     ondownload,
     onclear,
+    ongroupinfo,
     onexport,
     stickers,
     onsticker,
@@ -103,6 +105,8 @@
     onretryfile: (transferId: string) => void;
     ondownload: (transferId: string) => void;
     onclear: () => void;
+    /** Change a group's name, picture or description. */
+    ongroupinfo?: (patch: { name: string; photo: string; about: string }) => Promise<void>;
     onexport: () => void;
     /** The person's custom stickers. */
     stickers: CustomSticker[];
@@ -113,6 +117,7 @@
     ontimer?: (after: number) => void;
   } = $props();
 
+  let groupInfoOpen = $state(false);
   const timer = $derived(group ? 0 : (conversation.disappearAfter ?? 0));
   let timerOpen = $state(false);
   let timerButton = $state<HTMLButtonElement | null>(null);
@@ -638,17 +643,20 @@
     >
       <Icon name="back" size={20} />
     </button>
+    <svelte:element
+      this={group ? "button" : "div"}
+      class="flex min-w-0 flex-1 items-center gap-3 text-left"
+      {...group ? { type: "button", onclick: () => (groupInfoOpen = true), "aria-label": `Group info: ${conversation.nick}` } : {}}
+    >
     <Avatar
       avatar={conversation.avatar}
       nick={conversation.nick}
-     
       icon={group && !conversation.avatar ? "groups" : undefined}
       px={40}
     />
     <div class="min-w-0 flex-1">
       <div class="flex items-baseline gap-2">
         <span class="truncate font-semibold">{conversation.nick}</span>
-        {#if group}<span class="shrink-0 text-xs text-ink-faint">{group.members.length} members</span>{/if}
       </div>
       <div class="flex items-center gap-1.5 text-xs text-ink-dim">
         {#if typing}
@@ -671,6 +679,7 @@
         {/if}
       </div>
     </div>
+    </svelte:element>
     {#if !group}
       <div class="relative">
         <button
@@ -1130,4 +1139,8 @@
   {:catch}
     <LoadFailed />
   {/await}
+{/if}
+
+{#if groupInfoOpen && group && ongroupinfo}
+  <GroupInfo {group} {selfProfileId} onsave={ongroupinfo} onclose={() => (groupInfoOpen = false)} />
 {/if}

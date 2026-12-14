@@ -7,7 +7,7 @@
 // waits on its author's device and goes out when that person's link opens.
 
 import type { Profile } from "./profile.ts";
-import { randomId } from "./profile.ts";
+import { randomId, safeAvatar } from "./profile.ts";
 import type {
   ChatStorage,
   GroupMember,
@@ -22,6 +22,7 @@ import {
   encodeFrame,
   parseLinkCard,
   parseSticker,
+  GROUP_ABOUT_MAX,
   GROUP_HAVE_MAX,
   GROUP_MEMBERS_MAX,
   validMessageText, validRich,
@@ -30,6 +31,7 @@ import {
   type Sticker,
   type GroupAckFrame,
   type GroupHaveFrame,
+  type GroupInfoFrame,
   type GroupInviteFrame,
   type GroupMessageFrame,
   type GroupSystemFrame,
@@ -265,7 +267,100 @@ export class GroupManager {
       hostId: group.hostId,
       members: small ? group.members : group.members.map((m) => ({ ...m, avatar: "" })),
       createdAt: group.createdAt,
+      ...(group.infoAt !== undefined && group.infoBy
+        ? {
+            infoAt: group.infoAt,
+            infoBy: group.infoBy,
+            ...(group.photo ? { photo: group.photo } : {}),
+            ...(group.about ? { about: group.about } : {}),
+          }
+        : {}),
     };
+  }
+
+  /**
+   * Change the group's name, picture or description, for everyone. Whatever was set last wins, so
+   * two people changing it at once settle on the later change. People who are away get it when
+   * their link opens.
+   */
+  async updateInfo(groupId: string, patch: { name?: string; photo?: string; about?: string }): Promise<GroupRecord> {
+    const group = this.groups.get(groupId);
+    if (!group || group.state !== "active") throw new Error("unknown group");
+    const name = patch.name === undefined ? group.name : patch.name.trim();
+    if (name.length === 0 || name.length > 64) throw new Error("group name must be 1–64 characters");
+    const photo = patch.photo === undefined ? (group.photo ?? "") : patch.photo;
+    if (photo !== "" && !safeAvatar(photo)) throw new Error("invalid group picture");
+    const about = patch.about === undefined ? (group.about ?? "") : patch.about.trim();
+    if (about.length > GROUP_ABOUT_MAX) throw new Error("description is too long");
+    if (name === group.name && photo === (group.photo ?? "") && about === (group.about ?? "")) return group;
+    const infoAt = Math.max(this.now(), (group.infoAt ?? 0) + 1);
+    this.applyInfo(group, { name, photo, about, infoAt, infoBy: this.profile.id });
+    this.broadcast(group, {
+      v: 1,
+      kind: "group-info",
+      room: this.room,
+      conversationId: group.id,
+      sender: this.profile.id,
+      via: this.profile.id,
+      id: randomId(),
+      ts: this.now(),
+      name,
+      photo,
+      about,
+      infoAt,
+      infoBy: this.profile.id,
+    });
+    return group;
+  }
+
+  /**
+   * Take a change to the name, picture or description if it is later than what is held; say what
+   * changed in the chat. Returns whether it was taken.
+   */
+  private applyInfo(
+    group: GroupRecord,
+    info: { name: string; photo: string; about: string; infoAt: number; infoBy: string },
+  ): boolean {
+    const later =
+      info.infoAt > (group.infoAt ?? 0) || (info.infoAt === (group.infoAt ?? 0) && info.infoBy > (group.infoBy ?? ""));
+    if (!later || !this.isMember(group, info.infoBy)) return false;
+    const who = info.infoBy === this.profile.id ? "You" : (group.members.find((m) => m.profileId === info.infoBy)?.nick ?? "Someone");
+    const notes: string[] = [];
+    if (info.name !== group.name) notes.push(`${who} renamed the group to “${info.name}”`);
+    if (info.photo !== (group.photo ?? "")) notes.push(info.photo ? `${who} changed the group picture` : `${who} removed the group picture`);
+    if (info.about !== (group.about ?? "")) notes.push(info.about ? `${who} changed the group description` : `${who} removed the group description`);
+    group.name = info.name;
+    if (info.photo) group.photo = info.photo;
+    else delete group.photo;
+    if (info.about) group.about = info.about;
+    else delete group.about;
+    group.infoAt = info.infoAt;
+    group.infoBy = info.infoBy;
+    if (notes.length > 0) {
+      const text = notes.join(". ");
+      const notice: MessageRecord = {
+        id: `gsys-info-${group.id}-${info.infoAt}`,
+        conversationId: group.id,
+        direction: "in",
+        senderId: info.infoBy,
+        authorId: info.infoBy,
+        seq: group.relaySeq,
+        relaySeq: group.relaySeq,
+        ts: Math.min(info.infoAt, this.now()),
+        text,
+        state: "delivered",
+        system: true,
+        ackedAt: this.now(),
+      };
+      this.upsertMessage(notice);
+      void this.saveMessage(notice, group);
+      group.lastMessageAt = Math.max(group.lastMessageAt, notice.ts);
+      group.lastPreview = text;
+      if (info.infoBy !== this.profile.id) group.unread = this.active === group.id ? 0 : group.unread + 1;
+    }
+    void this.saveGroup(group);
+    this.emitChange();
+    return true;
   }
 
   private systemMessage(
@@ -482,6 +577,12 @@ export class GroupManager {
       case "group-have":
         this.handleHave(group, frame, peerProfileId);
         break;
+      case "group-info":
+        // Said by whoever changed it; a change passed on later by someone else comes in an invite.
+        if (frame.sender === peerProfileId && frame.infoBy === peerProfileId && group.state === "active") {
+          this.applyInfo(group, { name: frame.name, photo: frame.photo, about: frame.about, infoAt: frame.infoAt, infoBy: frame.infoBy });
+        }
+        break;
       default:
         break;
     }
@@ -489,7 +590,20 @@ export class GroupManager {
 
   private handleInvite(frame: GroupInviteFrame): void {
     if (frame.sender !== frame.via) return;
-    if (this.groups.has(frame.conversationId)) return;
+    const known = this.groups.get(frame.conversationId);
+    if (known) {
+      // A member who has the group, sent again: it may carry a later name, picture or description.
+      if (known.state === "active" && this.isMember(known, frame.sender) && frame.infoAt !== undefined && frame.infoBy) {
+        this.applyInfo(known, {
+          name: frame.name,
+          photo: frame.photo ?? "",
+          about: frame.about ?? "",
+          infoAt: frame.infoAt,
+          infoBy: frame.infoBy,
+        });
+      }
+      return;
+    }
     if (frame.members.length > GROUP_MEMBERS_MAX) return;
     if (!frame.members.some((m) => m.profileId === this.profile.id)) return;
     if (!frame.members.some((m) => m.profileId === frame.sender)) return;
@@ -512,6 +626,14 @@ export class GroupManager {
       lastPreview: `${members.find((m) => m.profileId === frame.hostId)?.nick ?? "Someone"} created the group`,
       unread: 1,
       draft: "",
+      ...(frame.infoAt !== undefined && frame.infoBy
+        ? {
+            infoAt: frame.infoAt,
+            infoBy: frame.infoBy,
+            ...(frame.photo ? { photo: frame.photo } : {}),
+            ...(frame.about ? { about: frame.about } : {}),
+          }
+        : {}),
     };
     const system = this.systemMessage(group, "created", frame.hostId, group.lastPreview, 0, frame.createdAt);
     this.groups.set(group.id, group);

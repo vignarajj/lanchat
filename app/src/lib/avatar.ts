@@ -6,15 +6,15 @@ import { AVATAR_MAX_CHARS, safeAvatar } from "./profile.ts";
 const INPUT_MAX_BYTES = 5 * 1024 * 1024;
 const OUTPUT_SIZE = 96;
 
-export async function imageFileToAvatar(file: File): Promise<string> {
+export async function imageFileToAvatar(file: File, outputSize = OUTPUT_SIZE): Promise<string> {
   if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error("avatar must be JPEG or PNG");
   if (file.size > INPUT_MAX_BYTES) throw new Error("avatar image must be ≤5 MiB");
   const bitmap = await createImageBitmap(file);
   try {
     const side = Math.min(bitmap.width, bitmap.height);
     const canvas = document.createElement("canvas");
-    canvas.width = OUTPUT_SIZE;
-    canvas.height = OUTPUT_SIZE;
+    canvas.width = outputSize;
+    canvas.height = outputSize;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("canvas unavailable");
     ctx.drawImage(
@@ -25,8 +25,8 @@ export async function imageFileToAvatar(file: File): Promise<string> {
       side,
       0,
       0,
-      OUTPUT_SIZE,
-      OUTPUT_SIZE,
+      outputSize,
+      outputSize,
     );
     const url = canvas.toDataURL("image/jpeg", 0.82);
     if (!safeAvatar(url) || url.length > AVATAR_MAX_CHARS) {
@@ -37,3 +37,5 @@ export async function imageFileToAvatar(file: File): Promise<string> {
     bitmap.close();
   }
 }
+/** A group's picture: the same, a little larger so it holds up in the group's own page. */
+export const groupPhotoFromFile = (file: File): Promise<string> => imageFileToAvatar(file, 160);

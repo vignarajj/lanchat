@@ -18,7 +18,8 @@ describe("splitText", () => {
     const text = "a".repeat(PIECE_CHARS - 1) + "😀" + "b".repeat(50);
     const parts = splitText(text);
     expect(parts.join("")).toBe(text);
-    for (const p of parts) expect(p).toBe(p.toWellFormed());
+    // No piece starts or ends with half of a pair.
+    for (const p of parts) expect(/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(p)).toBe(false);
   });
 });
 
