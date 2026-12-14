@@ -285,9 +285,9 @@
           : "alert";
   }
 
-  // Direct messages to someone offline wait on this device (offline
-  // delivery); group messages and files still need the other side online.
-  const canWrite = $derived(online || !group);
+  // Messages to someone offline wait on this device and go out when they are
+  // back, in a group as in a direct chat. A group that has ended takes none.
+  const canWrite = $derived(!group || group.state === "active" || group.state === "unavailable");
 
   let text = $state(untrack(() => conversation.draft ?? ""));
   // Leaving this chat (another tab, or the view closing) saves the draft now.
@@ -660,13 +660,9 @@
           {/if}
           <span class="truncate">
             {#if group}
-              {group.state === "active"
-                ? group.hostId === selfProfileId
-                  ? "You're hosting"
-                  : `Hosted by ${memberNick(group.hostId)}`
-                : group.state === "ended"
-                  ? "Group ended by host"
-                  : "Host unavailable"}
+              {group.state === "ended"
+                ? "This group has ended"
+                : `${group.members.filter((m) => !m.left).length} people`}
             {:else}
               {online ? "Online" : "Offline"}
             {/if}
@@ -1019,7 +1015,7 @@
           bind:this={composer}
           {toolbar}
           disabled={!canWrite}
-          placeholder={canWrite ? "Message" : "Waiting for them to come online"}
+          placeholder={canWrite ? "Message" : group ? "This group has ended" : "Waiting for them to come online"}
           initialText={text}
           initialHtml={html}
           onchange={(value, formatted) => {

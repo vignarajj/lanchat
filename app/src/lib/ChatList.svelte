@@ -102,7 +102,7 @@
           </span>
           <p class="mt-3 font-semibold">{kind === "groups" ? "No groups yet" : "No conversations yet"}</p>
           <p class="mt-1 text-sm text-ink-dim">
-            {kind === "groups" ? "Start one with 2–4 people who are online." : "Start one with someone in this room."}
+            {kind === "groups" ? "Start one with people who are online." : "Start one with someone in this room."}
           </p>
           <button
             class="btn btn-primary mt-4"

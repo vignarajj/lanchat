@@ -6,6 +6,8 @@
 
 export const PAYLOAD_VERSION = 1;
 export const MAX_TEXT_BYTES = 8 * 1024;
+/** Most people in one group, the maker included. Checked when a group is made, not shown. */
+export const GROUP_MEMBERS_MAX = 100;
 /** Formatting markup that may ride along with a message's text. */
 export const MAX_RICH_BYTES = 16 * 1024;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -653,7 +655,7 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.name !== "string" || o.name.length === 0 || o.name.length > 64) return null;
       if (typeof o.hostId !== "string" || o.hostId.length === 0) return null;
-      if (!Array.isArray(o.members) || o.members.length < 3 || o.members.length > 5) return null;
+      if (!Array.isArray(o.members) || o.members.length < 2 || o.members.length > GROUP_MEMBERS_MAX) return null;
       const members: GroupMemberWire[] = [];
       for (const raw of o.members) {
         if (!isObj(raw)) return null;

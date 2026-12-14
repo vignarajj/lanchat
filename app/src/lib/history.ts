@@ -28,6 +28,7 @@ import type {
 } from "./storage.ts";
 import {
   MAX_FILE_BYTES,
+  GROUP_MEMBERS_MAX,
   CHUNK_BYTES,
   parseLinkCard,
   parseSticker,
@@ -82,7 +83,7 @@ const MESSAGE_STATES = new Set<MessageState>(["queued", "pending", "sent", "deli
 const FILE_STATES = new Set<FileTransferState>([
   "offering", "waiting", "sending", "receiving", "complete", "declined", "cancelled", "interrupted", "failed",
 ]);
-const GROUP_STATES = new Set<GroupState>(["active", "unavailable", "ended"]);
+const GROUP_STATES = new Set<GroupState>(["active", "unavailable", "ended", "left"]);
 const RECIPIENT_STATES = new Set(["pending", "accepted", "declined", "complete", "failed"]);
 
 function cleanProfile(value: unknown): HistoryProfile | undefined {
@@ -117,14 +118,19 @@ function cleanConversation(o: unknown): Conversation | null {
 
 function cleanMember(o: unknown): GroupMember | null {
   if (!isObj(o) || !id(o.profileId) || !str(o.nick, 64)) return null;
-  return { profileId: o.profileId, nick: o.nick, avatar: safeAvatar(o.avatar) ? o.avatar : "" };
+  return {
+    profileId: o.profileId,
+    nick: o.nick,
+    avatar: safeAvatar(o.avatar) ? o.avatar : "",
+    ...(o.left === true ? { left: true } : {}),
+  };
 }
 
 function cleanGroup(o: unknown): GroupRecord | null {
   if (!isObj(o) || !id(o.id) || !o.id.startsWith("grp:") || !id(o.hostId) || !str(o.room, 32) || !str(o.name, 64)) {
     return null;
   }
-  if (!Array.isArray(o.members) || o.members.length === 0 || o.members.length > 8) return null;
+  if (!Array.isArray(o.members) || o.members.length === 0 || o.members.length > GROUP_MEMBERS_MAX) return null;
   const members = o.members.map(cleanMember);
   if (members.some((m) => m === null)) return null;
   if (!time(o.createdAt) || !count(o.relaySeq) || !time(o.lastMessageAt) || !count(o.unread)) return null;
@@ -168,7 +174,7 @@ function cleanMessage(o: unknown): MessageRecord | null {
   if (o.system === true) message.system = true;
   if (isObj(o.receipts)) {
     const receipts: Record<string, "pending" | "delivered"> = {};
-    for (const [key, value] of Object.entries(o.receipts).slice(0, 8)) {
+    for (const [key, value] of Object.entries(o.receipts).slice(0, GROUP_MEMBERS_MAX)) {
       if (id(key) && (value === "pending" || value === "delivered")) receipts[key] = value;
     }
     message.receipts = receipts;
@@ -221,7 +227,7 @@ function cleanFile(o: unknown): FileRecord | null {
   if (id(o.authorId)) file.authorId = o.authorId;
   if (isObj(o.groupRecipients)) {
     const recipients: NonNullable<FileRecord["groupRecipients"]> = {};
-    for (const [key, value] of Object.entries(o.groupRecipients).slice(0, 8)) {
+    for (const [key, value] of Object.entries(o.groupRecipients).slice(0, GROUP_MEMBERS_MAX)) {
       if (id(key) && RECIPIENT_STATES.has(value as string)) recipients[key] = value as "pending";
     }
     file.groupRecipients = recipients;

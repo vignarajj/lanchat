@@ -425,7 +425,7 @@ export class LanChatSession {
       storage: this.storage,
       profile: this.profile,
       room,
-      resumeHosted: this.resumedRoom === room,
+      now: () => this.signaling.serverNow(),
       transport: {
         isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
         send: (peerId, data) => this.sendOnChannel(peerId, data),
@@ -920,7 +920,6 @@ export class LanChatSession {
   }
 
   async leave(): Promise<void> {
-    await this.groupManager?.endHostedGroups("host left");
     this.signaling.stop();
     for (const pair of this.pairs.values()) pair.dispose();
     this.pairs.clear();

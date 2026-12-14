@@ -1,10 +1,10 @@
-// Small creator-hosted groups (plan §9 Phase 4).
+// Groups without a relay (0.10).
 //
-// The creator is the relay host: member payloads travel author → host →
-// members over the existing pairwise DataChannels. The signaling server is
-// never involved. Membership is an immutable 3–5 peer snapshot; there is no
-// host migration, no post-creation membership editing and no history
-// backfill. Host loss marks the group unavailable.
+// Every member sends to every other member over the existing pairwise
+// DataChannels; nobody relays for anybody, so a group goes on when the person who
+// made it is gone. The signaling server is never involved. Membership is an
+// immutable snapshot taken when the group is made. A message for someone who is away
+// waits on its author's device and goes out when that person's link opens.
 
 import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
@@ -21,6 +21,7 @@ import {
   encodeFrame,
   parseLinkCard,
   parseSticker,
+  GROUP_MEMBERS_MAX,
   validRich, validText,
   type Frame,
   type LinkCard,
@@ -56,11 +57,8 @@ export interface GroupManagerOptions {
   transport: GroupTransport;
   events?: GroupEvents;
   now?: () => number;
-  ackTimeoutMs?: number;
   typingThrottleMs?: number;
   typingTtlMs?: number;
-  /** This load is the same tab coming back after a refresh: groups it hosts in this room carry on. */
-  resumeHosted?: boolean;
 }
 
 const GROUP_NAME_MAX = 48;
@@ -86,28 +84,22 @@ export class GroupManager {
   private readonly transport: GroupTransport;
   private readonly events: GroupEvents;
   private readonly now: () => number;
-  private readonly ackTimeoutMs: number;
   private readonly typingThrottleMs: number;
   private readonly typingTtlMs: number;
-  private readonly resumeHosted: boolean;
 
   private groups = new Map<string, GroupRecord>();
   private messages = new Map<string, MessageRecord[]>();
   private active: string | null = null;
-  private ackTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private typingTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
   private typingSentAt = new Map<string, number>();
-  private offlineNotified = new Set<string>();
 
   constructor(options: GroupManagerOptions) {
     this.storage = options.storage;
     this.profile = options.profile;
     this.room = options.room;
-    this.resumeHosted = options.resumeHosted === true;
     this.transport = options.transport;
     this.events = options.events ?? {};
     this.now = options.now ?? (() => Date.now());
-    this.ackTimeoutMs = options.ackTimeoutMs ?? 10_000;
     this.typingThrottleMs = options.typingThrottleMs ?? 1_500;
     this.typingTtlMs = options.typingTtlMs ?? 4_000;
   }
@@ -116,25 +108,18 @@ export class GroupManager {
     const groups = await this.storage.listGroups();
     for (const stored of groups) {
       const group = { ...stored, members: stored.members.map((m) => ({ ...m })) };
-      if (group.hostId === this.profile.id) {
-        // The relay host is the browser session that created the group; there
-        // is no host migration. A refresh that rejoins the room is the same
-        // session. Any other load is a new one, and the group is over.
-        const carriesOn = this.resumeHosted && group.room === this.room;
-        if (!carriesOn && group.state !== "ended") group.state = "ended";
-      } else if (group.state !== "ended") {
-        // Nonhost: unavailable until the host's channel is observed again.
-        group.state = "unavailable";
-      }
+      // A group made under 0.9 may be marked unavailable because its creator was away. There is
+      // no creator to wait for now.
+      if (group.state === "unavailable") group.state = "active";
       await this.storage.putGroup(group);
       this.groups.set(group.id, group);
-      this.messages.set(group.id, await this.storage.listMessages(group.id));
+      if (group.state !== "left") this.messages.set(group.id, await this.storage.listMessages(group.id));
     }
     this.emitChange();
   }
 
   listGroups(): GroupRecord[] {
-    return [...this.groups.values()].sort(
+    return [...this.groups.values()].filter((g) => g.state !== "left").sort(
       (a, b) => b.lastMessageAt - a.lastMessageAt || b.createdAt - a.createdAt,
     );
   }
@@ -187,23 +172,30 @@ export class GroupManager {
   }
 
   private sendToProfile(profileId: string, frame: Frame): boolean {
-    const peerId = this.transport.peerIdForProfile(profileId);
-    if (!peerId || !this.transport.isOpen(peerId)) return false;
-    return this.transport.send(peerId, encodeFrame(frame));
+    return this.sendEncoded(profileId, encodeFrame(frame));
   }
 
-  private broadcast(group: GroupRecord, frame: Frame, exceptProfileId?: string): void {
+  private sendEncoded(profileId: string, encoded: string): boolean {
+    const peerId = this.transport.peerIdForProfile(profileId);
+    if (!peerId || !this.transport.isOpen(peerId)) return false;
+    return this.transport.send(peerId, encoded);
+  }
+
+  /** Send one frame to every member who is still in the group and connected now. */
+  private broadcast(group: GroupRecord, frame: Frame): void {
+    const encoded = encodeFrame(frame);
     for (const member of group.members) {
-      if (member.profileId === this.profile.id || member.profileId === exceptProfileId) continue;
-      this.sendToProfile(member.profileId, frame);
+      if (member.profileId === this.profile.id || member.left) continue;
+      this.sendEncoded(member.profileId, encoded);
     }
   }
+
 
   async createGroup(name: string, memberProfileIds: string[]): Promise<GroupRecord> {
     const unique = [...new Set(memberProfileIds)].filter((id) => id !== this.profile.id);
-    if (unique.length < 2 || unique.length > 4) {
-      throw new Error("choose 2–4 other online room peers");
-    }
+    if (unique.length < 1) throw new Error("choose at least one other person");
+    // The size limit is not advertised; it is checked here, when someone goes past it.
+    if (unique.length + 1 > GROUP_MEMBERS_MAX) throw new Error("This group can't take more people.");
     const members: GroupMember[] = [
       { profileId: this.profile.id, nick: this.profile.nick, avatar: this.profile.avatar },
     ];
@@ -237,7 +229,19 @@ export class GroupManager {
     const system = this.systemMessage(group, "created", this.profile.id, `${this.profile.nick} created the group`, 0);
     this.upsertMessage(system);
     await this.saveMessage(system, group);
-    const invite: GroupInviteFrame = {
+    this.broadcast(group, this.inviteFrame(group));
+    this.emitChange();
+    return group;
+  }
+
+  /**
+   * What other members need to set the group up. Member photos are left out of a big group's
+   * invite: 100 of them would not fit in one message, and each person already has the photos of
+   * the people in the room.
+   */
+  private inviteFrame(group: GroupRecord): GroupInviteFrame {
+    const small = group.members.length <= 8;
+    return {
       v: 1,
       kind: "group-invite",
       room: this.room,
@@ -245,15 +249,12 @@ export class GroupManager {
       sender: this.profile.id,
       via: this.profile.id,
       id: `invite-${group.id}`,
-      ts: now,
+      ts: group.createdAt,
       name: group.name,
       hostId: group.hostId,
-      members: group.members,
+      members: small ? group.members : group.members.map((m) => ({ ...m, avatar: "" })),
       createdAt: group.createdAt,
     };
-    this.broadcast(group, invite);
-    this.emitChange();
-    return group;
   }
 
   private systemMessage(
@@ -262,6 +263,7 @@ export class GroupManager {
     subjectId: string,
     text: string,
     relaySeq: number,
+    ts = this.now(),
   ): MessageRecord {
     return {
       id:
@@ -269,49 +271,19 @@ export class GroupManager {
           ? `gsys-created-${group.id}`
           : event === "group-ended"
             ? `gsys-ended-${group.id}`
-            : `gsys-${event}-${group.id}-${subjectId}-${relaySeq}`,
+            : `gsys-${event}-${group.id}-${subjectId}`,
       conversationId: group.id,
       direction: "in",
-      senderId: group.hostId,
-      authorId: group.hostId,
+      senderId: subjectId,
+      authorId: subjectId,
       seq: relaySeq,
       relaySeq,
-      ts: this.now(),
+      ts,
       text,
       state: "delivered",
       system: true,
-      ackedAt: this.now(),
+      ackedAt: ts,
     };
-  }
-
-  private async emitSystem(
-    group: GroupRecord,
-    event: GroupSystemFrame["event"],
-    subjectId: string,
-    text: string,
-  ): Promise<void> {
-    group.relaySeq += 1;
-    const message = this.systemMessage(group, event, subjectId, text, group.relaySeq);
-    group.lastMessageAt = message.ts;
-    group.lastPreview = text;
-    this.upsertMessage(message);
-    await this.saveMessage(message, group);
-    const frame: GroupSystemFrame = {
-      v: 1,
-      kind: "group-system",
-      room: this.room,
-      conversationId: group.id,
-      sender: this.profile.id,
-      via: this.profile.id,
-      id: message.id,
-      ts: message.ts,
-      relaySeq: group.relaySeq,
-      event,
-      subjectId,
-      text,
-    };
-    this.broadcast(group, frame);
-    this.emitChange();
   }
 
   private nextAuthorSeq(groupId: string): number {
@@ -325,9 +297,15 @@ export class GroupManager {
   private receiptsFor(group: GroupRecord): Record<string, "pending" | "delivered"> {
     const receipts: Record<string, "pending" | "delivered"> = {};
     for (const member of group.members) {
-      if (member.profileId !== this.profile.id) receipts[member.profileId] = "pending";
+      if (member.profileId !== this.profile.id && !member.left) receipts[member.profileId] = "pending";
     }
     return receipts;
+  }
+
+  /** A time an author put on a message, if it is a believable one; otherwise now. */
+  private authorTime(ts: unknown): number {
+    const now = this.now();
+    return typeof ts === "number" && Number.isFinite(ts) && ts > now - 90 * 86_400_000 && ts <= now + 60_000 ? ts : now;
   }
 
   /** Send a sticker to the group: a message with empty text. */
@@ -337,7 +315,8 @@ export class GroupManager {
 
   /**
    * Send text, or a sticker (`options.sticker`, text ignored). A link card
-   * (`options.link`) rides along with text that contains its link.
+   * (`options.link`) rides along with text that contains its link. Every member gets it
+   * straight from here; anyone who is away gets it when they are back.
    */
   async sendText(
     groupId: string,
@@ -346,7 +325,7 @@ export class GroupManager {
   ): Promise<MessageRecord> {
     let { sticker, link, rich } = options;
     const group = this.groups.get(groupId);
-    if (!group) throw new Error("unknown group");
+    if (!group || group.state === "left") throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
     if (sticker !== undefined) {
       const clean = parseSticker(sticker);
@@ -361,11 +340,10 @@ export class GroupManager {
       if (!clean) throw new Error("invalid link card");
       link = clean;
     }
-    if (!validText(text)) throw new Error("message exceeds 8 KiB");
+    if (!validText(text)) throw new Error("message is too long");
     if (rich !== undefined && !validRich(rich)) throw new Error("message formatting is too large");
-    const host = group.hostId === this.profile.id;
-    if (!host && !this.transport.peerIdForProfile(group.hostId)) throw new Error("host is offline");
     const now = this.now();
+    group.relaySeq += 1;
     const message: MessageRecord = {
       id: randomId(),
       conversationId: groupId,
@@ -373,9 +351,10 @@ export class GroupManager {
       senderId: this.profile.id,
       authorId: this.profile.id,
       seq: this.nextAuthorSeq(groupId),
+      relaySeq: group.relaySeq,
       ts: now,
       text,
-      state: "pending",
+      state: "queued",
       receipts: this.receiptsFor(group),
       ...(sticker ? { sticker } : {}),
       ...(link ? { link } : {}),
@@ -384,82 +363,47 @@ export class GroupManager {
     group.lastMessageAt = now;
     group.lastPreview = preview(text, sticker);
     this.upsertMessage(message);
-    this.emitChange();
-
-    if (host) {
-      group.relaySeq += 1;
-      message.relaySeq = group.relaySeq;
-      message.state = "sent";
-      await this.saveMessage(message, group);
-      this.broadcast(group, {
-        v: 1,
-        kind: "group-msg",
-        room: this.room,
-        conversationId: groupId,
-        sender: this.profile.id,
-        via: this.profile.id,
-        id: message.id,
-        ts: message.ts,
-        seq: message.seq,
-        relaySeq: message.relaySeq,
-        text,
-        ...(sticker ? { sticker } : {}),
-        ...(link ? { link } : {}),
-        ...(rich ? { rich } : {}),
-      });
-      this.emitChange();
-      return message;
-    }
-
-    const sent = this.sendToProfile(group.hostId, {
-      v: 1,
-      kind: "group-msg",
-      room: this.room,
-      conversationId: groupId,
-      sender: this.profile.id,
-      via: this.profile.id,
-      id: message.id,
-      ts: message.ts,
-      seq: message.seq,
-      relaySeq: 0,
-      text,
-      ...(sticker ? { sticker } : {}),
-      ...(link ? { link } : {}),
-      ...(rich ? { rich } : {}),
-    });
-    if (!sent) {
-      message.state = "failed";
-      message.error = "host offline";
-      await this.storage.patchMessage(message.id, { state: "failed", error: "host offline" });
-      this.emitChange();
-      return message;
-    }
     await this.saveMessage(message, group);
-    this.armAckTimer(message);
+    this.deliver(group, message);
     this.emitChange();
     return message;
   }
 
-  private armAckTimer(message: MessageRecord): void {
-    this.clearAckTimer(message.id);
-    this.ackTimers.set(
-      message.id,
-      setTimeout(() => {
-        this.ackTimers.delete(message.id);
-        if (message.state === "pending" || message.state === "sent") {
-          message.state = "failed";
-          message.error = "no acknowledgment";
-          void this.storage.patchMessage(message.id, { state: "failed", error: "no acknowledgment" });
-          this.emitChange();
-        }
-      }, this.ackTimeoutMs),
-    );
+  private messageFrame(group: GroupRecord, message: MessageRecord, via = this.profile.id): GroupMessageFrame {
+    return {
+      v: 1,
+      kind: "group-msg",
+      room: this.room,
+      conversationId: group.id,
+      sender: message.authorId ?? message.senderId,
+      via,
+      id: message.id,
+      ts: message.ts,
+      seq: message.seq,
+      relaySeq: message.relaySeq ?? 0,
+      text: message.text,
+      ...(message.sticker ? { sticker: message.sticker } : {}),
+      ...(message.link ? { link: message.link } : {}),
+      ...(message.rich ? { rich: message.rich } : {}),
+    };
   }
 
-  private clearAckTimer(id: string): void {
-    const timer = this.ackTimers.get(id);
-    if (timer) clearTimeout(timer);
-    this.ackTimers.delete(id);
+  /**
+   * Send one of my messages to every member who has not acknowledged it and is connected now.
+   * A member who is away is tried again when their link opens.
+   */
+  private deliver(group: GroupRecord, message: MessageRecord, onlyProfileId?: string): void {
+    if (!message.receipts) return;
+    const encoded = encodeFrame(this.messageFrame(group, message));
+    let reached = false;
+    for (const [profileId, receipt] of Object.entries(message.receipts)) {
+      if (receipt === "delivered" || (onlyProfileId !== undefined && profileId !== onlyProfileId)) continue;
+      if (this.sendEncoded(profileId, encoded)) reached = true;
+    }
+    if (reached && message.state === "queued") {
+      message.state = "sent";
+      void this.storage.patchMessage(message.id, { state: "sent" });
+    }
   }
 
   async retry(messageId: string): Promise<MessageRecord | undefined> {
@@ -468,52 +412,10 @@ export class GroupManager {
       if (!message || message.direction !== "out" || message.state !== "failed") continue;
       const group = this.groups.get(groupId);
       if (!group || group.state !== "active") return message;
-      message.state = "pending";
+      message.state = "queued";
       message.error = undefined;
-      if (group.hostId === this.profile.id) {
-        message.state = "sent";
-        await this.storage.patchMessage(message.id, { state: "sent", error: undefined });
-        this.broadcast(group, {
-          v: 1,
-          kind: "group-msg",
-          room: this.room,
-          conversationId: groupId,
-          sender: this.profile.id,
-          via: this.profile.id,
-          id: message.id,
-          ts: message.ts,
-          seq: message.seq,
-          relaySeq: message.relaySeq ?? 0,
-          text: message.text,
-          ...(message.sticker ? { sticker: message.sticker } : {}),
-          ...(message.link ? { link: message.link } : {}),
-          ...(message.rich ? { rich: message.rich } : {}),
-        });
-      } else {
-        const sent = this.sendToProfile(group.hostId, {
-          v: 1,
-          kind: "group-msg",
-          room: this.room,
-          conversationId: groupId,
-          sender: this.profile.id,
-          via: this.profile.id,
-          id: message.id,
-          ts: message.ts,
-          seq: message.seq,
-          relaySeq: 0,
-          text: message.text,
-          ...(message.sticker ? { sticker: message.sticker } : {}),
-          ...(message.link ? { link: message.link } : {}),
-          ...(message.rich ? { rich: message.rich } : {}),
-        });
-        if (!sent) {
-          message.state = "failed";
-          message.error = "host offline";
-        } else {
-          await this.storage.patchMessage(message.id, { state: "pending", error: undefined });
-          this.armAckTimer(message);
-        }
-      }
+      await this.storage.patchMessage(message.id, { state: "queued", error: undefined });
+      this.deliver(group, message);
       this.emitChange();
       return message;
     }
@@ -537,219 +439,72 @@ export class GroupManager {
       return;
     }
     const group = this.groups.get(frame.conversationId);
-    if (!group) return;
-    if (group.hostId === this.profile.id) {
-      this.receiveAsHost(group, frame);
-    } else {
-      this.receiveAsMember(group, frame);
+    if (!group || group.state === "left") return;
+    // Only people in the group are listened to, whoever else is in the room.
+    if (!this.isMember(group, peerProfileId)) return;
+    switch (frame.kind) {
+      case "group-msg":
+        // Each member speaks for themselves; a copy passed on by someone else is not taken.
+        if (frame.sender === peerProfileId && frame.sender !== this.profile.id) this.handleMessage(group, frame);
+        break;
+      case "group-ack":
+        if (frame.recipientId === peerProfileId) this.handleAck(group, frame);
+        break;
+      case "group-typing":
+        // Typing is only ever said by the one typing.
+        if (frame.sender === peerProfileId) this.noteTyping(group.id, frame.sender, frame.typing);
+        break;
+      case "group-system":
+        this.handleSystem(group, frame, peerProfileId);
+        break;
+      default:
+        break;
     }
   }
 
   private handleInvite(frame: GroupInviteFrame): void {
-    if (frame.sender !== frame.hostId || frame.via !== frame.hostId) return;
-    if (frame.hostId === this.profile.id) return;
+    if (frame.sender !== frame.via) return;
     if (this.groups.has(frame.conversationId)) return;
+    if (frame.members.length > GROUP_MEMBERS_MAX) return;
     if (!frame.members.some((m) => m.profileId === this.profile.id)) return;
+    if (!frame.members.some((m) => m.profileId === frame.sender)) return;
     if (!frame.members.some((m) => m.profileId === frame.hostId)) return;
     const now = this.now();
+    const members = frame.members.map((m) => ({
+      ...m,
+      avatar: m.avatar || this.transport.peerInfo(m.profileId)?.avatar || "",
+    }));
     const group: GroupRecord = {
       id: frame.conversationId,
       room: this.room,
       name: frame.name,
       hostId: frame.hostId,
-      members: frame.members.map((m) => ({ ...m })),
+      members,
       createdAt: frame.createdAt,
       relaySeq: 0,
       state: "active",
       lastMessageAt: now,
-      lastPreview: `${frame.members.find((m) => m.profileId === frame.hostId)?.nick ?? "Host"} created the group`,
+      lastPreview: `${members.find((m) => m.profileId === frame.hostId)?.nick ?? "Someone"} created the group`,
       unread: 1,
       draft: "",
     };
-    const system = this.systemMessage(
-      group,
-      "created",
-      frame.hostId,
-      group.lastPreview,
-      0,
-    );
+    const system = this.systemMessage(group, "created", frame.hostId, group.lastPreview, 0, frame.createdAt);
     this.groups.set(group.id, group);
     this.messages.set(group.id, [system]);
+    void this.saveGroup(group);
     void this.saveMessage(system, group);
     this.emitChange();
   }
 
-  private receiveAsHost(group: GroupRecord, frame: GroupFrame): void {
-    if (!this.isMember(group, frame.sender)) return;
-    switch (frame.kind) {
-      case "group-msg": {
-        if (frame.via !== frame.sender) return;
-        this.handleHostMessage(group, frame);
-        break;
-      }
-      case "group-ack": {
-        if (frame.via !== frame.sender || frame.recipientId !== frame.sender) return;
-        this.handleHostAck(group, frame);
-        break;
-      }
-      case "group-typing": {
-        if (frame.via !== frame.sender) return;
-        this.noteTyping(group.id, frame.sender, frame.typing);
-        this.broadcast(group, { ...frame, via: this.profile.id }, frame.sender);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-
-  private handleHostMessage(group: GroupRecord, frame: GroupMessageFrame): void {
+  private handleMessage(group: GroupRecord, frame: GroupMessageFrame): void {
     const existing = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.id);
     if (existing) {
-      // Retry/duplicate: re-ack host receipt and re-send only to pending
-      // recipients with the original relay sequence.
-      this.sendHostAck(group, existing);
-      this.forwardToPending(group, existing, frame.sender);
-      return;
-    }
-    group.relaySeq += 1;
-    const now = this.now();
-    const message: MessageRecord = {
-      id: frame.id,
-      conversationId: group.id,
-      direction: "in",
-      senderId: frame.sender,
-      authorId: frame.sender,
-      seq: frame.seq,
-      relaySeq: group.relaySeq,
-      ts: now,
-      text: frame.text,
-      state: "delivered",
-      ackedAt: now,
-      ...(frame.sticker ? { sticker: frame.sticker } : {}),
-      ...(frame.link ? { link: frame.link } : {}),
-      ...(frame.rich ? { rich: frame.rich } : {}),
-      receipts: this.receiptsFor(group),
-    };
-    if (message.receipts) delete message.receipts[frame.sender];
-    group.lastMessageAt = now;
-    group.lastPreview = preview(frame.text, frame.sticker);
-    group.unread = this.active === group.id ? 0 : group.unread + 1;
-    this.upsertMessage(message);
-    void this.saveMessage(message, group).then((ok) => {
-      if (!ok) return;
-      this.sendHostAck(group, message);
-      this.forwardToPending(group, message, frame.sender);
-      this.events.onMessage?.(message, group);
-      this.emitChange();
-    });
-  }
-
-  private sendHostAck(group: GroupRecord, message: MessageRecord): void {
-    const author = message.authorId ?? message.senderId;
-    if (author === this.profile.id) return;
-    this.sendToProfile(author, {
-      v: 1,
-      kind: "group-ack",
-      room: this.room,
-      conversationId: group.id,
-      sender: this.profile.id,
-      via: this.profile.id,
-      id: randomId(),
-      ts: this.now(),
-      ackId: message.id,
-      recipientId: this.profile.id,
-      relaySeq: message.relaySeq ?? 0,
-    });
-  }
-
-  private forwardToPending(group: GroupRecord, message: MessageRecord, authorId: string): void {
-    const frame: GroupMessageFrame = {
-      v: 1,
-      kind: "group-msg",
-      room: this.room,
-      conversationId: group.id,
-      sender: authorId,
-      via: this.profile.id,
-      id: message.id,
-      ts: message.ts,
-      seq: message.seq,
-      relaySeq: message.relaySeq ?? 0,
-      text: message.text,
-      ...(message.sticker ? { sticker: message.sticker } : {}),
-      ...(message.link ? { link: message.link } : {}),
-      ...(message.rich ? { rich: message.rich } : {}),
-    };
-    for (const member of group.members) {
-      if (member.profileId === this.profile.id || member.profileId === authorId) continue;
-      if (message.receipts?.[member.profileId] === "delivered") continue;
-      this.sendToProfile(member.profileId, frame);
-    }
-  }
-
-  private handleHostAck(group: GroupRecord, frame: GroupAckFrame): void {
-    const message = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.ackId);
-    if (!message) return;
-    const author = message.authorId ?? message.senderId;
-    if (message.receipts && message.receipts[frame.recipientId]) {
-      message.receipts[frame.recipientId] = "delivered";
-    }
-    if (author === this.profile.id) {
-      // Ack for a host-authored message.
-      this.updateHostMessageState(message);
-    } else {
-      // Ack for another author's message: forward to the author.
-      this.sendToProfile(author, { ...frame, via: this.profile.id });
-    }
-    void this.storage.patchMessage(message.id, { receipts: message.receipts, state: message.state });
-    this.emitChange();
-  }
-
-  private updateHostMessageState(message: MessageRecord): void {
-    const receipts = message.receipts ?? {};
-    const values = Object.values(receipts);
-    if (values.length > 0 && values.every((v) => v === "delivered")) {
-      message.state = "delivered";
-      message.ackedAt = this.now();
-    }
-  }
-
-  private receiveAsMember(group: GroupRecord, frame: GroupFrame): void {
-    if (frame.via !== group.hostId) return;
-    switch (frame.kind) {
-      case "group-msg": {
-        if (!this.isMember(group, frame.sender)) return;
-        this.handleMemberMessage(group, frame);
-        break;
-      }
-      case "group-ack": {
-        if (frame.recipientId === this.profile.id) return; // our own ack echoed
-        if (!this.isMember(group, frame.recipientId)) return;
-        this.handleAuthorAck(group, frame);
-        break;
-      }
-      case "group-typing": {
-        if (!this.isMember(group, frame.sender)) return;
-        this.noteTyping(group.id, frame.sender, frame.typing);
-        break;
-      }
-      case "group-system": {
-        if (frame.sender !== group.hostId) return;
-        this.handleSystem(group, frame);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-
-  private handleMemberMessage(group: GroupRecord, frame: GroupMessageFrame): void {
-    const existing = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.id);
-    if (existing) {
-      this.sendMemberAck(group, existing);
+      // A copy we already have: say so again, so the author stops trying.
+      this.sendAck(group, existing);
       return;
     }
     const now = this.now();
+    const ts = this.authorTime(frame.ts);
     const message: MessageRecord = {
       id: frame.id,
       conversationId: group.id,
@@ -758,7 +513,7 @@ export class GroupManager {
       authorId: frame.sender,
       seq: frame.seq,
       relaySeq: frame.relaySeq,
-      ts: now,
+      ts,
       text: frame.text,
       state: "delivered",
       ackedAt: now,
@@ -766,20 +521,25 @@ export class GroupManager {
       ...(frame.link ? { link: frame.link } : {}),
       ...(frame.rich ? { rich: frame.rich } : {}),
     };
-    group.lastMessageAt = now;
-    group.lastPreview = preview(frame.text, frame.sticker);
+    // A counter every member moves forward, so what a person writes next is after what they saw.
+    group.relaySeq = Math.max(group.relaySeq, frame.relaySeq);
+    if (ts >= group.lastMessageAt) {
+      group.lastMessageAt = ts;
+      group.lastPreview = preview(frame.text, frame.sticker);
+    }
     group.unread = this.active === group.id ? 0 : group.unread + 1;
     this.upsertMessage(message);
     void this.saveMessage(message, group).then((ok) => {
       if (!ok) return;
-      this.sendMemberAck(group, message);
-      this.events.onMessage?.(message, group);
+      this.sendAck(group, message);
+      // Only what was just written makes a sound; a late one is simply there.
+      if (now - ts < 30_000) this.events.onMessage?.(message, group);
       this.emitChange();
     });
   }
 
-  private sendMemberAck(group: GroupRecord, message: MessageRecord): void {
-    this.sendToProfile(group.hostId, {
+  private sendAck(group: GroupRecord, message: MessageRecord): void {
+    this.sendToProfile(message.authorId ?? message.senderId, {
       v: 1,
       kind: "group-ack",
       room: this.room,
@@ -794,19 +554,16 @@ export class GroupManager {
     });
   }
 
-  private handleAuthorAck(group: GroupRecord, frame: GroupAckFrame): void {
+  private handleAck(group: GroupRecord, frame: GroupAckFrame): void {
     const message = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.ackId);
     if (!message || message.authorId !== this.profile.id || message.direction !== "out") return;
-    if (frame.relaySeq > 0) message.relaySeq = frame.relaySeq;
-    if (message.receipts && message.receipts[frame.recipientId]) {
-      message.receipts[frame.recipientId] = "delivered";
-    }
-    const values = Object.values(message.receipts ?? {});
-    if (values.length > 0 && values.every((v) => v === "delivered")) {
+    if (!message.receipts || !message.receipts[frame.recipientId]) return;
+    message.receipts[frame.recipientId] = "delivered";
+    const values = Object.values(message.receipts);
+    if (values.every((v) => v === "delivered")) {
       message.state = "delivered";
       message.ackedAt = this.now();
-      this.clearAckTimer(message.id);
-    } else if (message.state === "pending") {
+    } else if (message.state === "queued") {
       message.state = "sent";
     }
     void this.storage.patchMessage(message.id, {
@@ -817,17 +574,29 @@ export class GroupManager {
     this.emitChange();
   }
 
-  private handleSystem(group: GroupRecord, frame: GroupSystemFrame): void {
+  private handleSystem(group: GroupRecord, frame: GroupSystemFrame, fromProfileId: string): void {
+    // Someone leaving says it themselves; nobody can say it for them.
+    if (frame.event !== "member-left" || frame.subjectId !== fromProfileId || frame.sender !== fromProfileId) return;
     if ((this.messages.get(group.id) ?? []).some((m) => m.id === frame.id)) return;
-    const message = this.systemMessage(group, frame.event, frame.subjectId, frame.text, frame.relaySeq);
+    const member = group.members.find((m) => m.profileId === fromProfileId);
+    if (!member || member.left) return;
+    member.left = true;
+    const text = `${member.nick} left`;
+    const message = this.systemMessage(group, frame.event, frame.subjectId, text, group.relaySeq, this.authorTime(frame.ts));
     message.id = frame.id;
-    message.ts = this.now();
-    group.relaySeq = Math.max(group.relaySeq, frame.relaySeq);
-    group.lastMessageAt = message.ts;
-    group.lastPreview = frame.text;
+    // They are no longer waited for: a message nobody else is missing counts as delivered.
+    for (const sent of this.messages.get(group.id) ?? []) {
+      if (sent.direction === "out" && sent.receipts && sent.receipts[fromProfileId] === "pending") {
+        delete sent.receipts[fromProfileId];
+        if (Object.values(sent.receipts).every((v) => v === "delivered")) sent.state = "delivered";
+        void this.storage.patchMessage(sent.id, { receipts: sent.receipts, state: sent.state });
+      }
+    }
+    group.lastMessageAt = Math.max(group.lastMessageAt, message.ts);
+    group.lastPreview = text;
     group.unread = this.active === group.id ? 0 : group.unread + 1;
-    if (frame.event === "group-ended") group.state = "ended";
     this.upsertMessage(message);
+    void this.saveGroup(group);
     void this.saveMessage(message, group);
     this.emitChange();
   }
@@ -881,8 +650,7 @@ export class GroupManager {
       ts: now,
       typing: true,
     };
-    if (group.hostId === this.profile.id) this.broadcast(group, frame);
-    else this.sendToProfile(group.hostId, frame);
+    this.broadcast(group, frame);
   }
 
   async setActive(groupId: string | null): Promise<void> {
@@ -903,67 +671,74 @@ export class GroupManager {
     await this.storage.patchGroup(groupId, { draft });
   }
 
-  /** Host observed a member's channel open again. */
+  /** A member's link opened: send them what of mine they have not acknowledged. */
   handlePeerOpen(profileId: string): void {
-    for (const key of [...this.offlineNotified]) {
-      if (key.endsWith(`:${profileId}`)) this.offlineNotified.delete(key);
-    }
     for (const group of this.groups.values()) {
-      if (group.hostId === this.profile.id) continue;
-      if (group.hostId === profileId && group.state === "unavailable") {
-        group.state = "active";
-        void this.saveGroup(group);
-        this.emitChange();
+      if (group.state !== "active" || !this.isMember(group, profileId)) continue;
+      for (const message of this.messages.get(group.id) ?? []) {
+        if (message.direction !== "out" || message.system) continue;
+        if (message.receipts?.[profileId] === "pending") this.deliver(group, message, profileId);
       }
     }
   }
 
-  /** Host or member channel closed. */
-  handlePeerClose(profileId: string): void {
-    for (const group of this.groups.values()) {
-      if (group.hostId === this.profile.id && group.state === "active") {
-        if (!this.isMember(group, profileId)) continue;
-        const key = `${group.id}:${profileId}`;
-        if (this.offlineNotified.has(key)) continue;
-        this.offlineNotified.add(key);
-        const member = group.members.find((m) => m.profileId === profileId);
-        void this.emitSystem(group, "member-left", profileId, `${member?.nick ?? "A member"} left`);
-      } else if (group.hostId === profileId && group.state === "active") {
-        group.state = "unavailable";
-        void this.saveGroup(group);
-        this.emitChange();
-      }
-    }
-  }
+  /** A member's link closed. Nothing waits on it: what they miss goes out when they are back. */
+  handlePeerClose(_profileId: string): void {}
 
-  /** Host intentionally leaves: tell members before the channels close. */
-  async endHostedGroups(reason = "host left"): Promise<void> {
-    for (const group of this.groups.values()) {
-      if (group.hostId !== this.profile.id || group.state !== "active") continue;
-      await this.emitSystem(group, "group-ended", this.profile.id, `${this.profile.nick} ended the group (${reason})`);
-      group.state = "ended";
-      await this.saveGroup(group);
-    }
-    this.emitChange();
-  }
-
+  /**
+   * Remove the chat, which leaves the group: the others are told, and a small record stays so
+   * that nobody who catches this device up can bring the group back.
+   */
   async clearGroup(groupId: string): Promise<void> {
-    const list = this.messages.get(groupId) ?? [];
-    for (const message of list) this.clearAckTimer(message.id);
+    const group = this.groups.get(groupId);
+    if (group && group.state === "active") {
+      this.broadcast(group, {
+        v: 1,
+        kind: "group-system",
+        room: this.room,
+        conversationId: groupId,
+        sender: this.profile.id,
+        via: this.profile.id,
+        id: `gsys-member-left-${groupId}-${this.profile.id}`,
+        ts: this.now(),
+        relaySeq: group.relaySeq,
+        event: "member-left",
+        subjectId: this.profile.id,
+        text: `${this.profile.nick} left`,
+      });
+    }
     const typing = this.typingTimers.get(groupId);
     if (typing) {
       for (const timer of typing.values()) clearTimeout(timer);
       this.typingTimers.delete(groupId);
     }
     await this.storage.clearConversation(groupId);
-    this.groups.delete(groupId);
+    if (group) {
+      const left: GroupRecord = {
+        id: group.id,
+        room: group.room,
+        name: "",
+        hostId: this.profile.id,
+        members: [{ profileId: this.profile.id, nick: this.profile.nick, avatar: "" }],
+        createdAt: group.createdAt,
+        relaySeq: 0,
+        state: "left",
+        lastMessageAt: 0,
+        lastPreview: "",
+        unread: 0,
+        draft: "",
+      };
+      this.groups.set(groupId, left);
+      await this.saveGroup(left);
+    } else {
+      this.groups.delete(groupId);
+    }
     this.messages.delete(groupId);
     if (this.active === groupId) this.active = null;
     this.emitChange();
   }
 
   async clearAll(): Promise<void> {
-    for (const id of this.ackTimers.keys()) this.clearAckTimer(id);
     for (const typing of this.typingTimers.values()) {
       for (const timer of typing.values()) clearTimeout(timer);
     }
@@ -975,7 +750,6 @@ export class GroupManager {
   }
 
   dispose(): void {
-    for (const id of this.ackTimers.keys()) this.clearAckTimer(id);
     for (const typing of this.typingTimers.values()) {
       for (const timer of typing.values()) clearTimeout(timer);
     }

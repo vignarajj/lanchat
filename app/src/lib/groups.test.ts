@@ -66,6 +66,7 @@ function mesh(
   const peers: Peer[] = [];
   const slowPeer = options.slowPeer ?? -1;
   let blocked = false;
+  const offline = new Set<number>();
   // throttlePeer: a link that drains, but slower than the author sends.
   let throttleTick = 0;
 
@@ -75,11 +76,11 @@ function mesh(
   for (let i = 0; i < count; i++) {
     const storage = new MemoryChatStorage();
     const transport = {
-      isOpen: () => true,
+      isOpen: (peerId: string) => !offline.has(i) && !offline.has(Number(peerId.slice(1))),
       send: (peerId: string, data: string | ArrayBuffer) => {
         const target = Number(peerId.slice(1));
         const targetPeer = peers[target];
-        if (!targetPeer) return false;
+        if (!targetPeer || offline.has(i) || offline.has(target)) return false;
         if (typeof data === "string") {
           targetPeer.groups.receive(peerIdFor(i), data);
           targetPeer.files.receive(peerIdFor(i), data);
@@ -115,7 +116,6 @@ function mesh(
       room: "ABC234",
       transport,
       now: () => Date.now(),
-      ackTimeoutMs: 200,
       typingTtlMs: 50,
     });
     const files = new GroupFileManager({
@@ -135,32 +135,41 @@ function mesh(
   return {
     peers,
     profiles,
+    setOffline: (index: number, away: boolean) => { if (away) offline.add(index); else offline.delete(index); },
     blockSlow: () => { blocked = true; },
     unblockSlow: () => { blocked = false; },
   };
 }
 
 describe("GroupManager", () => {
-  it("creates a 3-peer group with immutable membership and host badge", async () => {
+  it("makes a group of three that every member has, with the maker only as the one who started it", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Weekend", ["profile-1", "profile-2"]);
     expect(group.members.map((m) => m.profileId)).toEqual(["profile-0", "profile-1", "profile-2"]);
     expect(group.hostId).toBe("profile-0");
     await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
     await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
-    expect(peers[1]!.groups.getGroup(group.id)?.hostId).toBe("profile-0");
+    expect(peers[1]!.groups.getGroup(group.id)?.state).toBe("active");
     expect(peers[2]!.groups.getMessages(group.id).length).toBe(1); // created system event
   });
 
-  it("rejects groups smaller than 3 or larger than 5", async () => {
-    const { peers } = mesh(6);
-    await expect(peers[0]!.groups.createGroup("too small", ["profile-1"])).rejects.toThrow("2–4");
-    await expect(
-      peers[0]!.groups.createGroup("too big", ["profile-1", "profile-2", "profile-3", "profile-4", "profile-5"]),
-    ).rejects.toThrow("2–4");
+  it("takes one other person, and refuses only the 101st member, in words that name no number", async () => {
+    const { peers } = mesh(101);
+    const pair = await peers[0]!.groups.createGroup("Two", ["profile-1"]);
+    expect(pair.members.length).toBe(2);
+    await expect(peers[0]!.groups.createGroup("Nobody", [])).rejects.toThrow("at least one other");
+    const others = Array.from({ length: 99 }, (_, i) => `profile-${i + 1}`);
+    const full = await peers[0]!.groups.createGroup("Everyone", others);
+    expect(full.members.length).toBe(100);
+    await waitFor(() => peers[99]!.groups.getGroup(full.id) !== undefined);
+    const tooMany = [...others, "profile-100"];
+    const refusal = await peers[0]!.groups.createGroup("One more", tooMany).catch((e: Error) => e);
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toBe("This group can't take more people.");
+    expect((refusal as Error).message).not.toMatch(/\d/);
   });
 
-  it("relays 100 messages from every peer with host sequencing and no duplicates", async () => {
+  it("sends 100 messages from every peer straight to the others, with no duplicates and no relay", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Load", ["profile-1", "profile-2"]);
     for (let i = 0; i < peers.length; i++) {
@@ -178,34 +187,35 @@ describe("GroupManager", () => {
     for (const peer of peers) {
       const messages = peer.groups.getMessages(group.id).filter((m) => !m.system);
       expect(new Set(messages.map((m) => m.id)).size).toBe(300);
-      const relaySeqs = messages.map((m) => m.relaySeq).filter((n): n is number => n !== undefined);
-      expect(new Set(relaySeqs).size).toBe(300);
-      expect(Math.min(...relaySeqs)).toBe(1);
-      expect(Math.max(...relaySeqs)).toBe(300);
+      // What one person wrote stays in the order they wrote it.
+      for (let i = 0; i < peers.length; i++) {
+        const own = messages.filter((m) => m.authorId === `profile-${i}`).map((m) => m.text);
+        expect(own).toEqual(Array.from({ length: 100 }, (_, n) => `p${i}-${n}`));
+      }
     }
   }, 20_000);
 
-  it("relays stickers from a member through the host to everyone", async () => {
+  it("sends stickers from a member to everyone", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Stickers", ["profile-1", "profile-2"]);
     await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
     const custom = { pack: "custom", id: "mine-1", data: "data:image/png;base64,iVBORw0KGgo=" };
     const fromMember = await peers[1]!.groups.sendSticker(group.id, custom);
-    const fromHost = await peers[0]!.groups.sendSticker(group.id, { pack: "faces", id: "happy" });
+    const fromMaker = await peers[0]!.groups.sendSticker(group.id, { pack: "faces", id: "happy" });
     await waitFor(() =>
       peers.every((peer) => peer.groups.getMessages(group.id).filter((m) => m.sticker).length === 2),
     );
     for (const peer of peers) {
       const byId = new Map(peer.groups.getMessages(group.id).map((m) => [m.id, m]));
       expect(byId.get(fromMember.id)?.sticker).toEqual(custom);
-      expect(byId.get(fromHost.id)?.sticker).toEqual({ pack: "faces", id: "happy" });
+      expect(byId.get(fromMaker.id)?.sticker).toEqual({ pack: "faces", id: "happy" });
       expect(byId.get(fromMember.id)?.text).toBe("");
     }
     expect(peers[2]!.groups.getGroup(group.id)?.lastPreview).toBe("Sticker");
     await expect(peers[1]!.groups.sendSticker(group.id, { pack: "custom", id: "x" })).rejects.toThrow("invalid sticker");
   });
 
-  it("relays link cards from a member through the host to everyone", async () => {
+  it("sends link cards from a member to everyone", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Links", ["profile-1", "profile-2"]);
     await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
@@ -218,40 +228,69 @@ describe("GroupManager", () => {
     await expect(peers[1]!.groups.sendText(group.id, "x", { link: { url: "ftp://example.org/" } })).rejects.toThrow("invalid link card");
   });
 
-  it("tracks per-recipient delivery, never host-only delivery", async () => {
+  it("tracks delivery for each recipient", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Receipts", ["profile-1", "profile-2"]);
     const message = await peers[1]!.groups.sendText(group.id, "hello group");
     await waitFor(() => peers[1]!.groups.getMessages(group.id).find((m) => m.id === message.id)?.state === "delivered");
     const stored = peers[1]!.groups.getMessages(group.id).find((m) => m.id === message.id)!;
     expect(stored.receipts).toEqual({ "profile-0": "delivered", "profile-2": "delivered" });
-    const hostCopy = peers[0]!.groups.getMessages(group.id).find((m) => m.id === message.id)!;
-    expect(hostCopy.receipts?.["profile-2"]).toBe("delivered");
   });
 
-  it("marks the group unavailable on host loss and active again on host return", async () => {
-    const { peers } = mesh(3);
-    const group = await peers[0]!.groups.createGroup("Host loss", ["profile-1", "profile-2"]);
-    peers[1]!.groups.handlePeerClose("profile-0");
-    expect(peers[1]!.groups.getGroup(group.id)?.state).toBe("unavailable");
-    peers[1]!.groups.handlePeerOpen("profile-0");
+  it("carries on when the one who made the group is away, and brings them up to date when they are back", async () => {
+    const { peers, setOffline } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("No relay", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    setOffline(0, true);
+    const hi = await peers[1]!.groups.sendText(group.id, "while you were gone");
+    await waitFor(() => peers[2]!.groups.getMessages(group.id).some((m) => m.id === hi.id));
     expect(peers[1]!.groups.getGroup(group.id)?.state).toBe("active");
+    // Two of three have it: sent, not yet delivered to everyone.
+    expect(peers[1]!.groups.getMessages(group.id).find((m) => m.id === hi.id)?.state).toBe("sent");
+    expect(peers[0]!.groups.getMessages(group.id).some((m) => m.id === hi.id)).toBe(false);
+
+    setOffline(0, false);
+    peers[1]!.groups.handlePeerOpen("profile-0");
+    await waitFor(() => peers[0]!.groups.getMessages(group.id).some((m) => m.id === hi.id));
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).find((m) => m.id === hi.id)?.state === "delivered");
   });
 
-  it("ends the group for members when the host leaves intentionally", async () => {
-    const { peers } = mesh(3);
-    const group = await peers[0]!.groups.createGroup("Ending", ["profile-1", "profile-2"]);
-    await peers[0]!.groups.endHostedGroups("test");
-    await waitFor(() => peers[1]!.groups.getGroup(group.id)?.state === "ended");
-    expect(peers[2]!.groups.getGroup(group.id)?.state).toBe("ended");
-    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.system && /ended/.test(m.text))).toBe(true);
+  it("keeps a message for a group where nobody is connected, until someone is", async () => {
+    const { peers, setOffline } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Alone", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    setOffline(0, true);
+    const note = await peers[0]!.groups.sendText(group.id, "anyone?");
+    expect(peers[0]!.groups.getMessages(group.id).find((m) => m.id === note.id)?.state).toBe("queued");
+    setOffline(0, false);
+    peers[0]!.groups.handlePeerOpen("profile-1");
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).some((m) => m.id === note.id));
+    expect(peers[0]!.groups.getMessages(group.id).find((m) => m.id === note.id)?.state).toBe("sent");
+    peers[0]!.groups.handlePeerOpen("profile-2");
+    await waitFor(() => peers[0]!.groups.getMessages(group.id).find((m) => m.id === note.id)?.state === "delivered");
   });
 
-  it("keeps a hosted group across a refresh of the same room, and ends it on any other load", async () => {
+  it("puts a late message where its author wrote it, and ignores a time that cannot be right", async () => {
+    const { peers } = mesh(2);
+    const group = await peers[0]!.groups.createGroup("Clocks", ["profile-1"]);
+    await peers[1]!.groups.sendText(group.id, "now");
+    const frame = (id: string, ts: number) =>
+      JSON.stringify({ v: 1, kind: "group-msg", room: "ABC234", conversationId: group.id, sender: "profile-0", via: "profile-0", id, ts, seq: 50, relaySeq: 9, text: id });
+    const longAgo = Date.now() - 3_600_000;
+    peers[1]!.groups.receive("p0", frame("an hour old", longAgo));
+    peers[1]!.groups.receive("p0", frame("from the future", Date.now() + 86_400_000));
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).some((m) => m.id === "from the future"));
+    const messages = peers[1]!.groups.getMessages(group.id);
+    expect(messages.find((m) => m.id === "an hour old")!.ts).toBe(longAgo);
+    expect(messages.findIndex((m) => m.id === "an hour old")).toBeLessThan(messages.findIndex((m) => m.text === "now"));
+    expect(messages.find((m) => m.id === "from the future")!.ts).toBeLessThan(Date.now() + 5_000);
+  });
+
+  it("starts again from stored groups, making an old 'unavailable' one active and leaving ended ones ended", async () => {
     const { peers } = mesh(3);
-    const host = peers[0]!;
-    const group = await host.groups.createGroup("Refresh", ["profile-1", "profile-2"]);
-    await host.groups.sendText(group.id, "before");
+    const maker = peers[0]!;
+    const group = await maker.groups.createGroup("Refresh", ["profile-1", "profile-2"]);
+    await maker.groups.sendText(group.id, "before");
     const transport = {
       isOpen: () => true,
       send: () => true,
@@ -262,22 +301,22 @@ describe("GroupManager", () => {
       waitForDrain: () => Promise.resolve(),
       maxMessageSize: () => 0,
     };
-    const load = async (room: string, resumeHosted: boolean) => {
-      const manager = new GroupManager({ storage: host.storage, profile: host.profile, room, transport, resumeHosted });
+    const load = async () => {
+      const manager = new GroupManager({ storage: maker.storage, profile: maker.profile, room: group.room, transport });
       await manager.init();
       return manager;
     };
+    expect((await load()).getGroup(group.id)?.state).toBe("active");
+    expect((await load()).getMessages(group.id).some((m) => m.text === "before")).toBe(true);
 
-    const refreshed = await load(group.room, true);
-    expect(refreshed.getGroup(group.id)?.state).toBe("active");
-    expect(refreshed.getMessages(group.id).some((m) => m.text === "before")).toBe(true);
+    await maker.storage.putGroup({ ...(await maker.storage.getGroup(group.id))!, state: "unavailable" });
+    expect((await load()).getGroup(group.id)?.state).toBe("active");
 
-    expect((await load(group.room, false)).getGroup(group.id)?.state).toBe("ended");
-    // Once over, a later refresh does not bring it back.
-    expect((await load(group.room, true)).getGroup(group.id)?.state).toBe("ended");
+    await maker.storage.putGroup({ ...(await maker.storage.getGroup(group.id))!, state: "ended" });
+    expect((await load()).getGroup(group.id)?.state).toBe("ended");
   });
 
-  it("relays typing without persisting it", async () => {
+  it("shows typing to everyone without storing it", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Typing", ["profile-1", "profile-2"]);
     peers[1]!.groups.notifyTyping(group.id);
@@ -286,7 +325,7 @@ describe("GroupManager", () => {
     expect(peers[2]!.storage.messages.size).toBe(1); // only the created event
   });
 
-  it("exports group records/messages and clears them with the group", async () => {
+  it("exports group records and messages", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Export", ["profile-1", "profile-2"]);
     await peers[1]!.groups.sendText(group.id, "export me");
@@ -294,33 +333,48 @@ describe("GroupManager", () => {
     const exported = await peers[1]!.storage.exportData();
     expect(exported.groups.map((g) => g.id)).toContain(group.id);
     expect(exported.messages.some((m) => m.text === "export me")).toBe(true);
-    await peers[1]!.groups.clearGroup(group.id);
-    expect(peers[1]!.groups.getGroup(group.id)).toBeUndefined();
-    expect(await peers[1]!.storage.listMessages(group.id)).toEqual([]);
-    expect(await peers[1]!.storage.getGroup(group.id)).toBeUndefined();
   });
 
-  it("drops outsider and forged-membership payloads", async () => {
+  it("leaves the group when the chat is removed: the others are told, and it does not come back", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Leaving", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    const sent = await peers[0]!.groups.sendText(group.id, "before leaving");
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).find((m) => m.id === sent.id)?.state === "delivered");
+    await peers[1]!.groups.clearGroup(group.id);
+    // Gone from the list and from storage, but a small record keeps it from returning.
+    expect(peers[1]!.groups.listGroups().map((g) => g.id)).not.toContain(group.id);
+    expect(await peers[1]!.storage.listMessages(group.id)).toEqual([]);
+    expect((await peers[1]!.storage.getGroup(group.id))?.state).toBe("left");
+    await waitFor(() => peers[0]!.groups.getMessages(group.id).some((m) => m.system && m.text === "P1 left"));
+    expect(peers[0]!.groups.getGroup(group.id)?.members.find((m) => m.profileId === "profile-1")?.left).toBe(true);
+    // Nothing more is waited for from them.
+    const later = await peers[0]!.groups.sendText(group.id, "after they left");
+    await waitFor(() => peers[0]!.groups.getMessages(group.id).find((m) => m.id === later.id)?.state === "delivered");
+    expect(peers[1]!.groups.getMessages(group.id)).toEqual([]);
+    // The group's own invite, sent again, is ignored.
+    peers[1]!.groups.receive("p0", JSON.stringify({
+      v: 1, kind: "group-invite", room: "ABC234", conversationId: group.id, sender: "profile-0", via: "profile-0",
+      id: `invite-${group.id}`, ts: 1, name: "Leaving", hostId: "profile-0", createdAt: 1,
+      members: group.members,
+    }));
+    expect(peers[1]!.groups.listGroups().map((g) => g.id)).not.toContain(group.id);
+  });
+
+  it("drops outsider, forged and passed-on payloads", async () => {
     const { peers } = mesh(4);
     const group = await peers[0]!.groups.createGroup("Closed", ["profile-1", "profile-2"]);
-    const outsider = peers[3]!;
-    // Outsider fabricates a group message with itself as author.
-    const frame = JSON.stringify({
-      v: 1,
-      kind: "group-msg",
-      room: "ABC234",
-      conversationId: group.id,
-      sender: "profile-3",
-      via: "profile-3",
-      id: "fake",
-      ts: Date.now(),
-      seq: 0,
-      relaySeq: 0,
-      text: "intrude",
-    });
-    peers[1]!.groups.receive("p3", frame);
-    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.id === "fake")).toBe(false);
-    void outsider;
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    const base = { v: 1, room: "ABC234", conversationId: group.id, ts: Date.now(), seq: 0, relaySeq: 0 };
+    // Someone outside the group, with themselves as author.
+    peers[1]!.groups.receive("p3", JSON.stringify({ ...base, kind: "group-msg", sender: "profile-3", via: "profile-3", id: "fake", text: "intrude" }));
+    // A member speaking for another member.
+    peers[1]!.groups.receive("p0", JSON.stringify({ ...base, kind: "group-msg", sender: "profile-2", via: "profile-0", id: "forged", text: "not me" }));
+    // A member saying that another member left.
+    peers[1]!.groups.receive("p0", JSON.stringify({ ...base, kind: "group-system", sender: "profile-0", via: "profile-0", id: "gone", event: "member-left", subjectId: "profile-2", text: "P2 left" }));
+    const messages = peers[1]!.groups.getMessages(group.id);
+    expect(messages.some((m) => ["fake", "forged", "gone"].includes(m.id))).toBe(false);
+    expect(peers[1]!.groups.getGroup(group.id)?.members.find((m) => m.profileId === "profile-2")?.left).toBeUndefined();
   });
 });
 

@@ -85,20 +85,22 @@ export interface GroupMember {
   profileId: string;
   nick: string;
   avatar: string;
+  /** They left the group: nobody waits for them any more. */
+  left?: boolean;
 }
 
-export type GroupState = "active" | "unavailable" | "ended";
+export type GroupState = "active" | "unavailable" | "ended" | "left";
 
 export interface GroupRecord {
   id: string;
   room: string;
   name: string;
-  /** Creator/relay host. Loss of this browser session ends the group. */
+  /** Who made the group. Nothing depends on them being here. */
   hostId: string;
-  /** Immutable membership snapshot (3–5 including host). */
+  /** Membership as it was when the group was made, minus those who have left. */
   members: GroupMember[];
   createdAt: number;
-  /** Host-assigned relay sequence high-water mark. */
+  /** Counter every member moves forward past what they have seen; it orders a person's own messages. */
   relaySeq: number;
   state: GroupState;
   lastMessageAt: number;

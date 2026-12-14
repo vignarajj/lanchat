@@ -446,9 +446,7 @@
         typing = false;
       } else {
         messages = session.groupManager?.getMessages(activeId) ?? [];
-        online =
-          group.state === "active" &&
-          (group.hostId === session.profile.id || session.isProfileOnline(group.hostId));
+        online = group.state === "active" && group.members.some((m) => m.profileId !== session.profile.id && !m.left && session.isProfileOnline(m.profileId));
         typing = (session.groupManager?.typingNames(activeId).length ?? 0) > 0;
         void refreshFiles(activeId);
       }
@@ -634,12 +632,9 @@
   }
 
   function askLeave(): void {
-    const hosting = groups.some((g) => g.hostId === session.profile.id && g.state === "active");
     confirm = {
       title: `Leave room ${view.room}?`,
-      body: hosting
-        ? "Groups you host will end for everyone. Your chat history stays in this browser."
-        : "You can rejoin with the same code. Your chat history stays in this browser.",
+      body: "You can rejoin with the same code. Your chat history stays in this browser. Your groups carry on without you in the room.",
       label: "Leave room",
       action: leave,
     };
@@ -1348,7 +1343,7 @@
         {:else if tab === "groups"}
           <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
             <div class="flex items-start justify-between gap-4">
-              {@render pageHeader("Groups", "Small groups of 3–5, hosted by whoever creates them.")}
+              {@render pageHeader("Groups", "Chat with several people at once. A group carries on when anyone is away.")}
               <button
                 class="btn btn-primary shrink-0"
                 onclick={() => (showGroupCreate = true)}

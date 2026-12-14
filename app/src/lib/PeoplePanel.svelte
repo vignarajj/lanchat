@@ -144,8 +144,8 @@
     </div>
     <button
       class="btn btn-primary shrink-0"
-      disabled={onlineCount < 2}
-      title={onlineCount < 2 ? "Groups need at least 2 other people online" : "Create a group"}
+      disabled={onlineCount < 1}
+      title={onlineCount < 1 ? "Groups need someone else online" : "Create a group"}
       onclick={onnewgroup}
     >
       <Icon name="groups" size={16} /> New group
