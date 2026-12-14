@@ -20,7 +20,7 @@ await check("health", async () => {
   const res = await fetch(`${base}/health`);
   if (!res.ok) throw new Error(`status ${res.status}`);
   const body = await res.json();
-  if (!body.ok || !body.version || body.protocol !== 2) throw new Error(JSON.stringify(body));
+  if (!body.ok || !body.version || body.protocol !== 3) throw new Error(JSON.stringify(body));
 });
 
 let assetPath = "";
