@@ -52,6 +52,9 @@ const cert = readFileSync(path.join(certDir, "cert.pem"));
 
 const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
+// Open signaling sockets allowed per address. The default suits a LAN; one machine running many
+// test browsers needs more.
+const maxSocketsPerIp = Number(process.env.MAX_SOCKETS_PER_IP) || 0;
 
 let adminStore: AdminStore;
 try {
@@ -89,6 +92,7 @@ const running = await startServer(store, {
   port,
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   roomDiscovery,
+  ...(maxSocketsPerIp ? { maxConnectionsPerIp: maxSocketsPerIp } : {}),
   admin: { auth, log: (line) => console.log(`[lanchat] ${line}`) },
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];

@@ -90,6 +90,10 @@ order. Phases 1 and 2 could ship alone; 3 to 5 ship together.
 - Record: signaling frames per join, time until every link is open, memory per tab, and time for
   one message to reach everyone.
 - Repeat with a real phone and the computer, to count the addresses each offers.
+- **Measured so far** (`node scripts/load-peers.mjs 5`, headless Chrome on one computer): about 3.3
+  signaling frames per link, so a newcomer to a room of 100 sends about 330, past the 120 the
+  server accepts in 10 seconds. Runs above 5 wait for Phase 2, which raises the room limit; the
+  script is the check for it.
 - **Success:** numbers written into this file, and a go or no-go on 100.
 - **Not yet:** raising any limit in the shipped app.
 
