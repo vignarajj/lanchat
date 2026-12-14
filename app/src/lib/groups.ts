@@ -21,12 +21,14 @@ import {
   encodeFrame,
   parseLinkCard,
   parseSticker,
+  GROUP_HAVE_MAX,
   GROUP_MEMBERS_MAX,
   validRich, validText,
   type Frame,
   type LinkCard,
   type Sticker,
   type GroupAckFrame,
+  type GroupHaveFrame,
   type GroupInviteFrame,
   type GroupMessageFrame,
   type GroupSystemFrame,
@@ -444,8 +446,8 @@ export class GroupManager {
     if (!this.isMember(group, peerProfileId)) return;
     switch (frame.kind) {
       case "group-msg":
-        // Each member speaks for themselves; a copy passed on by someone else is not taken.
-        if (frame.sender === peerProfileId && frame.sender !== this.profile.id) this.handleMessage(group, frame);
+        // From its author, or passed on by another member who has it (see handleHave).
+        if (this.isMember(group, frame.sender) && frame.sender !== this.profile.id) this.handleMessage(group, frame);
         break;
       case "group-ack":
         if (frame.recipientId === peerProfileId) this.handleAck(group, frame);
@@ -456,6 +458,9 @@ export class GroupManager {
         break;
       case "group-system":
         this.handleSystem(group, frame, peerProfileId);
+        break;
+      case "group-have":
+        this.handleHave(group, frame, peerProfileId);
         break;
       default:
         break;
@@ -493,6 +498,8 @@ export class GroupManager {
     this.messages.set(group.id, [system]);
     void this.saveGroup(group);
     void this.saveMessage(system, group);
+    // A group we were not told of until now: ask to be brought up to date.
+    this.sendHave(group, frame.sender);
     this.emitChange();
   }
 
@@ -580,14 +587,19 @@ export class GroupManager {
     if ((this.messages.get(group.id) ?? []).some((m) => m.id === frame.id)) return;
     const member = group.members.find((m) => m.profileId === fromProfileId);
     if (!member || member.left) return;
+    this.markLeft(group, member, frame.id, this.authorTime(frame.ts));
+  }
+
+  /** Note that a member left the group: say so in the chat, and stop waiting for them. */
+  private markLeft(group: GroupRecord, member: GroupMember, id: string, ts: number): void {
     member.left = true;
     const text = `${member.nick} left`;
-    const message = this.systemMessage(group, frame.event, frame.subjectId, text, group.relaySeq, this.authorTime(frame.ts));
-    message.id = frame.id;
-    // They are no longer waited for: a message nobody else is missing counts as delivered.
+    const message = this.systemMessage(group, "member-left", member.profileId, text, group.relaySeq, ts);
+    message.id = id;
+    // A message nobody else is missing counts as delivered.
     for (const sent of this.messages.get(group.id) ?? []) {
-      if (sent.direction === "out" && sent.receipts && sent.receipts[fromProfileId] === "pending") {
-        delete sent.receipts[fromProfileId];
+      if (sent.direction === "out" && sent.receipts && sent.receipts[member.profileId] === "pending") {
+        delete sent.receipts[member.profileId];
         if (Object.values(sent.receipts).every((v) => v === "delivered")) sent.state = "delivered";
         void this.storage.patchMessage(sent.id, { receipts: sent.receipts, state: sent.state });
       }
@@ -671,14 +683,57 @@ export class GroupManager {
     await this.storage.patchGroup(groupId, { draft });
   }
 
-  /** A member's link opened: send them what of mine they have not acknowledged. */
+  /**
+   * A member's link opened: send them what of mine they have not acknowledged, the group itself
+   * in case they never got it, and what I hold of it, so each can send the other what is missing.
+   */
   handlePeerOpen(profileId: string): void {
     for (const group of this.groups.values()) {
       if (group.state !== "active" || !this.isMember(group, profileId)) continue;
+      const member = group.members.find((m) => m.profileId === profileId);
+      if (member?.left) continue;
       for (const message of this.messages.get(group.id) ?? []) {
         if (message.direction !== "out" || message.system) continue;
         if (message.receipts?.[profileId] === "pending") this.deliver(group, message, profileId);
       }
+      this.sendToProfile(profileId, this.inviteFrame(group));
+      this.sendHave(group, profileId);
+    }
+  }
+
+  /** The latest messages worth sending, oldest first. */
+  private latest(groupId: string): MessageRecord[] {
+    return this.getMessages(groupId).filter((m) => !m.system).slice(-GROUP_HAVE_MAX);
+  }
+
+  private sendHave(group: GroupRecord, profileId: string): void {
+    this.sendToProfile(profileId, {
+      v: 1,
+      kind: "group-have",
+      room: this.room,
+      conversationId: group.id,
+      sender: this.profile.id,
+      via: this.profile.id,
+      id: randomId(),
+      ts: this.now(),
+      have: this.latest(group.id).map((m) => m.id),
+      left: group.members.filter((m) => m.left).map((m) => m.profileId),
+    });
+  }
+
+  /** A member says what they hold: note who left, and send what they lack. */
+  private handleHave(group: GroupRecord, frame: GroupHaveFrame, fromProfileId: string): void {
+    if (frame.sender !== fromProfileId) return;
+    for (const profileId of frame.left) {
+      if (profileId === this.profile.id) continue;
+      const member = group.members.find((m) => m.profileId === profileId);
+      if (member && !member.left) this.markLeft(group, member, `gsys-member-left-${group.id}-${profileId}`, this.now());
+    }
+    const has = new Set(frame.have);
+    for (const message of this.latest(group.id)) {
+      if (has.has(message.id) || (message.authorId ?? message.senderId) === fromProfileId) continue;
+      // Sent as it was written: the author's id, time and counter, and mine as the one passing it on.
+      if (!this.sendToProfile(fromProfileId, this.messageFrame(group, message))) break;
     }
   }
 

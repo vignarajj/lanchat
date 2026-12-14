@@ -8,6 +8,8 @@ export const PAYLOAD_VERSION = 1;
 export const MAX_TEXT_BYTES = 8 * 1024;
 /** Most people in one group, the maker included. Checked when a group is made, not shown. */
 export const GROUP_MEMBERS_MAX = 100;
+/** Most messages of one group a member lists, and sends, when catching another up. */
+export const GROUP_HAVE_MAX = 500;
 /** Formatting markup that may ride along with a message's text. */
 export const MAX_RICH_BYTES = 16 * 1024;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -318,6 +320,16 @@ export interface GroupSystemFrame extends GroupFrameBase {
   text: string;
 }
 
+/**
+ * What a member holds of a group, said when two members connect: the ids of its latest messages
+ * and who it knows has left. The other member sends back what is missing.
+ */
+export interface GroupHaveFrame extends GroupFrameBase {
+  kind: "group-have";
+  have: string[];
+  left: string[];
+}
+
 export interface GroupFileOfferFrame extends GroupFrameBase {
   kind: "group-file-offer";
   authorId: string;
@@ -381,6 +393,7 @@ export type GroupFrame =
   | GroupAckFrame
   | GroupTypingFrame
   | GroupSystemFrame
+  | GroupHaveFrame
   | GroupFileOfferFrame
   | GroupFileAcceptFrame
   | GroupFileDeclineFrame
@@ -702,6 +715,17 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.subjectId !== "string" || typeof o.text !== "string") return null;
       if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq)) return null;
       return o as unknown as GroupSystemFrame;
+    case "group-have": {
+      if (typeof o.via !== "string" || o.via.length === 0) return null;
+      const ids = (value: unknown, max: number): string[] | null =>
+        Array.isArray(value) && value.length <= max && value.every((v) => typeof v === "string" && v.length > 0 && v.length <= 64)
+          ? (value as string[])
+          : null;
+      const have = ids(o.have, GROUP_HAVE_MAX);
+      const left = ids(o.left, GROUP_MEMBERS_MAX);
+      if (!have || !left) return null;
+      return { ...(o as unknown as GroupHaveFrame), have, left };
+    }
     case "group-file-offer": {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.authorId !== "string" || typeof o.name !== "string" || typeof o.fileType !== "string") {
