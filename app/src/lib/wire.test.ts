@@ -14,6 +14,7 @@ import {
   textBytes,
   validOfferShape,
   validText,
+  validMessageText,
   type MessageFrame,
 } from "./wire.ts";
 
@@ -23,12 +24,14 @@ describe("wire validation", () => {
     expect(conversationIdFor("a", "b")).not.toBe(conversationIdFor("a", "c"));
   });
 
-  it("enforces the 8 KiB UTF-8 text bound", () => {
+  it("bounds the text of one frame, and of a whole message, in UTF-8 bytes", () => {
     expect(textBytes("😀")).toBe(4);
-    expect(validText("a".repeat(8192))).toBe(true);
-    expect(validText("a".repeat(8193))).toBe(false);
-    expect(validText("😀".repeat(2048))).toBe(true);
-    expect(validText("😀".repeat(2049))).toBe(false);
+    expect(validText("a".repeat(32 * 1024))).toBe(true);
+    expect(validText("a".repeat(32 * 1024 + 1))).toBe(false);
+    expect(validText("😀".repeat(8192))).toBe(true);
+    expect(validText("😀".repeat(8193))).toBe(false);
+    expect(validMessageText("a".repeat(1024 * 1024))).toBe(true);
+    expect(validMessageText("a".repeat(1024 * 1024 + 1))).toBe(false);
   });
 
   it("sanitizes filenames without trusting paths or extensions", () => {
@@ -70,7 +73,12 @@ describe("wire validation", () => {
     expect(decodeFrame(encodeFrame(msg))).toEqual(msg);
     expect(decodeFrame("{")).toBeNull();
     expect(decodeFrame(JSON.stringify({ ...msg, v: 2 }))).toBeNull();
-    expect(decodeFrame(JSON.stringify({ ...msg, text: "x".repeat(8193) }))).toBeNull();
+    expect(decodeFrame(JSON.stringify({ ...msg, text: "x".repeat(32 * 1024 + 1) }))).toBeNull();
+    // A piece of a longer message is a piece: which, of how many, within bounds.
+    expect(decodeFrame(JSON.stringify({ ...msg, part: { i: 0, n: 3 } }))?.kind).toBe("msg");
+    for (const part of [{ i: 3, n: 3 }, { i: 0, n: 1 }, { i: -1, n: 3 }, { i: 0, n: 5000 }, { i: "0", n: 3 }]) {
+      expect(decodeFrame(JSON.stringify({ ...msg, part }))).toBeNull();
+    }
     expect(decodeFrame(JSON.stringify({ ...msg, seq: -1 }))).toBeNull();
     expect(decodeFrame(JSON.stringify({ ...msg, kind: "file-offer" }))).toBeNull();
     expect(

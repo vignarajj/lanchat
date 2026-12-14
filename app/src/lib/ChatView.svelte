@@ -22,7 +22,7 @@
   import { codeBlocks } from "./code-blocks.ts";
   import { codeHtml } from "./code.ts";
   import { pasteFile } from "./long-paste.ts";
-  import { validRich, validText } from "./wire.ts";
+  import { validMessageText, validRich } from "./wire.ts";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
   import { now } from "./today.svelte.ts";
@@ -488,9 +488,10 @@
   function submit(): void {
     const value = text;
     if (value.trim().length === 0 || !canWrite) return;
-    const formatted = html ?? undefined;
+    // Formatting on a very long message is left off rather than refusing the message.
+    const formatted = html !== null && validRich(html) ? html : undefined;
     // Checked here so that what was typed is not lost to a refusal.
-    if (!validText(value) || (formatted !== undefined && !validRich(formatted))) {
+    if (!validMessageText(value)) {
       tooLong = true;
       return;
     }
@@ -1008,7 +1009,7 @@
       </div>
     {/if}
     {#if tooLong}
-      <p class="mb-2 text-xs text-bad" role="alert">Too long to send. Shorten it or send it in parts.</p>
+      <p class="mb-2 text-xs text-bad" role="alert">That message is too big to send. Send it in parts.</p>
     {/if}
     <div class="composer relative rounded-2xl border border-line-strong bg-surface-1 focus-within:border-ink-faint">
         <Composer

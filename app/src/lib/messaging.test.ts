@@ -283,10 +283,21 @@ describe("Messenger", () => {
     expect((await h.sa.getMessage(message.id))?.state).toBe("queued");
   });
 
-  it("rejects empty and oversized text before creating records", async () => {
+  it("rejects empty text and text past the quiet cap before creating records", async () => {
     const h = await harness();
     await expect(h.a.sendText(h.convA, "   ")).rejects.toThrow("empty");
-    await expect(h.a.sendText(h.convA, "x".repeat(8193))).rejects.toThrow("8 KiB");
+    await expect(h.a.sendText(h.convA, "x".repeat(1024 * 1024 + 1))).rejects.toThrow("too big");
     expect(h.a.getMessages(h.convA)).toEqual([]);
+  });
+
+  it("sends a very long message in pieces and shows it whole at the other end, once", async () => {
+    const h = await harness();
+    const long = Array.from({ length: 40_000 }, (_, i) => `line ${i} 😀 é`).join("\n"); // ~900 KB, many pieces
+    const sent = await h.a.sendText(h.convA, long);
+    await waitFor(() => h.b.getMessages(h.convB).some((m) => m.text.length === long.length));
+    await waitFor(() => h.a.getMessages(h.convA).find((m) => m.id === sent.id)?.state === "delivered");
+    const received = h.b.getMessages(h.convB).filter((m) => m.id === sent.id);
+    expect(received.length).toBe(1);
+    expect(received[0]!.text).toBe(long);
   });
 });

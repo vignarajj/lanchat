@@ -228,6 +228,19 @@ describe("GroupManager", () => {
     await expect(peers[1]!.groups.sendText(group.id, "x", { link: { url: "ftp://example.org/" } })).rejects.toThrow("invalid link card");
   });
 
+  it("sends a very long message in pieces and shows it whole to every member, once", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Long", ["profile-1", "profile-2"]);
+    const long = Array.from({ length: 30_000 }, (_, i) => `row ${i} 😀`).join("\n");
+    const sent = await peers[1]!.groups.sendText(group.id, long);
+    await waitFor(() => peers[1]!.groups.getMessages(group.id).find((m) => m.id === sent.id)?.state === "delivered");
+    for (const i of [0, 2]) {
+      const got = peers[i]!.groups.getMessages(group.id).filter((m) => m.id === sent.id);
+      expect(got.length).toBe(1);
+      expect(got[0]!.text).toBe(long);
+    }
+  });
+
   it("tracks delivery for each recipient", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Receipts", ["profile-1", "profile-2"]);

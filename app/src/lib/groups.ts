@@ -16,6 +16,7 @@ import type {
   MessageRecord,
 } from "./storage.ts";
 import { byMessageOrder } from "./idb-storage.ts";
+import { PieceAssembler, pieceFrames } from "./pieces.ts";
 import {
   decodeFrame,
   encodeFrame,
@@ -23,7 +24,7 @@ import {
   parseSticker,
   GROUP_HAVE_MAX,
   GROUP_MEMBERS_MAX,
-  validRich, validText,
+  validMessageText, validRich,
   type Frame,
   type LinkCard,
   type Sticker,
@@ -94,6 +95,7 @@ export class GroupManager {
   private active: string | null = null;
   private typingTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
   private typingSentAt = new Map<string, number>();
+  private readonly pieces = new PieceAssembler<GroupMessageFrame>(() => this.now());
 
   constructor(options: GroupManagerOptions) {
     this.storage = options.storage;
@@ -175,6 +177,13 @@ export class GroupManager {
 
   private sendToProfile(profileId: string, frame: Frame): boolean {
     return this.sendEncoded(profileId, encodeFrame(frame));
+  }
+
+  /** Send every frame of a message (one, or a piece each for a long one) to one member. */
+  private sendEncodedAll(profileId: string, encoded: string[]): boolean {
+    let ok = true;
+    for (const frame of encoded) ok = ok && this.sendEncoded(profileId, frame);
+    return ok;
   }
 
   private sendEncoded(profileId: string, encoded: string): boolean {
@@ -342,7 +351,7 @@ export class GroupManager {
       if (!clean) throw new Error("invalid link card");
       link = clean;
     }
-    if (!validText(text)) throw new Error("message is too long");
+    if (!validMessageText(text)) throw new Error("That message is too big to send.");
     if (rich !== undefined && !validRich(rich)) throw new Error("message formatting is too large");
     const now = this.now();
     group.relaySeq += 1;
@@ -390,17 +399,23 @@ export class GroupManager {
     };
   }
 
+  /** The frames a message goes out in: one, or a piece each when it is long. */
+  private messageFrames(group: GroupRecord, message: MessageRecord, via = this.profile.id): string[] {
+    const frame = this.messageFrame(group, message, via);
+    return pieceFrames(frame, ({ rich: _r, link: _l, ...plain }) => plain).map((f) => encodeFrame(f));
+  }
+
   /**
    * Send one of my messages to every member who has not acknowledged it and is connected now.
    * A member who is away is tried again when their link opens.
    */
   private deliver(group: GroupRecord, message: MessageRecord, onlyProfileId?: string): void {
     if (!message.receipts) return;
-    const encoded = encodeFrame(this.messageFrame(group, message));
+    const encoded = this.messageFrames(group, message);
     let reached = false;
     for (const [profileId, receipt] of Object.entries(message.receipts)) {
       if (receipt === "delivered" || (onlyProfileId !== undefined && profileId !== onlyProfileId)) continue;
-      if (this.sendEncoded(profileId, encoded)) reached = true;
+      if (this.sendEncodedAll(profileId, encoded)) reached = true;
     }
     if (reached && message.state === "queued") {
       message.state = "sent";
@@ -447,7 +462,12 @@ export class GroupManager {
     switch (frame.kind) {
       case "group-msg":
         // From its author, or passed on by another member who has it (see handleHave).
-        if (this.isMember(group, frame.sender) && frame.sender !== this.profile.id) this.handleMessage(group, frame);
+        if (this.isMember(group, frame.sender) && frame.sender !== this.profile.id) {
+          // Pieces of one message are put together per sender of the pieces, so two members passing
+          // on the same message never mix.
+          const whole = this.pieces.add(`${peerProfileId}|${frame.sender}`, frame);
+          if (whole) this.handleMessage(group, whole);
+        }
         break;
       case "group-ack":
         if (frame.recipientId === peerProfileId) this.handleAck(group, frame);
@@ -733,7 +753,7 @@ export class GroupManager {
     for (const message of this.latest(group.id)) {
       if (has.has(message.id) || (message.authorId ?? message.senderId) === fromProfileId) continue;
       // Sent as it was written: the author's id, time and counter, and mine as the one passing it on.
-      if (!this.sendToProfile(fromProfileId, this.messageFrame(group, message))) break;
+      if (!this.sendEncodedAll(fromProfileId, this.messageFrames(group, message))) break;
     }
   }
 

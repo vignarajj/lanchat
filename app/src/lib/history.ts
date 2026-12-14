@@ -36,7 +36,7 @@ import {
   sanitizeFileName,
   validSha256,
   validStickerData,
-  validText,
+  validMessageText,
   validTimer,
   validRich,
 } from "./wire.ts";
@@ -156,7 +156,7 @@ function cleanMessage(o: unknown): MessageRecord | null {
   // Disappearing messages and their tombstones never move.
   if (o.ttl !== undefined || o.expired !== undefined || o.expiresAt !== undefined) return null;
   if (o.direction !== "in" && o.direction !== "out") return null;
-  if (!count(o.seq) || !time(o.ts) || !validText(o.text) || !MESSAGE_STATES.has(o.state as MessageState)) return null;
+  if (!count(o.seq) || !time(o.ts) || !validMessageText(o.text) || !MESSAGE_STATES.has(o.state as MessageState)) return null;
   const message: MessageRecord = {
     id: o.id,
     conversationId: o.conversationId,

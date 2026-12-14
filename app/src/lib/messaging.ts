@@ -28,6 +28,7 @@ import type { Profile } from "./profile.ts";
 import { randomId } from "./profile.ts";
 import type { ChatStorage, Conversation, MessageRecord } from "./storage.ts";
 import { byMessageOrder } from "./idb-storage.ts";
+import { PieceAssembler, pieceFrames } from "./pieces.ts";
 import {
   conversationIdFor,
   decodeFrame,
@@ -35,7 +36,7 @@ import {
   parseLinkCard,
   parseSticker,
   disappearLabel,
-  validRich, validText,
+  validMessageText, validRich,
   validTimer,
   validTtl,
   type AckFrame,
@@ -129,6 +130,7 @@ export class Messenger {
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private sweepAt = Number.POSITIVE_INFINITY;
   private disposed = false;
+  private readonly pieces = new PieceAssembler<MessageFrame>(() => this.now());
 
   constructor(options: MessengerOptions) {
     this.storage = options.storage;
@@ -295,7 +297,7 @@ export class Messenger {
       if (!clean) throw new Error("invalid link card");
       link = clean;
     }
-    if (!validText(text)) throw new Error("message exceeds 8 KiB");
+    if (!validMessageText(text)) throw new Error("That message is too big to send.");
     if (rich !== undefined && !validRich(rich)) throw new Error("message formatting is too large");
     const peerId = this.profileToPeer.get(conversation.peerId);
     const online = peerId !== undefined && this.transport.isOpen(peerId);
@@ -444,7 +446,10 @@ export class Messenger {
       ...(message.ttl ? { ttl: message.ttl } : {}),
       ...(message.timer !== undefined ? { timer: message.timer, timerVersion: message.timerVersion } : {}),
     };
-    const sent = peerId !== undefined && this.transport.isOpen(peerId) && this.transport.send(peerId, encodeFrame(frame));
+    // A long message goes in pieces; the first carries the extras, the rest only what identifies it.
+    const frames = pieceFrames(frame, ({ rich: _r, link: _l, ttl: _t, ...plain }) => plain);
+    let sent = peerId !== undefined && this.transport.isOpen(peerId);
+    for (const piece of frames) sent = sent && this.transport.send(peerId!, encodeFrame(piece));
     void this.markSent(message, sent);
   }
 
@@ -691,9 +696,11 @@ export class Messenger {
       return;
     }
     switch (frame.kind) {
-      case "msg":
-        void this.handleMessage(peer, frame);
+      case "msg": {
+        const whole = this.pieces.add(peer.profileId, frame);
+        if (whole) void this.handleMessage(peer, whole);
         break;
+      }
       case "ack":
         void this.handleAck(peer, frame);
         break;

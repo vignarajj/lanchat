@@ -5,7 +5,15 @@
 // Text is plain text; file bytes use a binary chunk frame with a JSON header.
 
 export const PAYLOAD_VERSION = 1;
-export const MAX_TEXT_BYTES = 8 * 1024;
+/** Text in one frame: a piece of a longer message, or a short message whole. */
+export const MAX_TEXT_BYTES = 32 * 1024;
+/**
+ * The longest message, whole. Nobody is told a number: it is far past what is typed or pasted,
+ * and a message beyond it is refused quietly when sending.
+ */
+export const MAX_MESSAGE_BYTES = 1024 * 1024;
+/** Most pieces one message may arrive in (a megabyte in pieces of at least a few hundred bytes). */
+export const MAX_PIECES = 4096;
 /** Most people in one group, the maker included. Checked when a group is made, not shown. */
 export const GROUP_MEMBERS_MAX = 100;
 /** Most messages of one group a member lists, and sends, when catching another up. */
@@ -184,6 +192,8 @@ export interface MessageFrame extends EnvelopeBase {
   link?: LinkCard;
   /** Formatting for `text` (rich.ts). Optional: older apps show the text. */
   rich?: string;
+  /** A long message goes in pieces: this is piece `i` of `n`, and `text` is only its part (pieces.ts). */
+  part?: { i: number; n: number };
   /** Disappearing message: deleted this long after delivery (0.5). */
   ttl?: number;
   /**
@@ -298,6 +308,7 @@ export interface GroupMessageFrame extends GroupFrameBase {
   sticker?: Sticker;
   link?: LinkCard;
   rich?: string;
+  part?: { i: number; n: number };
 }
 
 export interface GroupAckFrame extends GroupFrameBase {
@@ -486,6 +497,20 @@ export function validText(text: unknown): text is string {
   return typeof text === "string" && textBytes(text) <= MAX_TEXT_BYTES;
 }
 
+/** A whole message, as written and stored. */
+export function validMessageText(text: unknown): text is string {
+  return typeof text === "string" && textBytes(text) <= MAX_MESSAGE_BYTES;
+}
+
+/** Which piece of how many; null when it is not a sensible one. */
+function optionalPart(o: Record<string, unknown>): { i: number; n: number } | undefined | null {
+  if (o.part === undefined) return undefined;
+  const p = o.part;
+  if (!isObj(p) || !Number.isSafeInteger(p.i) || !Number.isSafeInteger(p.n)) return null;
+  const { i, n } = p as { i: number; n: number };
+  return n >= 2 && n <= MAX_PIECES && i >= 0 && i < n ? { i, n } : null;
+}
+
 /** Strips paths/control chars/HTML-significant noise; never trust extension. */
 export function sanitizeFileName(name: unknown): string {
   let n = typeof name === "string" ? name : "";
@@ -609,7 +634,11 @@ export function decodeFrame(data: string): Frame | null {
         }
         if (o.text !== "" || sticker || link || o.ttl !== undefined) return null;
       } else if (o.timerVersion !== undefined) return null;
+      const part = optionalPart(o);
+      if (part === null) return null;
+      if (part && (sticker || notice)) return null;
       const frame = { ...o } as unknown as MessageFrame;
+      if (part) frame.part = part;
       if (sticker) frame.sticker = sticker;
       else delete frame.sticker;
       if (link) frame.link = link;
@@ -693,7 +722,10 @@ export function decodeFrame(data: string): Frame | null {
         if (sticker === null) return null;
         const link = optionalLink(o);
         if (link === null) return null;
+        const part = optionalPart(o);
+        if (part === null || (part && sticker)) return null;
         const frame = { ...o } as unknown as GroupMessageFrame;
+        if (part) frame.part = part;
         if (sticker) frame.sticker = sticker;
         else delete frame.sticker;
         if (link) frame.link = link;
