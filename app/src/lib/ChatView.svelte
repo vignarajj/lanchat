@@ -616,7 +616,7 @@
     if (!file.groupRecipients) return "";
     const entries = Object.entries(file.groupRecipients);
     const complete = entries.filter(([, state]) => state === "complete").length;
-    return `${complete}/${entries.length} recipients complete`;
+    return `received by ${complete} of ${entries.length}`;
   }
 </script>
 
