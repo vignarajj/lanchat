@@ -191,3 +191,10 @@ Phases are sized to one working session each; A and B are the largest.
 
 Everything else I do without you, and each phase ends with a short report of what passed, what failed and
 what was not tested.
+
+## Status
+
+| Phase | Work item | Status | Evidence |
+|---|---|---|---|
+| A1 | Browser checks in the repo and in CI | Done | `e2e/` (12 checks, about 5 minutes, own port, data folder and Chrome per run); `pnpm e2e`; CI job `e2e`. Proof it bites: with group catch-up switched off the group check failed on the catch-up step and passed again on the real code. That proof also showed the first version of the group check was too weak, and it was strengthened. |
+| A2 | Dependency audit | Done | `pnpm audit` found 2 critical and 3 moderate, all through `vitest` 3 (a test tool; nothing shipped). Upgraded to `vitest` 4.1.12: 692 tests pass, `pnpm audit` and `pnpm audit --prod` report nothing. Monthly job in `.github/workflows/audit.yml`. |

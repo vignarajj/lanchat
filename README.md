@@ -47,6 +47,8 @@ pnpm app         # app dev server: https://localhost:5174 (same certs)
 pnpm test        # Vitest: server (room/signaling) + app (client state machines)
 pnpm typecheck   # tsc --noEmit (server)
 pnpm --filter @lanchat/app check   # svelte-check (app)
+pnpm --filter @lanchat/app build   # the browser checks use the built app
+pnpm e2e         # browser checks: real app, real server, headless Chrome, several people (see e2e/README.md)
 ```
 
 Open `https://localhost:5174` on the LAN machine and on any device that has

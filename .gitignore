@@ -9,6 +9,7 @@ certs/
 .spike-chrome/
 
 release/
+e2e-output/
 /data/
 
 .idea/

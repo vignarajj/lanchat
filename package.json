@@ -22,7 +22,8 @@
     "package": "node scripts/package.mjs",
     "licenses:report": "node scripts/licenses.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
-    "network:audit": "node scripts/network-audit.mjs"
+    "network:audit": "node scripts/network-audit.mjs",
+    "e2e": "node e2e/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
