@@ -1,7 +1,7 @@
 # Dependency and license inventory
 
-Generated 2026-12-08T11:49:18.287Z by `pnpm licenses:report`.
-Full machine-readable inventory: `docs/dependencies.json` (136 package-version entries).
+Generated 2026-12-15T09:49:28.317Z by `pnpm licenses:report`.
+Full machine-readable inventory: `docs/dependencies.json` (126 package-version entries).
 
 ## Direct dependencies
 
@@ -26,7 +26,7 @@ Full machine-readable inventory: `docs/dependencies.json` (136 package-version e
 | typescript | 5.9.3 | build/test | Apache-2.0 |
 | uqr | 0.1.3 | runtime | MIT |
 | vite | 7.3.8 | build/test | MIT |
-| vitest | 3.2.7 | build/test | MIT |
+| vitest | 4.1.12 | build/test | MIT |
 | ws | 8.23.1 | runtime | MIT |
 
 ## License families present
