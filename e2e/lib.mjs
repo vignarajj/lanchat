@@ -153,6 +153,8 @@ async function person(nick) {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   for (const domain of ["Runtime", "Log", "Page", "DOM"]) await call(`${domain}.enable`);
+  // E2E_SLOW=4 makes every page four times slower, to see how a check behaves on a slow machine.
+  if (Number(process.env.E2E_SLOW) > 1) await call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
 
   const me = {
     nick,
@@ -302,6 +304,8 @@ export async function directChat(p, nick) {
   await sleep(500);
   await p.press(`Message ${nick}`);
   await p.until(`!!document.querySelector('[contenteditable="true"]')`, `chat with ${nick}`);
+  // Sending needs the link to be open, and on a slow machine it opens a few seconds later.
+  await p.has("Online", 30000);
 }
 
 /** The creator makes a group of everyone ticked, from People. */
@@ -376,7 +380,6 @@ export async function run(name, scenario) {
   } catch (error) {
     failed = true;
     console.error(error?.stack ?? error);
-    for (const p of people) await p.shot(`failure-${p.nick}`).catch(() => {});
   } finally {
     const real = problems.filter((p) => !EXPECTED.test(p));
     if (real.length > 0) {
@@ -384,6 +387,8 @@ export async function run(name, scenario) {
       console.log("FAIL page problems:", JSON.stringify(real));
     }
     if (checks.some((c) => !c.ok)) failed = true;
+    // A failed check leaves a picture of every screen as it was.
+    if (failed) for (const p of people) await p.shot(`end-${p.nick}`).catch(() => {});
     if (checks.length === 0 && !failed) {
       failed = true;
       console.log("FAIL the test made no checks");

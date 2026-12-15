@@ -34,8 +34,10 @@ await run("group", async () => {
 
   // Ana comes back. Ben is gone, so what he said can reach her only through Cal.
   await ana.goto(`${origin()}/`);
-  await sleep(4000);
+  await ana.has("Invite with QR code", 40000);
+  await ana.press("People");
+  await ana.until(`/Cal\\s+Connected/.test(document.body.innerText)`, "linked to Cal", 40000);
   await openGroup(ana, "Crew");
-  check("the creator gets what Cal said", await ana.gets("still here"));
-  check("and what Ben said before he left, passed on by Cal", await ana.gets("last words from Ben", 15000));
+  check("the creator gets what Cal said", await ana.gets("still here", 30000));
+  check("and what Ben said before he left, passed on by Cal", await ana.gets("last words from Ben", 30000));
 });
