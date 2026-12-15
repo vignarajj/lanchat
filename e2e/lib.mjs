@@ -162,6 +162,31 @@ async function person(nick) {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   for (const domain of ["Runtime", "Log", "Page", "DOM"]) await call(`${domain}.enable`);
+  // Every frame that arrives on a data channel is noted (kind, who, when), so a check that fails
+  // because something never arrived can say whether it reached the page at all.
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const log = (window.__frames = []);
+      const t0 = Date.now();
+      const note = (how, dc) => dc.addEventListener("message", (e) => {
+        let kind = "binary", from = "", via = "";
+        if (typeof e.data === "string") { try { const f = JSON.parse(e.data); kind = f.kind; from = String(f.sender || "").slice(0, 5); via = String(f.via || "").slice(0, 5); } catch { kind = "text"; } }
+        log.push([Date.now() - t0, how, dc.label, kind, from, via]);
+        if (log.length > 400) log.shift();
+      });
+      const Native = window.RTCPeerConnection;
+      if (!Native) return;
+      window.RTCPeerConnection = function (...args) {
+        const pc = new Native(...args);
+        pc.addEventListener("datachannel", (e) => note("in", e.channel));
+        const create = pc.createDataChannel.bind(pc);
+        pc.createDataChannel = (...a) => { const dc = create(...a); note("out", dc); return dc; };
+        return pc;
+      };
+      window.RTCPeerConnection.prototype = Native.prototype;
+      Object.setPrototypeOf(window.RTCPeerConnection, Native);
+    })()`,
+  });
   // E2E_SLOW=4 makes every page four times slower, to see how a check behaves on a slow machine.
   if (Number(process.env.E2E_SLOW) > 1) await call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
 
@@ -399,7 +424,14 @@ export async function run(name, scenario) {
     }
     if (checks.some((c) => !c.ok)) failed = true;
     // A failed check leaves a picture of every screen as it was.
-    if (failed) for (const p of people) await p.shot(`end-${p.nick}`).catch(() => {});
+    if (failed) {
+      for (const p of people) await p.shot(`end-${p.nick}`).catch(() => {});
+      // What each page received on its data channels, newest last (frame kinds only, never text).
+      for (const p of people) {
+        const frames = await p.ev(`JSON.stringify((window.__frames || []).filter((f) => f[3] !== "binary").slice(-60))`).catch(() => "[]");
+        console.log(`frames received by ${p.nick} [ms since page start, in/out, channel, kind, sender, via]:\n${frames}`);
+      }
+    }
     if (checks.length === 0 && !failed) {
       failed = true;
       console.log("FAIL the test made no checks");
