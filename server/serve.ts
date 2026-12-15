@@ -3,7 +3,7 @@
 // are link previews (server/src/link-preview.ts), which LINK_PREVIEWS=off
 // switches off.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
 import { AdminAuth } from "./src/admin.ts";
 import { runAdminCli, writePidFile } from "./src/admin-cli.ts";
 import { AdminStore, AdminStoreError } from "./src/admin-store.ts";
+import { certificateStatus, certificateWarnings, type CertificateStatus } from "./src/certificate.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
@@ -47,8 +48,35 @@ try {
   throw error;
 }
 
-const key = readFileSync(path.join(certDir, "key.pem"));
-const cert = readFileSync(path.join(certDir, "cert.pem"));
+const certFiles = ["key.pem", "cert.pem", "ca.pem"].map((name) => path.join(certDir, name));
+const readCertificates = () => {
+  const key = readFileSync(certFiles[0]!);
+  const cert = readFileSync(certFiles[1]!);
+  // With a local authority (scripts/gen-certs.sh), devices are given the authority's certificate, so a
+  // renewed server certificate needs nothing done on them.
+  let trust: Buffer | undefined;
+  try {
+    trust = readFileSync(certFiles[2]!);
+  } catch {
+    trust = undefined;
+  }
+  return { key, cert, trust };
+};
+const { key, cert, trust } = readCertificates();
+const certStamp = () => certFiles.map((file) => { try { return statSync(file).mtimeMs; } catch { return 0; } }).join(",");
+let loadedStamp = certStamp();
+
+// How the certificate stands, against the addresses this computer has now. Recomputed when asked, not
+// stored, so the day count is never stale.
+let currentCert = cert;
+const lanNow = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i!.address);
+const certificate = (): CertificateStatus | undefined => {
+  try {
+    return certificateStatus(currentCert, lanNow());
+  } catch {
+    return undefined;
+  }
+};
 
 const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
@@ -89,11 +117,12 @@ const startedAt = Date.now();
 const running = await startServer(store, {
   key,
   cert,
+  ...(trust ? { trustCert: trust } : {}),
   port,
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   roomDiscovery,
   ...(maxSocketsPerIp ? { maxConnectionsPerIp: maxSocketsPerIp } : {}),
-  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`) },
+  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`), certificate },
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];
     if (url === "/health") {
@@ -111,6 +140,7 @@ const running = await startServer(store, {
           roomDiscovery,
           aiOrigins,
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+          certificate: certificate(),
         }),
       );
       return;
@@ -140,6 +170,36 @@ console.log(
     ? `[lanchat] admin passcode set; settings in ${dataDir}`
     : `[lanchat] no admin passcode yet: open https://localhost:${running.port} on this computer and choose Admin`,
 );
+
+const warnAboutCertificate = (): void => {
+  const status = certificate();
+  if (!status) return console.warn("[lanchat] the certificate could not be read");
+  for (const line of certificateWarnings(status)) console.warn(`[lanchat] ${line}`);
+};
+warnAboutCertificate();
+
+// A renewed certificate (scripts/gen-certs.sh --if-needed) is used for new connections without a
+// restart: on SIGHUP, and when the files change (checked every 10 minutes). People already connected
+// keep their connection.
+const reloadCertificate = (why: string): void => {
+  try {
+    const fresh = readCertificates();
+    running.setCertificate(fresh.key, fresh.cert, fresh.trust);
+    currentCert = fresh.cert;
+    loadedStamp = certStamp();
+    console.log(`[lanchat] certificate reloaded (${why})`);
+    warnAboutCertificate();
+  } catch (error) {
+    console.error(`[lanchat] certificate not reloaded, still using the old one: ${(error as Error).message}`);
+  }
+};
+process.on("SIGHUP", () => reloadCertificate("SIGHUP"));
+const certTimer = setInterval(() => {
+  if (certStamp() !== loadedStamp) reloadCertificate("files changed");
+}, Number(process.env.CERT_CHECK_MS) || 10 * 60 * 1000);
+certTimer.unref();
+// The expiry warning repeats daily, so a server that runs for months does not go quiet about it.
+setInterval(warnAboutCertificate, 24 * 60 * 60 * 1000).unref();
 
 const removePidFile = writePidFile(dataDir);
 

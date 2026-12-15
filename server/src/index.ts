@@ -255,6 +255,12 @@ export interface ServerOptions {
   /** PEM material produced by scripts/gen-certs.sh. */
   key: Buffer;
   cert: Buffer;
+  /**
+   * What /lanchat.crt hands out for a device to trust. With a local authority this is the authority's
+   * certificate, so it stays the same when the server certificate is renewed; absent, the server
+   * certificate itself.
+   */
+  trustCert?: Buffer;
   staticHandler?: (req: IncomingMessage, res: ServerResponse) => void;
   /** Overrides keep the heartbeat/sweep timers honest in fast tests. */
   heartbeatMs?: number;
@@ -286,6 +292,8 @@ export interface RunningServer {
   httpsServer: HttpsServer;
   port: number;
   stop: () => Promise<void>;
+  /** Starts using a renewed certificate for new connections; open ones are not cut. */
+  setCertificate: (key: Buffer, cert: Buffer, trustCert?: Buffer) => void;
 }
 
 let nextPeerId = 0;
@@ -295,12 +303,13 @@ const DISABLED_PREVIEWS = new LinkPreviewer({ enabled: false });
 export function startServer(store: RoomStore, options: ServerOptions): Promise<RunningServer> {
   return new Promise((resolve, reject) => {
     const staticHandler = options.staticHandler ?? serveStatic();
+    let trustCert = options.trustCert ?? options.cert;
     const httpsServer = createHttps({
       key: options.key,
       cert: options.cert,
     }, (req, res) => {
       if (isCertificateRequest(req)) {
-        sendCertificate(res, options.cert);
+        sendCertificate(res, trustCert);
         return;
       }
       if ((req.url ?? "/").split("?")[0] === LINK_PREVIEW_PATH) {
@@ -816,6 +825,10 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       resolve({
         httpsServer,
         port: address.port,
+        setCertificate: (key, cert, trust) => {
+          httpsServer.setSecureContext({ key, cert });
+          trustCert = trust ?? cert;
+        },
         stop: async () => {
           clearInterval(heartbeat);
           clearInterval(sweeper);

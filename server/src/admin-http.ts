@@ -3,6 +3,7 @@
 // an allowed origin, so another web page cannot make them for the person.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { CertificateStatus } from "./certificate.ts";
 import { networkInterfaces } from "node:os";
 import type { AdminAuth, AdminResult } from "./admin.ts";
 import type { Room, RoomChange, RoomStore } from "./rooms.ts";
@@ -21,6 +22,8 @@ export interface AdminHttpOptions {
   isLocal?: (req: IncomingMessage) => boolean;
   /** One line per sign-in problem; never the passcode. */
   log?: (line: string) => void;
+  /** How the server certificate stands, shown to the signed-in admin. */
+  certificate?: () => CertificateStatus | undefined;
 }
 
 const plain = (address: string): string => address.replace(/^::ffff:/, "").replace(/%.*$/, "");
@@ -179,7 +182,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       }
       if (path === "/admin/session" || path === ROOMS_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");
-        if (path === ROOMS_PATH) return reply(200, { rooms: ctx.rooms.adminRooms(), discovery: ctx.discovery });
+        if (path === ROOMS_PATH) return reply(200, { rooms: ctx.rooms.adminRooms(), discovery: ctx.discovery, certificate: ctx.certificate?.() });
         return reply(200, { ok: true });
       }
       throw new HttpError(404, "not-found", "no such address");

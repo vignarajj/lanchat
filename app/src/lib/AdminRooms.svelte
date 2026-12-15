@@ -4,6 +4,7 @@
   import { PASSCODE_MIN, ROOM_NAME_MAX, validPasscode } from "@protocol";
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
+  import { certificateNotice, type CertificateReport } from "./admin-certificate.ts";
   import Icon from "./Icon.svelte";
 
   interface AdminRoom {
@@ -17,6 +18,8 @@
 
   let rooms = $state<AdminRoom[] | null>(null);
   let discovery = $state(true);
+  let certificate = $state<CertificateReport | undefined>(undefined);
+  const certificateLines = $derived(certificateNotice(certificate));
   let error = $state("");
   let busy = $state(false);
   let openCode = $state("");
@@ -29,9 +32,10 @@
 
   async function load(): Promise<void> {
     try {
-      const answer = await admin.call<{ rooms: AdminRoom[]; discovery: boolean }>("/admin/rooms");
+      const answer = await admin.call<{ rooms: AdminRoom[]; discovery: boolean; certificate?: CertificateReport }>("/admin/rooms");
       rooms = answer.rooms;
       discovery = answer.discovery;
+      certificate = answer.certificate;
     } catch (failure) {
       error = adminErrorText(failure);
     }
@@ -98,6 +102,15 @@
 
 <section class="space-y-3" aria-label="Rooms">
   <h3 class="section-title">Rooms</h3>
+
+  {#if certificateLines.length > 0}
+    <div class="rounded-card border border-warn/40 bg-surface-1 p-3 text-sm" role="alert">
+      <p class="flex items-start gap-2 font-semibold text-warn"><Icon name="alert" size={18} /> {certificateLines[0]}</p>
+      {#each certificateLines.slice(1) as line (line)}
+        <p class="mt-1 pl-[26px] text-xs text-ink-dim">{line}</p>
+      {/each}
+    </div>
+  {/if}
 
   <form class="flex flex-wrap gap-2" onsubmit={add}>
     <input class="field min-w-0 flex-[2_1_9rem]" aria-label="New room name" placeholder="New room name" maxlength={ROOM_NAME_MAX} autocomplete="off" bind:value={newName} />
