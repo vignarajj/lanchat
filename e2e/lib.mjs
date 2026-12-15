@@ -168,12 +168,26 @@ async function person(nick) {
     source: `(() => {
       const log = (window.__frames = []);
       const t0 = Date.now();
-      const note = (how, dc) => dc.addEventListener("message", (e) => {
-        let kind = "binary", from = "", via = "";
-        if (typeof e.data === "string") { try { const f = JSON.parse(e.data); kind = f.kind; from = String(f.sender || "").slice(0, 5); via = String(f.via || "").slice(0, 5); } catch { kind = "text"; } }
-        log.push([Date.now() - t0, how, dc.label, kind, from, via]);
-        if (log.length > 400) log.shift();
-      });
+      let channels = 0;
+      const kindOf = (data) => {
+        if (typeof data !== "string") return ["binary", "", ""];
+        try { const f = JSON.parse(data); return [f.kind, String(f.sender || "").slice(0, 5), String(f.via || "").slice(0, 5)]; } catch { return ["text", "", ""]; }
+      };
+      const add = (entry) => { log.push(entry); if (log.length > 600) log.shift(); };
+      const note = (how, dc) => {
+        const id = ++channels;
+        dc.__id = id;
+        add([Date.now() - t0, how + "-open?", id, dc.readyState, "", ""]);
+        dc.addEventListener("open", () => add([Date.now() - t0, "open", id, "open", "", ""]));
+        dc.addEventListener("close", () => add([Date.now() - t0, "close", id, "closed", "", ""]));
+        dc.addEventListener("message", (e) => add([Date.now() - t0, "recv", id, ...kindOf(e.data)]));
+      };
+      const send = RTCDataChannel.prototype.send;
+      RTCDataChannel.prototype.send = function (data) {
+        const [kind, from, via] = kindOf(data);
+        add([Date.now() - t0, "send:" + this.readyState, this.__id || 0, kind, from, via]);
+        return send.call(this, data);
+      };
       const Native = window.RTCPeerConnection;
       if (!Native) return;
       window.RTCPeerConnection = function (...args) {
@@ -428,8 +442,8 @@ export async function run(name, scenario) {
       for (const p of people) await p.shot(`end-${p.nick}`).catch(() => {});
       // What each page received on its data channels, newest last (frame kinds only, never text).
       for (const p of people) {
-        const frames = await p.ev(`JSON.stringify((window.__frames || []).filter((f) => f[3] !== "binary").slice(-60))`).catch(() => "[]");
-        console.log(`frames received by ${p.nick} [ms since page start, in/out, channel, kind, sender, via]:\n${frames}`);
+        const frames = await p.ev(`JSON.stringify((window.__frames || []).filter((f) => f[3] !== "binary" && f[3] !== "typing" && !/^group-(typing|ack)$/.test(f[3])).slice(-90).map((f) => f.join(" ")))`).catch(() => "[]");
+        console.log(`data-channel log of ${p.nick} [ms, event, channel#, kind or state, sender, via]:\n${JSON.parse(frames).join("\n")}`);
       }
     }
     if (checks.length === 0 && !failed) {
