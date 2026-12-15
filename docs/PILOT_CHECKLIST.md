@@ -6,7 +6,7 @@ Use with `docs/OPERATOR_RUNBOOK.md`. Do not start until
 ## Before the session
 
 - [ ] Supported browser/OS recorded for every device (Chrome first).
-- [ ] `certs/cert.pem` trusted on every device; no browser warning.
+- [ ] `certs/ca.pem` trusted on every device; no browser warning.
 - [ ] Host firewall allows the chosen HTTPS port (default 8443).
 - [ ] Same scheme/hostname/port used for every device and every session.
 - [ ] WAN disconnected or explicitly documented as an accepted exception.

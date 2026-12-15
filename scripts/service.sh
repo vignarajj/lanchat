@@ -119,7 +119,7 @@ case "${1:-}" in
       exit 1
     fi
     echo "It starts at login and restarts itself if it stops."
-    [ "$kind" = systemd ] && echo "To start it at boot with nobody logged in: sudo loginctl enable-linger $USER"
+    if [ "$kind" = systemd ]; then echo "To start it at boot with nobody logged in: sudo loginctl enable-linger $USER"; fi
     ;;
   status)
     if [ "$kind" = launchd ]; then launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -E "state =|pid =|last exit|runs =" || echo "not installed"

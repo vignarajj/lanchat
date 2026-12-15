@@ -15,7 +15,7 @@ prove (plan §0.2–0.4). Budget ~45–60 minutes with a second person if handy.
 
 ```sh
 pnpm install
-pnpm gen:certs        # writes certs/key.pem + certs/cert.pem (30 days, SAN = LAN IPs)
+pnpm gen:certs        # writes certs/ca.pem (install on devices) + certs/cert.pem + key.pem (SAN = LAN IPs)
 pnpm dev              # prints https://localhost:8443 + the LAN URL(s)
 ```
 
@@ -23,13 +23,13 @@ pnpm dev              # prints https://localhost:8443 + the LAN URL(s)
 
 The browser must not nag; plan gates on trusted HTTPS, not click-through.
 
-- **macOS**: double-click `certs/cert.pem` → Keychain (System) → Certificate
-  "lanchat-spike" → Trust → "Always Trust". Chrome follows system keychain.
-- **iOS/iPadOS**: AirDrop `cert.pem` → tap → Install Profile →
+- **macOS**: double-click `certs/ca.pem` → Keychain (System) → Certificate
+  "LAN Chat local authority" → Trust → "Always Trust". Chrome follows system keychain.
+- **iOS/iPadOS**: AirDrop `ca.pem` → tap → Install Profile →
   Settings → General → About → Certificate Trust Settings → enable for root.
-- **Android**: Settings → Security → Install certificate (CA) → `cert.pem`.
+- **Android**: Settings → Security → Install certificate (CA) → `ca.pem`.
   Note: user-installed CAs are honored by Chrome, not by every app — fine here.
-- **Windows**: double-click `cert.pem` → Install Certificate → Local Machine →
+- **Windows**: double-click `ca.pem` → Install Certificate → Local Machine →
   Trusted Root Certification Authorities.
 - **Linux/ChromeOS**: chrome://settings/certificates → Authorities → Import.
 
@@ -94,7 +94,7 @@ Record yes/no + notes for each:
 - Move every `phase0-evidence-*.json` into `results/` (gitignored, shared
   separately) and hand them to me — I'll compile the Phase 0 report and
   updated estimates (plan §12 handback).
-- `certs/` never gets committed. Cert expiry 30 days; regenerate after.
+- `certs/` never gets committed. The server certificate lasts a year and renews with `pnpm gen:certs --if-needed`; devices keep trusting `ca.pem` (see docs/SERVER_OPERATIONS.md).
 
 ## Stop criteria (from the plan — no silent workarounds)
 

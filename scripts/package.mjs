@@ -36,6 +36,7 @@ for (const entry of [
   "app/dist",
   "app/package.json",
   "scripts/gen-certs.sh",
+  "scripts/backup.mjs",
   "scripts/run-server.sh",
   "scripts/service.sh",
   "scripts/verify-bundle.mjs",

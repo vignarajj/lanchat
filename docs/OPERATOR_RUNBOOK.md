@@ -40,7 +40,7 @@ Environment overrides:
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8443` | HTTPS/WSS listen port |
-| `CERT_DIR` | `./certs` | Directory containing `key.pem` and `cert.pem` |
+| `CERT_DIR` | `./certs` | Directory containing `key.pem` and `cert.pem` (and `ca.pem`, see section 3) |
 | `STATIC_DIR` | `./app/dist` | Built frontend |
 | `DATA_DIR` | `./data` | Where the admin's settings and the rooms are kept (0.9). See "Admin" below |
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
@@ -110,9 +110,11 @@ rejection.
 
 ## 3. Certificates and firewall
 
-- `scripts/gen-certs.sh` creates a 30-day self-signed CA/server certificate
-  with SANs for localhost and current LAN IPv4 addresses.
-- Install `certs/cert.pem` as a trusted CA on every pilot device. See
+- `scripts/gen-certs.sh` creates a local authority (10 years) and a server certificate signed by it
+  (1 year) with SANs for localhost and current LAN IPv4 addresses. `--if-needed` renews only the server
+  certificate, and only when it ends within 30 days or an address is missing; devices need nothing.
+  The server warns in its log, `/health` and the admin screen. Details: `docs/SERVER_OPERATIONS.md`.
+- Install `certs/ca.pem` as a trusted CA on every pilot device. See
   `docs/PHASE_0_RUNBOOK.md` for macOS, Android, iOS, Windows and Linux steps.
 - The server also serves the certificate at `/lanchat.crt` (the public
   certificate blocks only, never the key). In the app, Invite with QR code →
@@ -135,8 +137,9 @@ rejection.
 what the admin set: the passcode and room passcodes as hashes; each room's
 code, name and controls, and the ids and nicknames of its members; the app name
 and logo; the file size limit. Messages and files never reach the server, so
-none are in it. Back it up together with `certs/`, with the server stopped or
-by copying the file (it is replaced in one step, never half written). If the
+none are in it. Back it up together with `certs/` using
+`node scripts/backup.mjs create` (safe while the server runs; see `docs/SERVER_OPERATIONS.md`,
+which also covers running as a service). If the
 file is damaged the server says so and does not start: restore it, or reset.
 
 ### In each browser

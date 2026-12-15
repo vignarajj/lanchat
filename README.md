@@ -40,7 +40,7 @@ scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
 
 ```sh
 pnpm install
-pnpm gen:certs   # certs/ (gitignored), 30-day self-signed, SAN covers LAN IPs
+pnpm gen:certs   # certs/ (gitignored): a local authority (10 years) + server certificate (1 year), SAN covers LAN IPs
 pnpm dev         # signaling + spike: https://localhost:8443 (+ LAN URL printed)
 pnpm admin status   # the 6-digit admin passcode: status | set-passcode | reset
 pnpm app         # app dev server: https://localhost:5174 (same certs)
@@ -52,7 +52,7 @@ pnpm e2e         # browser checks: real app, real server, headless Chrome, sever
 ```
 
 Open `https://localhost:5174` on the LAN machine and on any device that has
-installed the CA (`certs/cert.pem` — per-OS steps in `docs/PHASE_0_RUNBOOK.md`).
+installed the CA (`certs/ca.pem` — per-OS steps in `docs/PHASE_0_RUNBOOK.md`).
 Pick the same 6-character room code on both ends; the roster and live channel
 states show up immediately. Start a DM from People, exchange messages, and
 use the paperclip to offer a file (the receiver must accept).
