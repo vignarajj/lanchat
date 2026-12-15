@@ -119,6 +119,8 @@ export class Messenger {
   private messages = new Map<string, MessageRecord[]>();
   private peers = new Map<string, RemotePeer>();
   private profileToPeer = new Map<string, string>();
+  /** Links on which we have already answered a hello with our own (see handleHello). */
+  private greeted = new Set<string>();
   private ackTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private typingSentAt = new Map<string, number>();
@@ -723,10 +725,20 @@ export class Messenger {
       this.events.onNotice?.(`duplicate profile identity rejected: ${frame.nick}`);
       return;
     }
+    // Our own hello goes out the moment our channel opens. If the other side's channel is not yet
+    // open at that moment, it arrives and is thrown away, and that side then drops everything we
+    // send (it does not know who we are). A hello from them proves their channel is open, so we
+    // answer the first one on each link: one of our hellos then always gets through.
+    if (!this.greeted.has(peerId)) {
+      this.greeted.add(peerId);
+      this.announce(peerId);
+    }
     const previous = this.peers.get(peerId);
     if (previous && previous.profileId !== frame.sender) {
       this.profileToPeer.delete(previous.profileId);
     }
+    const unchanged =
+      previous?.profileId === frame.sender && previous.nick === frame.nick && previous.avatar === frame.avatar;
     const peer: RemotePeer = {
       peerId,
       profileId: frame.sender,
@@ -735,6 +747,8 @@ export class Messenger {
     };
     this.peers.set(peerId, peer);
     this.profileToPeer.set(peer.profileId, peerId);
+    // The same hello again (the answer to ours, or a repeat): nothing has changed, nothing to redo.
+    if (unchanged) return;
     // Keep existing conversation metadata fresh after a rename/reconnect.
     const conversationId = conversationIdFor(this.profile.id, peer.profileId);
     const conversation = this.conversations.get(conversationId);
@@ -969,6 +983,7 @@ export class Messenger {
   }
 
   handlePeerClose(peerId: string): void {
+    this.greeted.delete(peerId);
     const peer = this.peers.get(peerId);
     if (!peer) return;
     this.peers.delete(peerId);

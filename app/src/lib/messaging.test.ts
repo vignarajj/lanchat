@@ -301,3 +301,82 @@ describe("Messenger", () => {
     expect(received[0]!.text).toBe(long);
   });
 });
+
+describe("the hello exchange", () => {
+  /** Two messengers whose links can lose the first hello one of them sends. */
+  function pair(loseFirstHelloFrom?: "pA" | "pB") {
+    const readyA: string[] = [];
+    const readyB: string[] = [];
+    const sent = { A: [] as string[], B: [] as string[] };
+    let lost = false;
+    let a!: Messenger;
+    let b!: Messenger;
+    const wire = (from: "pA" | "pB", log: string[], target: () => Messenger) => ({
+      isOpen: () => true,
+      send: (_peer: string, data: string): boolean => {
+        const kind = decodeFrame(data)?.kind;
+        log.push(kind ?? "?");
+        if (kind === "hello" && loseFirstHelloFrom === from && !lost) {
+          lost = true;
+          return true; // sent, and never seen: it reached a channel that was not open yet
+        }
+        target().receive(from, data);
+        return true;
+      },
+    });
+    a = new Messenger({ storage: new MemoryChatStorage(), profile: alice, room: "ABC234", transport: wire("pA", sent.A, () => b), events: { onPeerReady: (p) => readyA.push(p.profileId) } });
+    b = new Messenger({ storage: new MemoryChatStorage(), profile: bob, room: "ABC234", transport: wire("pB", sent.B, () => a), events: { onPeerReady: (p) => readyB.push(p.profileId) } });
+    return { a, b, readyA, readyB, sent };
+  }
+
+  it("makes up for a hello that arrived before the other side's channel was open", () => {
+    // Alice's hello is lost. Bob's reaches her, and she answers it.
+    const { a, b, readyA, readyB } = pair("pA");
+    a.announce("pB");
+    expect(b.getPeer("pA")).toBeUndefined();
+    b.announce("pA");
+    expect(b.getPeer("pA")?.profileId).toBe(alice.id);
+    expect(a.getPeer("pB")?.profileId).toBe(bob.id);
+    expect(readyA).toEqual([bob.id]);
+    expect(readyB).toEqual([alice.id]);
+  });
+
+  it("does the same when it is Bob's hello that is lost", () => {
+    const { a, b } = pair("pB");
+    b.announce("pA");
+    a.announce("pB");
+    expect(a.getPeer("pB")?.profileId).toBe(bob.id);
+    expect(b.getPeer("pA")?.profileId).toBe(alice.id);
+  });
+
+  it("settles after a few hellos and tells the app once, when nothing is lost", () => {
+    const { a, b, readyA, readyB, sent } = pair();
+    a.announce("pB");
+    b.announce("pA");
+    expect(readyA).toEqual([bob.id]);
+    expect(readyB).toEqual([alice.id]);
+    expect(sent.A.filter((k) => k === "hello").length).toBeLessThanOrEqual(2);
+    expect(sent.B.filter((k) => k === "hello").length).toBeLessThanOrEqual(2);
+  });
+
+  it("still passes on a changed name, which is not a repeat", () => {
+    const { a, b, readyB } = pair();
+    a.announce("pB");
+    b.announce("pA");
+    a.profile = { ...alice, nick: "Alicia" };
+    a.announce("pB");
+    expect(b.getPeer("pA")?.nick).toBe("Alicia");
+    expect(readyB).toEqual([alice.id, alice.id]);
+  });
+
+  it("answers again on a new link to the same person", () => {
+    const { a, b, sent } = pair();
+    a.announce("pB");
+    b.announce("pA");
+    const before = sent.A.filter((k) => k === "hello").length;
+    a.handlePeerClose("pB");
+    b.handlePeerClose("pA");
+    b.announce("pA");
+    expect(sent.A.filter((k) => k === "hello").length).toBeGreaterThan(before);
+  });
+});
