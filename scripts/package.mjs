@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const version = JSON.parse(readFileSync(path.join(root, "app", "package.json"), "utf8")).version;
+const protocol = Number(/PROTOCOL_VERSION\s*=\s*(\d+)/.exec(readFileSync(path.join(root, "server", "src", "protocol.ts"), "utf8"))?.[1]);
+if (!protocol) throw new Error("could not read PROTOCOL_VERSION");
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).toString().trim();
 const releaseRoot = path.join(root, "release");
 const bundle = path.join(releaseRoot, `lanchat-${version}`);
@@ -34,6 +36,8 @@ for (const entry of [
   "app/dist",
   "app/package.json",
   "scripts/gen-certs.sh",
+  "scripts/run-server.sh",
+  "scripts/service.sh",
   "scripts/verify-bundle.mjs",
   "docs",
   "results",
@@ -62,7 +66,7 @@ cpSync(path.join(root, "server", "node_modules", "ws"), path.join(bundle, "node_
 });
 writeFileSync(
   path.join(bundle, "BUILD.json"),
-  `${JSON.stringify({ version, gitSha: sha, protocol: 2, builtAt: new Date().toISOString() }, null, 2)}\n`,
+  `${JSON.stringify({ version, gitSha: sha, protocol, builtAt: new Date().toISOString() }, null, 2)}\n`,
 );
 execFileSync("tar", ["-czf", `${bundle}.tar.gz`, "-C", releaseRoot, path.basename(bundle)]);
 console.log(`[package] ${bundle}.tar.gz`);

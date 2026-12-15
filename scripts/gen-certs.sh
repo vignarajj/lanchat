@@ -19,8 +19,13 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p certs
-chmod 700 certs
+CERTS="${CERT_DIR:-$PWD/certs}"
+mkdir -p "$CERTS"
+chmod 700 "$CERTS"
+cd "$CERTS"
+
+# A service has a short PATH; ifconfig and ip live in the sbin folders.
+export PATH="$PATH:/sbin:/usr/sbin"
 
 CA_DAYS=3650
 LEAF_DAYS=365
@@ -43,12 +48,12 @@ if [ -n "${EXTRA_SAN:-}" ]; then SAN="$SAN,$EXTRA_SAN"; fi
 
 # Does the current server certificate need replacing? Prints why, and returns 0 when it does.
 needs_new() {
-  [ -s certs/cert.pem ] && [ -s certs/key.pem ] || { echo "there is no server certificate yet"; return 0; }
-  [ -s certs/ca.pem ] || { echo "there is no authority yet"; return 0; }
-  openssl verify -CAfile certs/ca.pem certs/cert.pem >/dev/null 2>&1 || { echo "the server certificate is not signed by the authority"; return 0; }
-  openssl x509 -in certs/cert.pem -noout -checkend $((RENEW_WITHIN_DAYS * 86400)) >/dev/null || { echo "the server certificate ends within $RENEW_WITHIN_DAYS days"; return 0; }
+  [ -s cert.pem ] && [ -s key.pem ] || { echo "there is no server certificate yet"; return 0; }
+  [ -s ca.pem ] || { echo "there is no authority yet"; return 0; }
+  openssl verify -CAfile ca.pem cert.pem >/dev/null 2>&1 || { echo "the server certificate is not signed by the authority"; return 0; }
+  openssl x509 -in cert.pem -noout -checkend $((RENEW_WITHIN_DAYS * 86400)) >/dev/null || { echo "the server certificate ends within $RENEW_WITHIN_DAYS days"; return 0; }
   local have
-  have=$(openssl x509 -in certs/cert.pem -noout -ext subjectAltName 2>/dev/null || true)
+  have=$(openssl x509 -in cert.pem -noout -ext subjectAltName 2>/dev/null || true)
   for entry in $(echo "$SAN" | tr ',' ' '); do
     case "$entry" in
       IP:*) case "$have" in *"IP Address:${entry#IP:}"*) ;; *) echo "the server certificate does not name ${entry#IP:}"; return 0;; esac ;;
@@ -59,7 +64,7 @@ needs_new() {
 
 if $only_if_needed; then
   if reason=$(needs_new); then echo "Renewing: $reason."; else
-    echo "The server certificate is fine ($(openssl x509 -in certs/cert.pem -noout -enddate))."
+    echo "The server certificate is fine ($(openssl x509 -in cert.pem -noout -enddate))."
     exit 0
   fi
 fi
@@ -68,10 +73,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 new_authority=false
-if [ ! -s certs/ca.pem ] || [ ! -s certs/ca-key.pem ]; then
+if [ ! -s ca.pem ] || [ ! -s ca-key.pem ]; then
   new_authority=true
   openssl req -x509 -newkey rsa:3072 -nodes \
-    -keyout certs/ca-key.pem -out certs/ca.pem \
+    -keyout ca-key.pem -out ca.pem \
     -days "$CA_DAYS" -subj "/CN=LAN Chat local authority" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
@@ -88,20 +93,20 @@ keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 EOF
 openssl x509 -req -in "$work/server.csr" \
-  -CA certs/ca.pem -CAkey certs/ca-key.pem -set_serial "0x$(openssl rand -hex 16)" \
+  -CA ca.pem -CAkey ca-key.pem -set_serial "0x$(openssl rand -hex 16)" \
   -out "$work/cert.pem" -days "$LEAF_DAYS" -extfile "$work/ext.cnf" 2>/dev/null
-chmod 600 "$work/key.pem" certs/ca-key.pem
+chmod 600 "$work/key.pem" ca-key.pem
 # Put both in place together, so a running server never sees a new key with an old certificate.
-mv "$work/key.pem" certs/key.pem
-mv "$work/cert.pem" certs/cert.pem
+mv "$work/key.pem" key.pem
+mv "$work/cert.pem" cert.pem
 
 echo
 echo "Done."
-echo "  server certificate: certs/cert.pem + certs/key.pem ($LEAF_DAYS days)"
+echo "  server certificate: $CERTS/cert.pem + key.pem ($LEAF_DAYS days)"
 if $new_authority; then
-  echo "  NEW authority: certs/ca.pem. Every device must install it (open https://<this computer>:8443/lanchat.crt)."
+  echo "  NEW authority: $CERTS/ca.pem. Every device must install it (open https://<this computer>:8443/lanchat.crt)."
   echo "  A new authority is made once. Renewing the server certificate later needs nothing on devices."
 else
-  echo "  authority kept (certs/ca.pem): devices that already trust it need nothing."
+  echo "  authority kept ($CERTS/ca.pem): devices that already trust it need nothing."
 fi
 echo "  The running server picks up a renewed certificate by itself (or send it SIGHUP)."
