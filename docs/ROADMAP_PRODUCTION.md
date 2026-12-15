@@ -1,0 +1,193 @@
+# From pilot candidate to production: plan
+
+Status of the starting point: 0.10.0 is on `main` (commit f53e53a), CI is green, and the packaged bundle
+passes `verify:bundle`. `docs/RELEASE_READINESS.md` still calls it a **pilot candidate**. This plan lists what
+stands between that and "an operator can run it for a team and rely on it".
+
+## What "production" means here
+
+LAN Chat is for a trusted network (an office, a school lab, a site team) run by one operator on a machine
+that stays on. Production does not mean the internet, accounts or cloud. It means:
+
+1. **It keeps working.** The server restarts by itself, the certificate never silently expires, and a
+   failure shows up in a place the operator looks.
+2. **People's data survives.** Browser storage is requested as persistent, and upgrades and rollbacks have
+   been rehearsed on real stored data.
+3. **It has been seen working** on the browsers and devices people really use, over a real Wi-Fi network,
+   and the claimed sizes are sizes that were measured.
+4. **A regression is caught before a release.** The browser checks live in the repo and run in CI, not in a
+   scratch folder.
+5. **A release is a repeatable act** (tag, checksums, notes), done only with the owner's go-ahead.
+
+## What I can do alone, and what I cannot
+
+I can do every item marked **Me**. The machine has Chrome, Edge, an iOS Simulator (Safari engine), an
+Android emulator, Xcode and Node, which covers most of the device gap without a person.
+
+What needs you, and nothing else (kept deliberately short, collected in "What I need from you"):
+
+- Installing the certificate on, and carrying out one short session with, real phones or a second computer
+  on real Wi-Fi (simulators cannot drop a real access point or show real radio behaviour).
+- Naming the machine that will run the server, and accepting the operator choices already listed in
+  `docs/RELEASE_READINESS.md` (link previews, nearby rooms, AI origins).
+- Saying "tag it" / "publish it". I will not tag, publish a release or push without that.
+
+## Rules I will work by
+
+- One commit per item, tests with each change, docs with each change. Nothing is pushed until the end of a
+  phase and only to `main` after CI-equivalent checks pass locally; each push is announced.
+- I stop and ask if an item needs a new dependency, changes the wire protocol (version 3) or the storage
+  schema (version 6), or would weaken the content security policy.
+- Reports state what was **not** tested, as the earlier releases did.
+- I stop only processes I started, by pid, and save your uncommitted work with a raw `git diff` that I check
+  applies before I touch the files.
+
+## Priorities
+
+Ranked by "what hurts most if it is wrong" divided by effort.
+
+### P0: must be true before anyone relies on it
+
+| # | Item | Why it matters | Who |
+|---|---|---|---|
+| 1 | Browser regression suite in the repo and in CI | Today the checks that found real bugs (restart, offline, groups, files, admin) live in a scratch folder. One refactor could silently break groups. | Me |
+| 2 | Certificate lifetime and trust | The generated certificate lasts 30 days. On day 31 every device shows a warning and nobody can join. | Me (code, docs); you only install the certificate once per device |
+| 3 | The server restarts by itself and tells the operator when something is wrong | One crash during working hours ends the chat for everyone who has not already linked. | Me |
+| 4 | Persistent storage and a tested upgrade/rollback on real stored data | A browser may evict storage ("best effort" on both test devices). Group data and the leave marker are new in 0.10. | Me |
+| 5 | Security pass on 0.10's new surface | Mesh groups, group info, pieces and group files all accept frames from other members. | Me |
+
+### P1: what the claims rest on
+
+| # | Item | Why it matters | Who |
+|---|---|---|---|
+| 6 | Find the real size limit, then state only what was measured | 100 people could not be measured on one Mac (it collapsed after 10 s). A 100-person mesh means 99 live links per phone. | Me |
+| 7 | Soak and memory test of 0.10 (groups, restarts, long messages) | Last soak was 0.6 (30 minutes, five peers). 0.10 added a mesh and message pieces. | Me |
+| 8 | Safari-class and Android coverage in simulators, plus Edge | Only Chrome has been used. | Me |
+| 9 | Accessibility and phone layout audit of the 0.9 and 0.10 screens | Group info, the new picker with search, the group file card. | Me |
+| 10 | Pilot kit: a diagnostics export and a one-page script for a real-device session | It lets a real-device session produce evidence without me watching. | Me builds it; you run it |
+
+### P2: makes it easier to run for months
+
+| # | Item | Who |
+|---|---|---|
+| 11 | Backup and restore of the server data folder, with a rehearsal | Me |
+| 12 | Release process: checksums, release notes, tag and GitHub release (gated) | Me prepare; you approve |
+| 13 | Operator documentation: one-page install on macOS and on Linux, troubleshooting by symptom | Me |
+| 14 | Dependency and licence watch (`pnpm audit`, pinned versions, a monthly CI job) | Me |
+
+### P3: after real use
+
+Adding people to a group after it exists, resending missed files, and a TURN/STUN option for networks with
+client isolation. Not needed for production on a normal LAN; revisit after the pilot.
+
+## Phases
+
+Each phase is independently shippable and independently revertible.
+
+### Phase A: guard what exists (items 1, 4 partly, 14)
+
+**A1. Move the browser checks into the repo.** `e2e/` with a small runner built on the `ws` module the server
+already depends on, and the system Chrome (the way `scripts/load-peers.mjs` works). No new dependency.
+Port the scripts: direct chat, offline queue, restart, rooms, admin, stickers, panels, limits, groups, group
+info, group files, leave, long messages. Each run takes its own port, data folder and Chrome profile, so two
+runs can never collide (they collided twice this week). `pnpm e2e` locally; a second CI job runs it on
+Ubuntu with Chrome.
+*Done when:* `pnpm e2e` passes locally and in CI, and a deliberately broken group send makes it fail.
+
+**A2. Dependency audit job.** `pnpm audit` in a scheduled CI job; fix or document findings.
+*Done when:* the job is green or each finding has a written decision.
+
+### Phase B: the server survives (items 2, 3, 11)
+
+**B1. Certificates.** Add a certificate path that lasts long enough for a team (a local CA and a server
+certificate, valid for a year, regenerated before expiry) and keep the current script as the quick path.
+`/health` and the startup log show days left; the admin screen warns 14 days before expiry. The app's
+"Invite with QR code" already serves `/lanchat.crt` for device trust.
+*Done when:* tests cover the expiry maths; a certificate 10 days from expiry shows the warning.
+
+**B2. Run as a service.** `docs/ops/` with a launchd plist (macOS) and a systemd unit (Linux): restart on
+failure, log rotation, a dedicated data folder, a non-privileged user. A `pnpm service:check` that confirms
+the unit file points at a real bundle. Rehearsal: kill the process and confirm it returns and people relink.
+*Done when:* I killed the real service three times and the browser pair carried on and relinked.
+
+**B3. Backup and restore.** A documented copy of the data folder plus a script to verify a copy
+(`pnpm backup:verify`), and a rehearsal that restores it on a fresh data folder and finds the rooms and admin
+passcode intact.
+*Done when:* the rehearsal is recorded in the runbook.
+
+### Phase C: data and security (items 4, 5)
+
+**C1. Ask the browser to keep storage** (`navigator.storage.persist()`), show a plain notice when the answer
+is no with an Export button next to it, and re-ask after a person has used the app a few times. Tests for the
+decision logic. Check in Chrome, Edge and the simulators.
+**C2. Upgrade rehearsal on real data.** Build a stored profile with 0.9 (direct chats, a group, files),
+upgrade to 0.10, create groups, leave one, then roll back to 0.9 as the runbook says; record what 0.9 shows.
+Fix anything unreadable or lost.
+**C3. Security pass.** Review every frame handler added in 0.10 (`group-have`, `group-info`, pieces, group
+file frames, invites) for forged authors, oversize or repeated frames, memory growth and replays; add tests
+for each attack I find. Review the server for the same list as 0.8 (rate limits, admin attempts, headers),
+plus the new 100-person room cap. Run the security review skill on the whole diff since 0.9.
+*Done when:* every finding is fixed or recorded as accepted risk with a reason; new tests included.
+
+### Phase D: measured claims (items 6, 7)
+
+**D1. Find the knee.** Run 60, 70, 80, 90 people over more Chrome processes with CPU and memory per page,
+to tell machine limits from app limits. Check how many peer connections a phone-sized Chrome (emulated memory)
+can hold. Decide what the documents say: "tested to N" plus "the app allows 100". The app keeps refusing a
+101st person silently, as you asked.
+**D2. Soak.** 30+ minutes with ten people, two groups, long messages and three server restarts; heap and
+connection counts sampled each minute; no unbounded growth. Repeat once on the packaged bundle.
+*Done when:* both results are in `results/` and summarised in the readiness document, good or bad.
+
+### Phase E: devices and accessibility (items 8, 9)
+
+**E1. iOS Simulator (Safari engine).** Trust the certificate in the simulator, run the app, send messages,
+pictures and a file, join a room and a group with a Chrome peer, rotate, background and return. The camera
+and real network are not simulated; I will say so.
+**E2. Android emulator (Chrome).** The same, plus the "reconnect after a network drop" case using the
+emulator's network toggle, which does cut the connection.
+**E3. Edge.** The browser checks from phase A against Edge.
+**E4. Audit.** Accessibility (names, focus, contrast, keyboard) and phone layouts of the new screens, in light
+and dark. Fix what it finds.
+*Done when:* each target has a pass/fail table in the readiness document and failures are fixed or logged.
+
+### Phase F: pilot kit and release (items 10, 12, 13)
+
+**F1. Diagnostics export.** A button in Settings that saves a small file: app and server version, browser
+and OS, link states and their types, reconnect counts, recent error codes. No message content, no names.
+Documented as what to send me or the operator after a session.
+**F2. One-page pilot script** for you: who needs which device, the exact steps for 30 minutes (join, group,
+file, drop the Wi-Fi, return), and what to send back.
+**F3. Operator docs and the readiness rewrite.** Install on macOS and Linux in one page; a troubleshooting
+table by symptom; `RELEASE_READINESS.md` rewritten with evidence from this plan.
+**F4. Release (gated).** Checksums and notes prepared. I tag `v0.10.x` and create the GitHub release **only
+after you say so**.
+
+## Order and dependencies
+
+A first (it protects everything after it) → B and C in either order → D → E → F.
+B1 (certificates) should be done before E, so the devices are trusted with the long-lived certificate.
+Phases are sized to one working session each; A and B are the largest.
+
+## Done when
+
+- `pnpm e2e` passes in CI on every push.
+- The server comes back by itself, warns before the certificate expires, and a backup restores.
+- Storage is requested as persistent; the 0.9 to 0.10 upgrade and rollback were run on real data.
+- Every 0.10 frame handler has been attacked in tests; no open finding without a decision.
+- The documents state only tested sizes, with the soak and the knee measurement recorded.
+- Chrome, Edge, Safari (simulator) and Android (emulator) pass the same suite or have logged defects.
+- One real-device session has been run by you from the pilot script, and its diagnostics are reviewed.
+- Then, and only then: the readiness document says "ready for production on a trusted LAN", and the tag is
+  made with your approval.
+
+## What I need from you
+
+1. **Now, one answer:** which machine will run the server, macOS or Linux (decides which service file is the
+   primary one). If you do not answer I do both and document macOS first.
+2. **During phase E/F, one session:** install the long-lived certificate on one or two real phones and a
+   second computer, and run the 30-minute pilot script, then send the diagnostics file.
+3. **At the end:** "tag it" or "not yet".
+
+Everything else I do without you, and each phase ends with a short report of what passed, what failed and
+what was not tested.
