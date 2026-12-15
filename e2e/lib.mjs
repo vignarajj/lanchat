@@ -63,6 +63,15 @@ export async function stopServer() {
   server = undefined;
 }
 
+/** A crash, not a stop: the process is killed with no chance to say goodbye. */
+export async function killServer() {
+  if (!server) return;
+  const gone = new Promise((r) => server.once("exit", r));
+  server.kill("SIGKILL");
+  await gone;
+  server = undefined;
+}
+
 // ---------- Chrome ----------
 function chromeBinary() {
   if (process.env.CHROME) return process.env.CHROME;
@@ -322,6 +331,8 @@ export async function createGroup(p, name, { expect } = {}) {
 /** Opens a group from the Groups list. (Never name a group after a menu item such as "Files".) */
 export async function openGroup(p, name) {
   await p.press("Groups");
+  // The group reaches a member a moment after it is made; wait for it rather than guess.
+  await p.until(`[...document.querySelectorAll("button")].some((b) => b.offsetParent && b.textContent.includes(${JSON.stringify(name)}))`, `group ${name} in the list`, 30000);
   await p.ev(`[...document.querySelectorAll("button")].find((b) => b.offsetParent && b.textContent.includes(${JSON.stringify(name)})).click()`);
   await sleep(500);
 }

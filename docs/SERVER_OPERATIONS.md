@@ -1,7 +1,7 @@
 # Running the server: certificates, the service, backups
 
-For whoever looks after the computer that runs LAN Chat. Everything here is tested on macOS; the
-Linux parts are tested in CI (see "What was and was not tested" at the end).
+For whoever looks after the computer that runs LAN Chat. The certificate, service and backup steps are tested on macOS; the service is also
+rehearsed on Linux (systemd) in CI. See "What was and was not tested" at the end.
 
 ## 1. Certificates
 
@@ -90,9 +90,12 @@ Tested (details in `docs/ROADMAP_PRODUCTION.md`, Phase B):
   SIGHUP while a connection stays open; warnings in the log, `/health` and the admin screen.
 - Service on macOS: install, `kill -9` (back in about 5 seconds, new process), three kills in a row, an ending
   certificate renewed by the restart, uninstall. Repeatable with `bash scripts/service-rehearsal.sh <bundle>`.
+  The same rehearsal runs in CI on Ubuntu with real systemd (the `service` job).
+- Browsers through a crash: `pnpm e2e` includes a check that kills the server hard three times while people chat.
 - Backup: a real server with a passcode, a room, a name and a file limit; backed up, destroyed, restored; it
   started again with the same authority, room, name, limit, and the same admin passcode. A damaged archive, a
   foreign archive, a restore while running, and a restore over different files are each refused.
 
-Not tested: a Mac or Linux machine **rebooting** (a logout and login of the service was; a power cycle was not);
-LaunchDaemon mode; Linux systemd outside CI; a phone or second computer using a renewed certificate.
+Not tested: a Mac or Linux machine **rebooting** (a stop and start of the service was; a power cycle was not);
+LaunchDaemon mode; a real Linux computer (only CI's runner); a phone or second computer using a renewed
+certificate; backups run on a schedule for days.
