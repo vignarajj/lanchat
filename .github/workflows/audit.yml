@@ -1,0 +1,28 @@
+name: Dependency audit
+
+# Known problems in what the app and server ship (monthly), and on demand.
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # What ships to people must have no known problem at all.
+      - run: pnpm audit --prod
+      # Build tools: fail on high or critical; lower ones are read and decided by a person.
+      - run: pnpm audit --audit-level=high
