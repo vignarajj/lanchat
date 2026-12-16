@@ -131,9 +131,9 @@ that text and shows an answer only to you. It is not offered with a cloud model.
 | Save a copy of a chat | Press the export button at the top. Files are listed, not included. |
 | Delete a chat from your device | Press the bin at the top. |
 
-If the other person is offline, a one-to-one text message waits on your device
-and goes out when you are both online again. Files and group messages need
-everyone online.
+If someone is offline, a text message for them, one-to-one or in a group, waits
+on your device and goes out when you are both online again. Files need the
+other person online.
 
 ## 5. Other things you can do
 
