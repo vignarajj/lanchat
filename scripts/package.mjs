@@ -2,6 +2,7 @@
 // Usage: node scripts/package.mjs
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,4 +71,7 @@ writeFileSync(
   `${JSON.stringify({ version, gitSha: sha, protocol, builtAt: new Date().toISOString() }, null, 2)}\n`,
 );
 execFileSync("tar", ["-czf", `${bundle}.tar.gz`, "-C", releaseRoot, path.basename(bundle)]);
-console.log(`[package] ${bundle}.tar.gz`);
+// For `shasum -a 256 -c SHA256SUMS` beside the download.
+const digest = createHash("sha256").update(readFileSync(`${bundle}.tar.gz`)).digest("hex");
+writeFileSync(path.join(releaseRoot, "SHA256SUMS"), `${digest}  ${path.basename(bundle)}.tar.gz\n`);
+console.log(`[package] ${bundle}.tar.gz (sha256 ${digest})`);

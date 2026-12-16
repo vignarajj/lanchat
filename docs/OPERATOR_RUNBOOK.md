@@ -5,6 +5,8 @@ bundle is a single HTTPS origin: static app + WSS signaling on one port.
 It has no cloud, CDN, telemetry, STUN or TURN dependency. The one outside
 request it can make is a link preview (§6); `LINK_PREVIEWS=off` stops it.
 
+Short versions: [install](INSTALL.md), [troubleshooting](TROUBLESHOOTING.md). This page has the detail.
+
 ## 1. Supported baseline
 
 | Component | Qualified version |
@@ -53,7 +55,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.10.0","protocol":3,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.10.1","protocol":3,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### Admin

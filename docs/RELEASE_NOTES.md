@@ -1,6 +1,10 @@
 # LAN Chat release notes
 
-## Unreleased
+## 0.10.1
+
+Built on 0.10.0: fixes found on a phone and in a simulator, a diagnostics file, and new operator pages. No
+change to the protocol, the stored data or the dependencies, so upgrading and going back need only the other
+bundle. A pilot candidate: it has not had a session on several real devices yet.
 
 - A long chat opens fast: the newest 200 messages are shown, earlier ones load as you scroll up.
 - A link between two people that never opens is started again after 30 seconds.
@@ -22,6 +26,8 @@
 - **Save diagnostics** (in Settings, and on the join screen when joining fails) saves a small file about
   connections and errors to send to whoever runs the server. It holds no message text, names, room codes
   or addresses, and the app sends it nowhere.
+- New pages: install (`docs/INSTALL.md`), troubleshooting (`docs/TROUBLESHOOTING.md`) and a 30-minute pilot
+  script (`docs/PILOT_SCRIPT.md`). The package now comes with `SHA256SUMS`.
 
 ## 0.10.0
 
