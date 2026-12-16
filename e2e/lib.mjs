@@ -125,9 +125,13 @@ async function launch() {
     ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",
   ];
-  chrome = spawn(chromeBinary(), args, { stdio: "ignore" });
   const file = path.join(profileDir, "DevToolsActivePort");
-  for (let i = 0; i < 150 && !existsSync(file); i++) await sleep(100);
+  // A busy machine can take a while to start Chrome; one slow start is tried again before giving up.
+  for (let attempt = 1; attempt <= 2 && !existsSync(file); attempt++) {
+    chrome = spawn(chromeBinary(), args, { stdio: "ignore" });
+    for (let i = 0; i < 300 && !existsSync(file); i++) await sleep(100);
+    if (!existsSync(file)) chrome.kill("SIGKILL");
+  }
   if (!existsSync(file)) throw new Error("Chrome did not open its debugging port");
   const [debugPort, debugPath] = readFileSync(file, "utf8").split("\n");
   ws = new WebSocket(`ws://127.0.0.1:${debugPort}${debugPath}`, { maxPayload: 256 * 1024 * 1024 });
@@ -236,17 +240,17 @@ async function person(nick) {
       }
       throw new Error(`${nick} timed out: ${label}`);
     },
-    body: () => me.ev("document.body.innerText"),
+    body: () => me.ev(`document.body?.innerText ?? ""`),
     /** True when this text shows up in time, false when it does not. */
     async gets(text, ms = 10000) {
       try {
-        await me.until(`document.body.innerText.includes(${JSON.stringify(text)})`, text, ms);
+        await me.until(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`, text, ms);
         return true;
       } catch {
         return false;
       }
     },
-    has: (text, ms) => me.until(`document.body.innerText.includes(${JSON.stringify(text)})`, `text “${text}”`, ms),
+    has: (text, ms) => me.until(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`, `text “${text}”`, ms),
     can: (text) => me.ev(`!!(${BTN(text)}) && !(${BTN(text)}).disabled`),
     async set(id, value) {
       await me.until(`!!document.getElementById(${JSON.stringify(id)})`, `field ${id}`);

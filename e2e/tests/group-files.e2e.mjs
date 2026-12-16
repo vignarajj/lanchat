@@ -17,7 +17,7 @@ await run("group-files", async () => {
   await ben.press("Accept");
   await cal.press("Accept");
   await dan.press("Decline");
-  const saved = (p) => p.until(`/notes\\.txt[\\s\\S]{0,300}(Save|Open)/.test(document.body.innerText)`, "file received", 15000).then(() => true, () => false);
+  const saved = (p) => p.until(`/notes\\.txt[\\s\\S]{0,300}(Save|Open)/.test((document.body?.innerText ?? ""))`, "file received", 15000).then(() => true, () => false);
   check("both accepters receive the file", (await saved(ben)) && (await saved(cal)));
   check("the decliner does not", !/notes\.txt[\s\S]{0,300}(Save\b|Open\b)/.test(await dan.body()));
   check("the sender sees how many received it", await ana.gets("received by 2 of 3"));

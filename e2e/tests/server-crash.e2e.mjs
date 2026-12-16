@@ -19,7 +19,7 @@ await run("server-crash", async () => {
     check(`crash ${n}: a message goes through while the server is dead`, await cal.gets(`during crash ${n}`));
     await sleep(5000);
     await startServer();
-    await ben.until(`!/reach the room|Reconnecting|Lost connection/i.test(document.body.innerText)`, `banner gone after crash ${n}`, 60000);
+    await ben.until(`!/reach the room|Reconnecting|Lost connection/i.test((document.body?.innerText ?? ""))`, `banner gone after crash ${n}`, 60000);
     await cal.say(`after crash ${n}`);
     check(`crash ${n}: back, and messages flow the other way`, await ben.gets(`after crash ${n}`));
     check(`crash ${n}: nobody is shown offline`, !(await ben.body()).includes("is offline") && (await banner(ben)) === "");

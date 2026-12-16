@@ -22,7 +22,7 @@ await run("server-restart", async () => {
   check("nobody is shown offline while the server is down", !(await ben.body()).includes("is offline"));
 
   await startServer();
-  await ben.until(`!/reach the room|Reconnecting|Lost connection/i.test(document.body.innerText)`, "banner gone", 40000);
+  await ben.until(`!/reach the room|Reconnecting|Lost connection/i.test((document.body?.innerText ?? ""))`, "banner gone", 40000);
   check("the banner goes once the server is back", (await banner(ben)) === "");
   await cal.say("after back");
   check("messages flow again with nobody rejoining", await ben.gets("after back"));
