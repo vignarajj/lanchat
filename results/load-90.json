@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-16T06:50:25.230Z",
+  "computer": {
+    "cores": 15,
+    "memoryGiB": 24,
+    "platform": "darwin"
+  },
+  "results": [
+    {
+      "people": 90,
+      "joined": 90,
+      "perBrowser": 15,
+      "mode": "full mesh on this computer",
+      "linkedEveryone": true,
+      "device": null,
+      "secondsAfterLastJoin": 5.4,
+      "fewestLinksAtEnd": 89,
+      "linkEndsBest": 8010,
+      "linkEndsBestAtSeconds": 5,
+      "linkEndsWanted": 8010,
+      "groupMessageReached": 89,
+      "groupMessageSeconds": 0.06,
+      "framesPerPerson": 179,
+      "mostFramesOnePerson": 180,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 8010
+      },
+      "errors": [],
+      "heapMiBPerTab": 5.8,
+      "peakChromeGiB": 23.81,
+      "peakChromeCores": 6.1,
+      "peakLoad": 19.8,
+      "lowestFreeMemoryPercent": 27,
+      "stoppedBy": null,
+      "totalSeconds": 90.5
+    }
+  ]
+}

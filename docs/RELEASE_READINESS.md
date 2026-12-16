@@ -215,6 +215,18 @@ group-file relay flow control and a fix for direct file offers.
 - Five-peer soak: PASS (30m 33s) in `results/phase6-soak.json`; direct
   delivery verified by a per-conversation scan after the run.
 
+## Measured on 16 December 2026 (after 0.10.0)
+
+Numbers and method in `docs/MEASUREMENTS.md`; all from one Mac with headless Chrome.
+
+- **Size:** 90 copies of the app fully linked; one device linked to 99. A full 100 did not finish (the
+  Mac gave out). The app allows 100. **100 real devices have not been tried.**
+- **Soak:** 32 minutes, ten people, three server restarts, from source and on the package: no message
+  lost, no leftover links.
+- **Found and fixed:** slow long chats, a link stuck connecting, an unreadable notice on phones, and a
+  received group file marked interrupted.
+- **Still open:** no phone or multi-device network tried since 0.10.0. The verdict stays pilot candidate.
+
 ## Rollback
 
 See `docs/OPERATOR_RUNBOOK.md` §5. Restore matching app+server bundles; never

@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-16T06:22:58.741Z",
+  "computer": {
+    "cores": 15,
+    "memoryGiB": 24,
+    "platform": "darwin"
+  },
+  "results": [
+    {
+      "people": 30,
+      "joined": 30,
+      "perBrowser": 25,
+      "linkedEveryone": true,
+      "secondsAfterLastJoin": 0,
+      "fewestLinksAtEnd": 29,
+      "linkEndsBest": 870,
+      "linkEndsBestAtSeconds": 0,
+      "linkEndsWanted": 870,
+      "groupMessageReached": 29,
+      "groupMessageSeconds": 0.01,
+      "framesPerPerson": 59,
+      "mostFramesOnePerson": 59,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 870
+      },
+      "errors": [],
+      "heapMiBPerTab": 6.4,
+      "peakChromeGiB": 9.96,
+      "peakChromeCores": 2.8,
+      "peakLoad": 4.2,
+      "lowestFreeMemoryPercent": 28,
+      "stoppedBy": null,
+      "totalSeconds": 36.1
+    },
+    {
+      "people": 60,
+      "joined": 60,
+      "perBrowser": 25,
+      "linkedEveryone": true,
+      "secondsAfterLastJoin": 0,
+      "fewestLinksAtEnd": 59,
+      "linkEndsBest": 3540,
+      "linkEndsBestAtSeconds": 0,
+      "linkEndsWanted": 3540,
+      "groupMessageReached": 59,
+      "groupMessageSeconds": 0.01,
+      "framesPerPerson": 119,
+      "mostFramesOnePerson": 119,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 3540
+      },
+      "errors": [],
+      "heapMiBPerTab": 7.4,
+      "peakChromeGiB": 18.39,
+      "peakChromeCores": 4.6,
+      "peakLoad": 5.4,
+      "lowestFreeMemoryPercent": 27,
+      "stoppedBy": null,
+      "totalSeconds": 48.9
+    }
+  ]
+}

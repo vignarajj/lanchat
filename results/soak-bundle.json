@@ -1,0 +1,440 @@
+{
+  "date": "2026-12-16T08:22:54.190Z",
+  "minutes": 32,
+  "bundle": true,
+  "people": 10,
+  "restarts": 3,
+  "reloads": 7,
+  "messages": {
+    "Builders": {
+      "sent": 256,
+      "held": 256,
+      "long": 16,
+      "missing": {}
+    },
+    "Small crew": {
+      "sent": 128,
+      "held": 128,
+      "long": 0,
+      "missing": {}
+    }
+  },
+  "longMessages": 16,
+  "sendFailures": 0,
+  "heapMiBEarly": 5.7,
+  "heapMiBLate": 10.1,
+  "samples": [
+    {
+      "minute": 0,
+      "heapMiBMedian": 3.9,
+      "heapMiBMax": 4.1,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 1566,
+      "listenersMax": 133,
+      "browserGiB": 3.19
+    },
+    {
+      "minute": 1,
+      "heapMiBMedian": 4.4,
+      "heapMiBMax": 4.8,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 1907,
+      "listenersMax": 133,
+      "browserGiB": 2.96
+    },
+    {
+      "minute": 2,
+      "heapMiBMedian": 4.8,
+      "heapMiBMax": 5,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 2179,
+      "listenersMax": 133,
+      "browserGiB": 2.97
+    },
+    {
+      "minute": 3,
+      "heapMiBMedian": 5,
+      "heapMiBMax": 5.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 2453,
+      "listenersMax": 133,
+      "browserGiB": 2.89
+    },
+    {
+      "minute": 4,
+      "heapMiBMedian": 5.3,
+      "heapMiBMax": 5.5,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 2727,
+      "listenersMax": 133,
+      "browserGiB": 2.85
+    },
+    {
+      "minute": 5,
+      "heapMiBMedian": 5.5,
+      "heapMiBMax": 5.8,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 3006,
+      "listenersMax": 133,
+      "browserGiB": 2.91
+    },
+    {
+      "minute": 6,
+      "heapMiBMedian": 5.7,
+      "heapMiBMax": 6.1,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 3275,
+      "listenersMax": 133,
+      "browserGiB": 2.85
+    },
+    {
+      "minute": 7,
+      "heapMiBMedian": 6,
+      "heapMiBMax": 6.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 3547,
+      "listenersMax": 133,
+      "browserGiB": 2.8
+    },
+    {
+      "minute": 8,
+      "heapMiBMedian": 6.1,
+      "heapMiBMax": 6.5,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 3858,
+      "listenersMax": 133,
+      "browserGiB": 2.87
+    },
+    {
+      "minute": 9,
+      "heapMiBMedian": 6.5,
+      "heapMiBMax": 6.8,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 4112,
+      "listenersMax": 133,
+      "browserGiB": 2.87
+    },
+    {
+      "minute": 10,
+      "heapMiBMedian": 6.8,
+      "heapMiBMax": 7.1,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 4391,
+      "listenersMax": 133,
+      "browserGiB": 2.85
+    },
+    {
+      "minute": 11,
+      "heapMiBMedian": 7.1,
+      "heapMiBMax": 7.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 4660,
+      "listenersMax": 133,
+      "browserGiB": 2.91
+    },
+    {
+      "minute": 12,
+      "heapMiBMedian": 7.3,
+      "heapMiBMax": 7.5,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 4932,
+      "listenersMax": 133,
+      "browserGiB": 2.96
+    },
+    {
+      "minute": 13,
+      "heapMiBMedian": 7.5,
+      "heapMiBMax": 7.7,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 5206,
+      "listenersMax": 133,
+      "browserGiB": 2.85
+    },
+    {
+      "minute": 14,
+      "heapMiBMedian": 7.8,
+      "heapMiBMax": 7.9,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 5480,
+      "listenersMax": 133,
+      "browserGiB": 2.9
+    },
+    {
+      "minute": 15,
+      "heapMiBMedian": 8,
+      "heapMiBMax": 8.2,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 5759,
+      "listenersMax": 133,
+      "browserGiB": 2.67
+    },
+    {
+      "minute": 16,
+      "heapMiBMedian": 8.3,
+      "heapMiBMax": 8.4,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 6048,
+      "listenersMax": 133,
+      "browserGiB": 2.73
+    },
+    {
+      "minute": 17,
+      "heapMiBMedian": 8.5,
+      "heapMiBMax": 8.6,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 5842,
+      "listenersMax": 133,
+      "browserGiB": 2.82
+    },
+    {
+      "minute": 18,
+      "heapMiBMedian": 8.7,
+      "heapMiBMax": 8.8,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 6118,
+      "listenersMax": 133,
+      "browserGiB": 2.79
+    },
+    {
+      "minute": 19,
+      "heapMiBMedian": 8.9,
+      "heapMiBMax": 8.9,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 6390,
+      "listenersMax": 133,
+      "browserGiB": 2.81
+    },
+    {
+      "minute": 20,
+      "heapMiBMedian": 9.1,
+      "heapMiBMax": 9.1,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 6632,
+      "listenersMax": 133,
+      "browserGiB": 3.07
+    },
+    {
+      "minute": 21,
+      "heapMiBMedian": 9.1,
+      "heapMiBMax": 9.4,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 6934,
+      "listenersMax": 133,
+      "browserGiB": 2.95
+    },
+    {
+      "minute": 22,
+      "heapMiBMedian": 9.5,
+      "heapMiBMax": 9.6,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7210,
+      "listenersMax": 133,
+      "browserGiB": 2.94
+    },
+    {
+      "minute": 23,
+      "heapMiBMedian": 9.6,
+      "heapMiBMax": 9.8,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7459,
+      "listenersMax": 133,
+      "browserGiB": 3.03
+    },
+    {
+      "minute": 24,
+      "heapMiBMedian": 9.9,
+      "heapMiBMax": 9.9,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7778,
+      "listenersMax": 133,
+      "browserGiB": 3.09
+    },
+    {
+      "minute": 25,
+      "heapMiBMedian": 10,
+      "heapMiBMax": 10.1,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7971,
+      "listenersMax": 133,
+      "browserGiB": 3.2
+    },
+    {
+      "minute": 26,
+      "heapMiBMedian": 10,
+      "heapMiBMax": 10.2,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7994,
+      "listenersMax": 133,
+      "browserGiB": 3.02
+    },
+    {
+      "minute": 27,
+      "heapMiBMedian": 10.2,
+      "heapMiBMax": 10.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7998,
+      "listenersMax": 133,
+      "browserGiB": 3.12
+    },
+    {
+      "minute": 28,
+      "heapMiBMedian": 10.1,
+      "heapMiBMax": 10.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7966,
+      "listenersMax": 133,
+      "browserGiB": 3.26
+    },
+    {
+      "minute": 29,
+      "heapMiBMedian": 10.2,
+      "heapMiBMax": 10.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7998,
+      "listenersMax": 133,
+      "browserGiB": 3.1
+    },
+    {
+      "minute": 30,
+      "heapMiBMedian": 10.2,
+      "heapMiBMax": 10.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7966,
+      "listenersMax": 133,
+      "browserGiB": 3.12
+    },
+    {
+      "minute": 31,
+      "heapMiBMedian": 10.2,
+      "heapMiBMax": 10.3,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 7994,
+      "listenersMax": 133,
+      "browserGiB": 3.19
+    },
+    {
+      "minute": 33,
+      "heapMiBMedian": 10.3,
+      "heapMiBMax": 10.5,
+      "connectedEnds": 90,
+      "otherLinks": 0,
+      "domNodesMax": 8003,
+      "listenersMax": 133,
+      "browserGiB": 2.81
+    }
+  ],
+  "lastSample": [
+    {
+      "nick": "Ana",
+      "heapMiB": 10.3,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7817,
+      "listeners": 132
+    },
+    {
+      "nick": "Ben",
+      "heapMiB": 10.3,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7867,
+      "listeners": 132
+    },
+    {
+      "nick": "Cal",
+      "heapMiB": 10.5,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7998,
+      "listeners": 133
+    },
+    {
+      "nick": "Dan",
+      "heapMiB": 8.7,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 5436,
+      "listeners": 132
+    },
+    {
+      "nick": "Eve",
+      "heapMiB": 8.7,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 5431,
+      "listeners": 132
+    },
+    {
+      "nick": "Fay",
+      "heapMiB": 10.4,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 8003,
+      "listeners": 133
+    },
+    {
+      "nick": "Gus",
+      "heapMiB": 9.9,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7800,
+      "listeners": 132
+    },
+    {
+      "nick": "Hal",
+      "heapMiB": 10.3,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7822,
+      "listeners": 132
+    },
+    {
+      "nick": "Ivy",
+      "heapMiB": 10.3,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7971,
+      "listeners": 133
+    },
+    {
+      "nick": "Jon",
+      "heapMiB": 9.8,
+      "connected": 9,
+      "otherLinks": 0,
+      "domNodes": 7796,
+      "listeners": 132
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-16T06:48:39.266Z",
+  "computer": {
+    "cores": 15,
+    "memoryGiB": 24,
+    "platform": "darwin"
+  },
+  "results": [
+    {
+      "people": 30,
+      "joined": 30,
+      "perBrowser": 25,
+      "mode": "one device in a full room",
+      "linkedEveryone": true,
+      "device": {
+        "chromeGiB": 0.76,
+        "chromeCoresIdle": 0,
+        "showPeopleListMs": 33,
+        "pageHeapMiB": 4.4
+      },
+      "secondsAfterLastJoin": 0,
+      "fewestLinksAtEnd": 1,
+      "linkEndsBest": 58,
+      "linkEndsBestAtSeconds": 0,
+      "linkEndsWanted": 58,
+      "groupMessageReached": 29,
+      "groupMessageSeconds": 0.01,
+      "framesPerPerson": 5,
+      "mostFramesOnePerson": 59,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 58
+      },
+      "errors": [],
+      "heapMiBPerTab": 4.2,
+      "peakChromeGiB": 10.83,
+      "peakChromeCores": 1.7,
+      "peakLoad": 6.4,
+      "lowestFreeMemoryPercent": 28,
+      "stoppedBy": null,
+      "totalSeconds": 65.5
+    },
+    {
+      "people": 60,
+      "joined": 60,
+      "perBrowser": 25,
+      "mode": "one device in a full room",
+      "linkedEveryone": true,
+      "device": {
+        "chromeGiB": 0.65,
+        "chromeCoresIdle": 0,
+        "showPeopleListMs": 27,
+        "pageHeapMiB": 4.7
+      },
+      "secondsAfterLastJoin": 0,
+      "fewestLinksAtEnd": 1,
+      "linkEndsBest": 118,
+      "linkEndsBestAtSeconds": 0,
+      "linkEndsWanted": 118,
+      "groupMessageReached": 59,
+      "groupMessageSeconds": 0.01,
+      "framesPerPerson": 5,
+      "mostFramesOnePerson": 119,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 118
+      },
+      "errors": [],
+      "heapMiBPerTab": 3.7,
+      "peakChromeGiB": 18.4,
+      "peakChromeCores": 2.6,
+      "peakLoad": 5.1,
+      "lowestFreeMemoryPercent": 27,
+      "stoppedBy": null,
+      "totalSeconds": 76.8
+    },
+    {
+      "people": 100,
+      "joined": 100,
+      "perBrowser": 25,
+      "mode": "one device in a full room",
+      "linkedEveryone": true,
+      "device": {
+        "chromeGiB": 0.57,
+        "chromeCoresIdle": 0,
+        "showPeopleListMs": 31,
+        "pageHeapMiB": 5.3
+      },
+      "secondsAfterLastJoin": 0,
+      "fewestLinksAtEnd": 1,
+      "linkEndsBest": 198,
+      "linkEndsBestAtSeconds": 0,
+      "linkEndsWanted": 198,
+      "groupMessageReached": 99,
+      "groupMessageSeconds": 0.02,
+      "framesPerPerson": 5,
+      "mostFramesOnePerson": 199,
+      "framesRefused": 0,
+      "connectionStates": {
+        "connected": 198
+      },
+      "errors": [],
+      "heapMiBPerTab": 4.1,
+      "peakChromeGiB": 24.04,
+      "peakChromeCores": 5.7,
+      "peakLoad": 6.1,
+      "lowestFreeMemoryPercent": 27,
+      "stoppedBy": null,
+      "totalSeconds": 91.9
+    }
+  ]
+}

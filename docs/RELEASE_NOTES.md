@@ -1,5 +1,14 @@
 # LAN Chat release notes
 
+## Unreleased
+
+- A long chat opens fast: the newest 200 messages are shown, earlier ones load as you scroll up.
+- A link between two people that never opens is started again after 30 seconds.
+- A group file you have received stays received when its sender disconnects.
+- The "keep a copy" notice is readable on a phone.
+- Measured: 90 copies of the app fully linked, and one device linked to 99. 100 real devices have not been
+  tried (`docs/MEASUREMENTS.md`).
+
 ## 0.10.0
 
 Built on 0.9.0. Rooms and groups take many more people, groups no longer depend
