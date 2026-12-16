@@ -52,7 +52,9 @@ export async function startServer({ fresh = false, env = {} } = {}) {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     dataDir = mkdtempSync(path.join(tmpdir(), "lanchat-e2e-data-"));
   }
-  server = spawn("node", ["--import", "tsx", "server/serve.ts"], {
+  // A release bundle (scripts/package.mjs) has the server built into one file.
+  const entry = existsSync(path.join(serverRoot, "server.mjs")) ? ["server.mjs"] : ["--import", "tsx", "server/serve.ts"];
+  server = spawn("node", entry, {
     cwd: serverRoot,
     env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: path.join(ROOT, "certs"), ...env },
     stdio: ["ignore", "pipe", "pipe"],
@@ -82,6 +84,13 @@ export async function killServer() {
 }
 
 // ---------- Chrome ----------
+const extraChromeArgs = [];
+/** More switches for the browser of this run (call before run()). */
+export function addChromeArgs(...args) {
+  extraChromeArgs.push(...args);
+}
+/** The browser's process id, to add up what it costs the computer. */
+export const browserPid = () => chrome?.pid;
 function chromeBinary() {
   if (process.env.CHROME) return process.env.CHROME;
   const known = [
@@ -123,6 +132,7 @@ async function launch() {
     "--disable-gpu",
     "--disable-dev-shm-usage",
     ...(process.env.CI ? ["--no-sandbox"] : []),
+    ...extraChromeArgs,
     "about:blank",
   ];
   const file = path.join(profileDir, "DevToolsActivePort");
