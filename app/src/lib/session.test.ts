@@ -41,6 +41,7 @@ interface FakeChannel {
   sent: unknown[];
   onopen: (() => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
+  onclose?: (() => void) | null;
   send(data: unknown): void;
   close(): void;
 }
@@ -281,6 +282,55 @@ describe("LanChatSession frame routing", () => {
   });
 });
 
+// A phone back from its file picker hands over the file before its links are up again.
+describe("LanChatSession links the other side closed", () => {
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 300 && !ready(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ready()).toBe(true);
+  };
+  const open = (channel: FakeChannel) => {
+    channel.readyState = "open";
+    channel.onopen?.();
+    channel.onmessage?.({
+      data: JSON.stringify({ v: 1, room: "ABC234", sender: "bob", ts: Date.now(), kind: "hello", id: "h1", conversationId: "", nick: "Bob", avatar: "" }),
+    });
+  };
+  const close = (channel: FakeChannel) => {
+    channel.readyState = "closed";
+    channel.onclose?.();
+  };
+
+  it("makes a new link to someone who is still in the room", async () => {
+    const { session, pcs } = await joinedSession();
+    open(pcs[0]!.channel!);
+    close(pcs[0]!.channel!);
+    expect(pcs[0]!.closed).toBe(true);
+    await until(() => pcs.length === 2);
+    await session.leave();
+  });
+
+  it("holds a file until the link is back, then sends it", async () => {
+    const { session, pcs } = await joinedSession();
+    open(pcs[0]!.channel!);
+    await until(() => session.messenger?.getPeer("p1") !== undefined);
+    const chat = (await session.openDirectWithPeer("p1"))!;
+    close(pcs[0]!.channel!);
+
+    const bytes = new TextEncoder().encode("hello");
+    let outcome = "waiting";
+    const sending = session
+      .sendFile(chat.id, { name: "a.txt", type: "text/plain", size: 5, arrayBuffer: async () => bytes.buffer, slice: () => ({ arrayBuffer: async () => bytes.buffer }) })
+      .then(() => (outcome = "sent"), (error) => (outcome = String(error)));
+    await until(() => pcs.length === 2);
+    expect(outcome).toBe("waiting");
+    open(pcs[1]!.channel!);
+    await sending;
+    expect(outcome).toBe("sent");
+    await until(() => pcs[1]!.channel!.sent.some((frame) => String(frame).includes('"file-offer"')));
+    await session.leave();
+  });
+});
+
 describe("LanChatSession join requests", () => {
   const request = (socket: FakeSocket, id: string, nick: string) => socket.push({ type: "join-request", id, nick });
   const resolved = (socket: FakeSocket, id: string, outcome: string, by?: string) =>
@@ -467,6 +517,10 @@ describe("LanChatSession room controls", () => {
 });
 
 describe("LanChatSession links across a lost server connection", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   async function withBob() {
     const sockets: FakeSocket[] = [];
     const pcs: (FakePc & RTCPeerConnection)[] = [];
@@ -568,9 +622,66 @@ describe("LanChatSession links across a lost server connection", () => {
     await session.leave();
   });
 
-  it("closes the link to someone the server listed and then dropped", async () => {
+  // A phone loses its server connection whenever it is in the background (the file picker included),
+  // while the link to it still works.
+  const onlyAlice = { type: "peers", peers: [{ id: "p2", nick: "Alice", pid: "alice" }] };
+
+  it("keeps an open link for a while when the server stops listing the person", async () => {
     const { session, socket, pcs } = await withBob();
-    socket.push({ type: "peers", peers: [{ id: "p2", nick: "Alice", pid: "alice" }] });
+    vi.useFakeTimers();
+    socket.push(onlyAlice);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pcs[0]!.closed).toBe(false);
+    expect(session.channelStates.adam).toBe("open");
+
+    // He is back: the same link, and no clock left running against it.
+    socket.push({ type: "peers", peers: [{ id: "p5", nick: "Bob", pid: "adam" }, ...onlyAlice.peers] });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(pcs.length).toBe(1);
+    expect(pcs[0]!.closed).toBe(false);
+    await session.leave();
+  });
+
+  it("keeps a message with no receipt waiting, not failed, while the server has lost the person", async () => {
+    const { session, socket, pcs } = await withBob();
+    const channel = pcs[0]!.channel!;
+    channel.onmessage?.({
+      data: JSON.stringify({ v: 1, room: "ABC234", sender: "adam", ts: Date.now(), kind: "hello", id: "h1", conversationId: "", nick: "Bob", avatar: "" }),
+    });
+    for (let i = 0; i < 100 && !session.messenger?.getPeer("adam"); i++) await flush();
+    const chat = (await session.openDirectWithPeer("adam"))!;
+    const frames = () => channel.sent.filter((f) => String(f).includes("are you there")).length;
+    const state = () => session.messenger!.getMessages(chat.id).at(-1)?.state;
+
+    vi.useFakeTimers();
+    await session.messenger!.sendText(chat.id, "are you there");
+    socket.push(onlyAlice); // his phone went to sleep
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(state()).toBe("queued");
+
+    socket.push({ type: "peers", peers: [{ id: "p1", nick: "Bob", pid: "adam" }, ...onlyAlice.peers] });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frames()).toBe(2); // sent again over the same link
+    expect(state()).toBe("sent");
+    await session.leave();
+  });
+
+  it("closes that link if the person does not come back", async () => {
+    const { session, socket, pcs } = await withBob();
+    vi.useFakeTimers();
+    socket.push(onlyAlice);
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(pcs[0]!.closed).toBe(true);
+    expect(session.channelStates.adam).toBeUndefined();
+    await session.leave();
+  });
+
+  it("closes it at once when the other side closes the link, as leaving does", async () => {
+    const { session, socket, pcs } = await withBob();
+    socket.push(onlyAlice);
+    const channel = pcs[0]!.channel!;
+    channel.readyState = "closed";
+    channel.onclose?.();
     await flush();
     expect(pcs[0]!.closed).toBe(true);
     expect(session.channelStates.adam).toBeUndefined();

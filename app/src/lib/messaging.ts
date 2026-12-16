@@ -49,6 +49,8 @@ import {
 export interface MessageTransport {
   isOpen(peerId: string): boolean;
   send(peerId: string, data: string): boolean;
+  /** The link is kept, but the server has lost the person: they may be asleep. */
+  isAway?(peerId: string): boolean;
 }
 
 export interface RemotePeer {
@@ -635,6 +637,15 @@ export class Messenger {
     const timer = setTimeout(() => {
       this.ackTimers.delete(message.id);
       if (message.state === "pending" || message.state === "sent") {
+        const peerId = this.peerIdForConversation(message.conversationId);
+        if (peerId !== undefined && this.transport.isAway?.(peerId)) {
+          // Not a failure: it waits, and goes out when they are back.
+          message.state = "queued";
+          message.error = undefined;
+          void this.persistPatch(message.id, { state: "queued", error: undefined });
+          this.emitChange();
+          return;
+        }
         message.state = "failed";
         message.error = "no acknowledgment";
         void this.persistPatch(message.id, { state: "failed", error: "no acknowledgment" });

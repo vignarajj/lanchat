@@ -18,6 +18,10 @@ export const PAIR_RESTART_CAP_MS = 15_000;
 export const LINK_OPEN_TIMEOUT_MS = 30_000;
 /** Each rebuild of the same link waits longer for it, up to this. */
 export const LINK_OPEN_TIMEOUT_CAP_MS = 120_000;
+/** How long a working link waits for its owner once the server has lost sight of them. */
+export const DEPARTED_GRACE_MS = 45_000;
+/** How long a chosen file waits for the links to be made again. */
+export const SEND_WAIT_MS = 10_000;
 
 export function pairRestartDelay(attempt: number): number {
   return Math.min(PAIR_RESTART_CAP_MS, PAIR_RESTART_BASE_MS * 2 ** Math.max(0, attempt));
@@ -128,12 +132,12 @@ export class PeerPair {
       this.events.onChannelState?.(this.peerId, "open");
       this.events.onOpen?.(this.peerId, dc);
     };
+    // The other side closed the link (they left, or closed the tab).
+    dc.onclose = () => {
+      this.events.onChannelState?.(this.peerId, "closed");
+    };
     dc.onmessage = (ev: MessageEvent) => {
       this.events.onData?.(this.peerId, ev.data as string | ArrayBuffer);
-    };
-    (dc as RTCDataChannel & { onstatechange: null | (() => void) }).onstatechange = () => {
-      const map: Record<string, ChannelState> = { open: "open", closed: "closed" };
-      this.events.onChannelState?.(this.peerId, map[dc.readyState] ?? "connecting");
     };
   }
 

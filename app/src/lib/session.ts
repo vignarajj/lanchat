@@ -12,6 +12,8 @@ import {
   type ChannelState,
   LINK_OPEN_TIMEOUT_CAP_MS,
   LINK_OPEN_TIMEOUT_MS,
+  DEPARTED_GRACE_MS,
+  SEND_WAIT_MS,
 } from "./peer.ts";
 import { PROTOCOL_VERSION, ROOM_NAME_MAX, validFileLimit, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
@@ -50,7 +52,7 @@ import {
   parseMoveFrame,
 } from "./move.ts";
 import type { ImportResult } from "./storage.ts";
-import type { Sticker } from "./wire.ts";
+import { conversationIdFor, type Sticker } from "./wire.ts";
 
 export { PROTOCOL_VERSION, RECONNECT_WINDOW_MS } from "./signaling.ts";
 export type {
@@ -160,6 +162,8 @@ export class LanChatSession {
   private selfSig = "";
   /** People on the server's list at the last update of this connection. */
   private rosterKeys = new Set<string>();
+  /** Running for people the server has stopped listing while the link to them is still open. */
+  private readonly departures = new Map<string, ReturnType<typeof setTimeout>>();
   /** Pending re-creation of pairs whose connection failed, by peer id. */
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly restartAttempts = new Map<string, number>();
@@ -258,6 +262,8 @@ export class LanChatSession {
       this.selfSig = msg.id;
       this.room = msg.room;
       this.rosterKeys = new Set();
+      // After our own lost connection the others come back one by one; nobody is on the clock.
+      for (const id of [...this.departures.keys()]) this.clearDeparture(id);
       this.peers = this.liftRoster(msg.peers);
       this.self = { id: this.keyOf.get(msg.id) ?? msg.id, nick: msg.nick };
       this.error = null;
@@ -373,6 +379,7 @@ export class LanChatSession {
       transport: {
         isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
         send: (peerId, data) => this.sendOnChannel(peerId, data),
+        isAway: (peerId) => this.departures.has(peerId),
       },
       events: {
         onChange: () => this.emit(),
@@ -739,11 +746,23 @@ export class LanChatSession {
     if (!this.self) return;
     const removed = new Set(this.roomState.removed);
     for (const [id, pair] of [...this.pairs]) {
-      if (roster.some((p) => p.id === id)) continue;
+      if (roster.some((p) => p.id === id)) {
+        if (this.departures.has(id)) {
+          this.clearDeparture(id);
+          // Same link as before: nothing greets them again, so send what waited now.
+          const profileId = this.messenger?.getPeer(id)?.profileId;
+          if (profileId && this.self) this.messenger?.flushQueue(conversationIdFor(this.self.id, profileId));
+        }
+        continue;
+      }
       // A working link to someone the server does not list yet is kept: after a lost server
-      // connection the others come back one by one. One the server listed a moment ago and
-      // now does not has left.
-      if (pair.channelState === "open" && !this.rosterKeys.has(id) && !removed.has(id)) continue;
+      // connection the others come back one by one. One the server listed a moment ago and now
+      // does not may only have lost the server (a phone does, whenever it is in the background),
+      // so the link gets a while; leaving closes it from their side.
+      if (pair.channelState === "open" && !removed.has(id)) {
+        if (this.rosterKeys.has(id)) this.awaitReturn(id, pair);
+        continue;
+      }
       this.dropPair(id, pair);
       delete this.channelStates[id];
     }
@@ -756,6 +775,47 @@ export class LanChatSession {
       // The higher id offers; the lower id answers (see politeSide).
       this.createPair(peer.id, this.self.id > peer.id);
     }
+  }
+
+  private awaitReturn(peerId: string, pair: PeerPair): void {
+    this.clearDeparture(peerId);
+    this.departures.set(
+      peerId,
+      setTimeout(() => {
+        this.departures.delete(peerId);
+        if (this.pairs.get(peerId) !== pair || this.peers.some((p) => p.id === peerId)) return;
+        this.dropPair(peerId, pair);
+        delete this.channelStates[peerId];
+        this.emit();
+      }, DEPARTED_GRACE_MS),
+    );
+  }
+
+  private clearDeparture(peerId: string): void {
+    const timer = this.departures.get(peerId);
+    if (timer !== undefined) clearTimeout(timer);
+    this.departures.delete(peerId);
+  }
+
+  /**
+   * A file can be chosen just as the links are being made again: a phone is in the background
+   * while its file picker is open. Wait a little for them before saying nobody is there.
+   */
+  private async linksBack(conversationId: string): Promise<void> {
+    const until = Date.now() + SEND_WAIT_MS;
+    while (this.self && !this.linkedFor(conversationId) && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+
+  private linkedFor(conversationId: string): boolean {
+    if (!conversationId.startsWith("grp:")) return this.messenger?.isPeerOnline(conversationId) ?? false;
+    const others = (this.groupManager?.getGroup(conversationId)?.members ?? []).filter((m) => !m.left && m.profileId !== this.self?.id);
+    // Somebody linked, and nobody who is in the room still without a link.
+    return (
+      others.some((m) => this.isProfileOnline(m.profileId)) &&
+      others.every((m) => this.isProfileOnline(m.profileId) || !this.peers.some((p) => p.id === m.profileId))
+    );
   }
 
   /** Build, wire and register a pair for one room peer. */
@@ -784,6 +844,12 @@ export class LanChatSession {
             this.moveReceiver?.handlePeerClose(id);
           }
           if (state === "failed") this.scheduleRestart(id, pair);
+          // Closed from their side while they are still in the room (they dropped us when the
+          // server lost sight of this device): make a new one.
+          if (state === "closed" && this.peers.some((p) => p.id === id)) {
+            this.scheduleRestart(id, pair);
+            pair.dispose();
+          }
           if ((state === "closed" || state === "failed") && !this.peers.some((p) => p.id === id)) {
             // Kept while the server did not list them; now the link itself is gone.
             this.dropPair(id, pair);
@@ -868,7 +934,10 @@ export class LanChatSession {
 
   /** Tear down one pair and fail anything in flight on it. */
   private dropPair(peerId: string, pair: PeerPair): void {
-    if (this.pairs.get(peerId) === pair) this.pairs.delete(peerId);
+    if (this.pairs.get(peerId) === pair) {
+      this.pairs.delete(peerId);
+      this.clearDeparture(peerId);
+    }
     pair.dispose();
     this.messenger?.handlePeerClose(peerId);
     this.files?.handlePeerClose(peerId);
@@ -963,6 +1032,7 @@ export class LanChatSession {
     this.signaling.stop();
     for (const pair of this.pairs.values()) pair.dispose();
     this.pairs.clear();
+    for (const id of [...this.departures.keys()]) this.clearDeparture(id);
     for (const id of [...this.restartTimers.keys()]) this.clearRestart(id);
     this.restartAttempts.clear();
     this.messenger?.dispose();
@@ -1061,6 +1131,7 @@ export class LanChatSession {
   }
 
   async sendFile(conversationId: string, source: FileSource, blob?: Blob): Promise<FileRecord | undefined> {
+    await this.linksBack(conversationId);
     if (conversationId.startsWith("grp:")) {
       if (!this.groupFiles) throw new Error("storage not ready");
       return this.groupFiles.sendFile(conversationId, source, blob);
