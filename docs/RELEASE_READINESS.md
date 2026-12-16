@@ -19,15 +19,16 @@ One thing is missing, and only you can do it: a session on real devices. Everyth
 | --- | --- | --- |
 | Unit and server tests | `pnpm test` | 749 of 749 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
-| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 18 of 18 in Chrome 159; the 17 before diagnostics also in Edge 159 |
-| CI on every push to `main` | tests, types, build, network audit, licences, package, browser checks, service rehearsal | Green on the last pushed commit before this one; see the run for the tagged commit |
+| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 18 of 18 in Chrome 159 and in Edge 159 |
+| Full pass by hand-written script | ego lite (two people) and headless Chrome (one): chat, groups, files, status, admin, phone sizes, server stop and return, diagnostics | Pass |
+| CI on every push to `main` | tests, types, build, network audit, licences, package, browser checks, service rehearsal | Check the run for the commit to be tagged |
 | Server as a service | macOS launchd; Linux systemd in CI: kill, three kills, certificate renewal | Pass |
 | Certificates | New authority, renewal without touching devices, live switch, warnings | Pass |
 | Backup and restore | `pnpm backup:verify`; a real server destroyed and restored | Pass |
 | Upgrade and rollback | 0.9.0 to 0.10.0 and back over stored browser data | Nothing lost |
 | Install document | First run and backup from a freshly unpacked bundle | Pass (macOS only) |
 | Security review | Every frame handler, pieces, files, server, scripts ([SECURITY_REVIEW_0.10.md](SECURITY_REVIEW_0.10.md)) | 7 findings fixed with tests |
-| Dependencies | `pnpm audit`, monthly job | Nothing reported on 15 December |
+| Dependencies | `pnpm audit`, monthly job | Nothing reported on 16 December |
 | Size | 90 fully linked; one device linked to 99, including a Pixel 3 ([MEASUREMENTS.md](MEASUREMENTS.md)) | Pass; 100 everyone-to-everyone not reached |
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
 
