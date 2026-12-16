@@ -14,6 +14,10 @@ export const OFFER_TTL_MS = 60_000;
 /** Backoff for recreating a pair whose ICE/DTLS connection failed. */
 export const PAIR_RESTART_BASE_MS = 1_000;
 export const PAIR_RESTART_CAP_MS = 15_000;
+/** A link that has not opened in this long is rebuilt, even if the browser never calls it failed. */
+export const LINK_OPEN_TIMEOUT_MS = 30_000;
+/** Each rebuild of the same link waits longer for it, up to this. */
+export const LINK_OPEN_TIMEOUT_CAP_MS = 120_000;
 
 export function pairRestartDelay(attempt: number): number {
   return Math.min(PAIR_RESTART_CAP_MS, PAIR_RESTART_BASE_MS * 2 ** Math.max(0, attempt));

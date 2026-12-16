@@ -5,7 +5,14 @@
 import { checkPersistence, dismissNotice, shouldShowNotice } from "./storage-persistence.ts";
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { didCreate } from "./recent-rooms.ts";
-import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
+import {
+  PeerPair,
+  classifyRelay,
+  pairRestartDelay,
+  type ChannelState,
+  LINK_OPEN_TIMEOUT_CAP_MS,
+  LINK_OPEN_TIMEOUT_MS,
+} from "./peer.ts";
 import { PROTOCOL_VERSION, ROOM_NAME_MAX, validFileLimit, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
@@ -832,8 +839,31 @@ export class LanChatSession {
     );
     this.pairs.set(peerId, pair);
     this.channelStates = { ...this.channelStates, [peerId]: "connecting" };
-    if (offer) pair.offer();
+    if (offer) {
+      pair.offer();
+      this.watchOpening(peerId, pair);
+    }
     return pair;
+  }
+
+  /**
+   * A link can stay half made (an offer or answer that never arrived) without ever turning
+   * "failed", and would then stay that way until a reload. The side that offered starts it again;
+   * the other side sees a new pair instance and replaces its own.
+   */
+  private watchOpening(peerId: string, pair: PeerPair): void {
+    const attempt = this.restartAttempts.get(peerId) ?? 0;
+    setTimeout(
+      () => {
+        if (this.pairs.get(peerId) !== pair || pair.disposed || pair.channelState === "open") return;
+        // Without the server there is no way to offer again; look again later.
+        if (this.phase !== "online" || !this.peers.some((p) => p.id === peerId)) return this.watchOpening(peerId, pair);
+        this.log = [`link to ${peerId} did not open; starting it again`, ...this.log].slice(0, 12);
+        pair.dispose();
+        this.scheduleRestart(peerId, pair);
+      },
+      Math.min(LINK_OPEN_TIMEOUT_CAP_MS, LINK_OPEN_TIMEOUT_MS * (attempt + 1)),
+    );
   }
 
   /** Tear down one pair and fail anything in flight on it. */

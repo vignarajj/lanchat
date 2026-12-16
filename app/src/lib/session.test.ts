@@ -172,6 +172,35 @@ describe("LanChatSession pair recovery", () => {
     await session.leave();
   });
 
+  it("rebuilds a link that never opens and never fails, waiting longer each time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { session, pcs } = await joinedSession();
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(pcs.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(2_000); // 30 s, then the 1 s backoff
+    expect(pcs.length).toBe(2);
+    expect(pcs[0]!.closed).toBe(true);
+    expect(pcs[1]!.channels).toBe(1); // it offers again
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(pcs.length).toBe(2); // the second try is given 60 s
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pcs.length).toBe(3);
+    await session.leave();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(pcs.length).toBe(3);
+  });
+
+  it("leaves a link alone once it has opened", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { session, pcs } = await joinedSession();
+    pcs[0]!.channel!.readyState = "open";
+    pcs[0]!.channel!.onopen?.();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(pcs.length).toBe(1);
+    expect(pcs[0]!.closed).toBe(false);
+    await session.leave();
+  });
+
   it("does not rebuild a pair for a peer that left the room", async () => {
     const { session, socket, pcs } = await joinedSession();
     vi.useFakeTimers();
