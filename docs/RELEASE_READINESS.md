@@ -225,7 +225,75 @@ Numbers and method in `docs/MEASUREMENTS.md`; all from one Mac with headless Chr
   lost, no leftover links.
 - **Found and fixed:** slow long chats, a link stuck connecting, an unreadable notice on phones, and a
   received group file marked interrupted.
-- **Still open:** no phone or multi-device network tried since 0.10.0. The verdict stays pilot candidate.
+- **Still open:** only one real phone (Android) tried, no real iPhone and no multi-device network since 0.10.0. The verdict stays pilot candidate.
+
+## Devices and accessibility, 16 December 2026 (Phase E, after 0.10.0)
+
+One Mac, one real Android phone on its Wi-Fi, and simulated or headless peers. No real iPhone and no
+second computer were used.
+
+### Android: Chrome 159 on a Pixel 3 (Android 15) with a desktop Chrome peer
+
+| Check | Result |
+| --- | --- |
+| Opens with the local authority installed through Android's settings, no warning | Pass |
+| Join a room by code; linked to the desktop; direct messages both ways with delivery ticks | Pass |
+| A group made on the desktop appears; messages, group description and emoji search with the keyboard up | Pass |
+| A group file and a direct file received | Pass |
+| A picture picked on the phone and sent, direct and to a group | Failed, fixed |
+| Back to the chat list: a new message counts as unread | Pass |
+| Messages sent while Chrome was in the background (about 30 s and 100 s) arrive on return | Pass |
+| Wi-Fi off and on: a message written on each side while off arrives | Pass |
+| Reload restores the room; reconnects by itself after a server restart | Pass |
+| Sideways: one pane; typing and sending | Failed with the keyboard up, fixed |
+| Rooms of 30, 60 and 100 people (the phone linked to all), one group message to all | Pass (`MEASUREMENTS.md`) |
+| Camera, light theme on the phone, TalkBack, a locked screen for long, other phones | Not tested |
+
+The failed file had two causes. A retry and a wake-up together opened two server connections, and the
+server then told the app that another tab had taken over. And the other side closed the direct link as
+soon as the server lost the phone, which happens whenever the file picker is open.
+
+### iPhone: Safari in the iOS Simulator (iPhone 17e, iOS 26.5) with a desktop Chrome peer
+
+| Check | Result |
+| --- | --- |
+| Opens with the local authority trusted, no warning; `/lanchat.crt` served as a certificate | Pass (authority added with `simctl`, not through the Settings screens) |
+| Join a room by code; linked to the desktop; direct messages both ways with delivery ticks | Pass |
+| A group made on the desktop appears, and messages arrive | Pass |
+| A small file received (Safari asks before saving); a 3.9 MiB photo sent from the library | Pass |
+| Typing: no zoom, Send keeps the keyboard, header and dialogs stay on screen | Failed, fixed |
+| Emoji search with the keyboard up | Failed, fixed (two rows of results) |
+| Sideways: one pane with room to type | Failed, fixed |
+| Messages after going Back to the chat list count as unread | Failed, fixed |
+| Messages sent while Safari was in the background (about 75 s) arrive on return | Pass |
+| Reload restores the chat; reconnects by itself after a server restart | Pass |
+| Camera, Wi-Fi drop, iPad, installing the authority by hand | Not tested |
+
+Repeated after the Android fixes: join, a message sent while Safari was in the background, and a 3.9 MiB
+photo after 40 s in the picker all pass. While Safari is asleep the sender can see "Not delivered"; it
+changes to delivered when Safari wakes.
+
+Cosmetic, not fixed: a button keeps its hover highlight after a tap on iOS.
+
+### Desktop browsers
+
+| Check | Result |
+| --- | --- |
+| Microsoft Edge 159: all browser checks | Pass, 17 of 17 |
+| Google Chrome 159: all browser checks | Pass, 17 of 17 |
+| Full pass by hand-written script in ego lite, three people (two in ego lite, one in headless Chrome) | Pass |
+
+### Accessibility and phone layout (375×667 and sideways, light and dark, headless Chrome)
+
+| Check | Result |
+| --- | --- |
+| Every visible control has a name; images have alternative text | Pass |
+| Controls at least 24×24; no sideways scrolling | Pass |
+| Text contrast 4.5:1 (3:1 for large text) | Failed on times in the selected chat row (4.3), fixed. Emoji glyphs are in colour and are not judged |
+| Keyboard focus is visible on the join, chat and settings screens | Pass |
+| Developer tools box on a short screen | Its hint was cut off, fixed |
+| Screen reader (VoiceOver, TalkBack) | Not tested |
+| Admin panel at phone size, status viewer, file viewer | Not audited |
 
 ## Rollback
 

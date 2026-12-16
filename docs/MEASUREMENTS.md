@@ -42,8 +42,22 @@ person. This shows the cost to one device, not a whole room's traffic.
 | 100 | 99 | 0.57 GiB | 5.3 MiB | 31 ms | 0.02 s |
 
 (The Chrome figure does not rise with the room; it varies from run to run by more than the links cost.)
-This is desktop Chrome. **A phone has not been measured**; Chrome cannot imitate a phone's memory, so
-that check moves to the Android emulator in Phase E.
+This is desktop Chrome. A real phone is below.
+
+### A Pixel 3 in a full room
+
+16 December 2026: Pixel 3 (Android 15, Chrome 159) over Wi-Fi, linked to everyone; the others are
+headless Chrome on one Mac, each linked to the phone only (a one-off script, not in the repository).
+
+| People | Links on the phone | Opening People | Page heap | Phone's Chrome, all processes |
+|---|---|---|---|---|
+| 30 | 29 | 71 ms | 4.8 MiB | 302 MiB |
+| 60 | 59 | 107 ms | 9.0 MiB | 338 MiB |
+| 100 | 99 | 160 ms | 6.8 MiB | 325 MiB |
+
+A group message from the phone reached all 99 others within 0.1 s; Chrome used 363 MiB after it (306 MiB
+before anyone joined). Not measured: battery and heat, a long session at this size, and 100 separate devices
+on the Wi-Fi.
 
 ## Long histories
 
@@ -106,7 +120,7 @@ importing were not repeated by hand.
 
 ## Not measured
 
-- A room of 100 real devices, or any phone at size; Wi-Fi with many stations; battery and heat.
+- A room of 100 real devices; Wi-Fi with many stations; battery and heat.
 - 100 people all reconnecting at once after a server restart (unit tests cover the signaling allowance).
 - Large group files at size.
 - A soak longer than 32 minutes; a history over 5,000 messages.

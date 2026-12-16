@@ -6,8 +6,19 @@
 - A link between two people that never opens is started again after 30 seconds.
 - A group file you have received stays received when its sender disconnects.
 - The "keep a copy" notice is readable on a phone.
-- Measured: 90 copies of the app fully linked, and one device linked to 99. 100 real devices have not been
-  tried (`docs/MEASUREMENTS.md`).
+- Measured: 90 copies of the app fully linked, and one device linked to 99, including a Pixel 3 phone.
+  100 real devices have not been tried (`docs/MEASUREMENTS.md`).
+- On a phone, typing no longer zooms the page, Send keeps the keyboard open, and the header and dialogs
+  stay on screen above it.
+- A phone held sideways, or a narrow window, shows one pane. The list sits beside the chat from 1024 px.
+- Messages that arrive after you go back to the chat list are counted as unread.
+- Times in the selected chat are easier to read.
+- On Android, picking a file no longer ends in "this room was opened in another tab" or "nobody is
+  connected". A link that works is kept for 45 seconds while the server cannot see the other person, and a
+  chosen file waits up to 10 seconds for the links to come back.
+- A message sent to someone whose phone has gone to sleep waits for them instead of showing "Not
+  delivered".
+- A phone held sideways with the keyboard up shows the whole message box.
 
 ## 0.10.0
 
