@@ -71,7 +71,7 @@
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline justify-between gap-2">
             <span class="truncate font-semibold">{conversation.nick}</span>
-            <span class="shrink-0 text-[11px] tabular-nums {conversation.unread > 0 ? 'font-bold text-ink' : 'text-ink-faint'}">
+            <span class="shrink-0 text-[11px] tabular-nums {conversation.unread > 0 ? 'font-bold text-ink' : 'text-ink-dim'}">
               {listStamp(conversation.lastMessageAt, now())}
             </span>
           </span>

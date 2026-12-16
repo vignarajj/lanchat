@@ -70,7 +70,7 @@
   <textarea
     bind:this={box}
     bind:value={input}
-    class="field min-h-20 w-full shrink-0 resize-y [@media(max-height:700px)]:h-12 [@media(max-height:700px)]:min-h-12 py-2 font-mono text-[13px]"
+    class="field min-h-20 w-full shrink-0 resize-y [@media(max-height:700px)]:h-16 [@media(max-height:700px)]:min-h-16 py-2 font-mono text-[13px]"
     rows="3"
     spellcheck="false"
     autocapitalize="off"
