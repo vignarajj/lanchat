@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GroupManager } from "./groups.ts";
-import { GroupFileManager } from "./group-files.ts";
+import { GroupManager, INVITES_PER_WINDOW } from "./groups.ts";
+import { GroupFileManager, OFFERS_WAITING_MAX } from "./group-files.ts";
 import { MemoryChatStorage } from "./storage-memory.ts";
 import type { FileSource } from "./files.ts";
 import type { Profile } from "./profile.ts";
@@ -722,3 +722,82 @@ describe("GroupFileManager", () => {
     expect(settled(peers[2]!, record.id)).toBe("waiting");
   });
 });
+
+describe("GroupManager against a member who misbehaves", () => {
+  const frame = (group: string, over: Record<string, unknown>) =>
+    JSON.stringify({ v: 1, room: "ABC234", conversationId: group, ts: Date.now(), seq: 0, relaySeq: 0, ...over });
+
+  it("ignores a counter pushed out of range, so everyone can still write afterwards", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Counter", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    for (const huge of [Number.MAX_SAFE_INTEGER, 2_000_000_000, 1_000_000_001]) {
+      peers[1]!.groups.receive("p0", frame(group.id, { kind: "group-msg", sender: "profile-0", via: "profile-0", id: `huge-${huge}`, text: "x", relaySeq: huge, seq: huge }));
+      peers[1]!.groups.receive("p0", frame(group.id, { kind: "group-ack", sender: "profile-0", via: "profile-0", id: `ack-${huge}`, ackId: "x", recipientId: "profile-0", relaySeq: huge }));
+      peers[1]!.groups.receive("p0", frame(group.id, { kind: "group-system", sender: "profile-0", via: "profile-0", id: `sys-${huge}`, event: "member-left", subjectId: "profile-0", text: "x", relaySeq: huge }));
+    }
+    expect(peers[1]!.groups.getGroup(group.id)!.relaySeq).toBeLessThan(1_000);
+    expect(peers[1]!.groups.getMessages(group.id).some((m) => m.id.startsWith("huge-"))).toBe(false);
+    const sent = await peers[1]!.groups.sendText(group.id, "still works");
+    await waitFor(() => peers[2]!.groups.getMessages(group.id).some((m) => m.id === sent.id));
+  });
+
+  it("does not let a change dated far ahead beat every change made after it", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Dated", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    peers[1]!.groups.receive("p2", JSON.stringify({
+      v: 1, kind: "group-info", room: "ABC234", conversationId: group.id, sender: "profile-2", via: "profile-2",
+      id: "future", ts: Date.now(), name: "Frozen", photo: "", about: "", infoAt: Date.now() + 10 * 86_400_000, infoBy: "profile-2",
+    }));
+    expect(peers[1]!.groups.getGroup(group.id)!.name).toBe("Dated");
+    await peers[0]!.groups.updateInfo(group.id, { name: "Renamed" });
+    await waitFor(() => peers[1]!.groups.getGroup(group.id)?.name === "Renamed");
+  });
+
+  it("does not fill the browser with groups from one person", async () => {
+    const { peers } = mesh(2);
+    const members = [
+      { profileId: "profile-0", nick: "P0", avatar: "" },
+      { profileId: "profile-1", nick: "P1", avatar: "" },
+    ];
+    for (let i = 0; i < INVITES_PER_WINDOW + 15; i++) {
+      peers[0]!.groups.receive("p1", JSON.stringify({
+        v: 1, kind: "group-invite", room: "ABC234", conversationId: `spam-${i}`, sender: "profile-1", via: "profile-1",
+        id: `inv-${i}`, ts: Date.now(), name: `Spam ${i}`, hostId: "profile-1", createdAt: Date.now(), members,
+      }));
+    }
+    expect(peers[0]!.groups.listGroups().length).toBe(INVITES_PER_WINDOW);
+    // A group made the normal way by someone else is not held back by it.
+    const mesh3 = mesh(3);
+    const real = await mesh3.peers[2]!.groups.createGroup("Real", ["profile-0"]);
+    await waitFor(() => mesh3.peers[0]!.groups.getGroup(real.id) !== undefined);
+  });
+
+  it("does not take a file offer for a file it already has, nor a pile of unanswered offers", async () => {
+    const { peers } = mesh(2);
+    const group = await peers[0]!.groups.createGroup("Files", ["profile-1"]);
+    await waitFor(() => peers[1]!.groups.getGroup(group.id) !== undefined);
+    const offer = (id: string) => JSON.stringify({
+      v: 1, kind: "group-file-offer", room: "ABC234", conversationId: group.id, sender: "profile-0", via: "profile-0",
+      id, ts: Date.now(), authorId: "profile-0", name: "a.bin", size: 4, fileType: "application/octet-stream",
+      sha256: "0".repeat(64), chunkSize: 4, totalChunks: 1,
+    });
+    // One that is already stored as received is left alone.
+    await peers[1]!.storage.putFile({
+      id: "done", conversationId: group.id, direction: "in", authorId: "profile-0", name: "kept.bin", size: 4, type: "x",
+      sha256: "0".repeat(64), chunkSize: 4, totalChunks: 1, state: "complete", progress: 4, createdAt: 1, updatedAt: 1,
+    });
+    peers[1]!.files.receive("p0", offer("done"));
+    await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < OFFERS_WAITING_MAX + 10; i++) peers[1]!.files.receive("p0", offer(`o${i}`));
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await peers[1]!.storage.getFile("done"))?.name).toBe("kept.bin");
+    expect((await peers[1]!.storage.getFile("done"))?.state).toBe("complete");
+    let stored = 0;
+    for (let i = 0; i < OFFERS_WAITING_MAX + 10; i++) if (await peers[1]!.storage.getFile(`o${i}`)) stored++;
+    expect(stored).toBe(OFFERS_WAITING_MAX);
+  });
+});
+

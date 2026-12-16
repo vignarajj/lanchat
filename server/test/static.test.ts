@@ -51,6 +51,8 @@ describe("static bundle", () => {
     expect(index.status).toBe(200);
     expect(index.headers.get("content-type")).toContain("text/html");
     expect(index.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(index.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(index.headers.get("permissions-policy")).toContain("camera=()");
     expect(await index.text()).toContain("LAN Chat");
 
     const asset = await fetch(`${base}/assets/app.js`);

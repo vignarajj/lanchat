@@ -17,7 +17,7 @@
 import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+  chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,6 +36,14 @@ const MEMBERS = [
 ];
 
 class Problem extends Error {}
+const lstatExists = (p) => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const fail = (message) => {
   throw new Problem(message);
 };
@@ -132,6 +140,16 @@ function unpack(archive) {
   }
   const dir = mkdtempSync(path.join(tmpdir(), "lanchat-restore-"));
   execFileSync("tar", ["-xzf", archive, "-C", dir]);
+  // Only plain files: a link under an allowed name would make a restore read or write somewhere else.
+  for (const name of allowed) {
+    const full = path.join(dir, name);
+    if (existsSync(full) || lstatExists(full)) {
+      if (!lstatSync(full).isFile()) {
+        rmSync(dir, { recursive: true, force: true });
+        fail(`it holds ${name} as something other than a plain file`);
+      }
+    }
+  }
   return dir;
 }
 
@@ -316,6 +334,14 @@ function selftest() {
     execFileSync("tar", ["-czf", evil, "-C", traversal, "evil.txt"]);
     rmSync(traversal, { recursive: true, force: true });
     expectProblem("an archive with files it should not have is refused", () => verify(evil), "unexpected");
+    const linkDir = mkdtempSync(path.join(tmpdir(), "lanchat-backup-link-"));
+    mkdirSync(path.join(linkDir, "data"));
+    symlinkSync(path.join(root, "evil.tar.gz"), path.join(linkDir, "data", "admin.json"));
+    writeFileSync(path.join(linkDir, "manifest.json"), JSON.stringify({ format: 1, createdAt: "x", files: [] }));
+    const linked = path.join(root, "linked.tar.gz");
+    execFileSync("tar", ["-czf", linked, "-C", linkDir, "manifest.json", "data/admin.json"]);
+    rmSync(linkDir, { recursive: true, force: true });
+    expectProblem("an archive whose file is really a link is refused", () => verify(linked), "plain file");
 
     // Restore into empty folders and compare byte for byte.
     const fresh = { data: path.join(root, "new", "data"), certs: path.join(root, "new", "certs") };

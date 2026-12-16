@@ -9,8 +9,10 @@ import { MAX_MESSAGE_BYTES, textBytes, validText } from "./wire.ts";
 export const PIECE_CHARS = 10_000;
 /** A message that never completes is forgotten after this long. */
 const PIECE_TTL_MS = 120_000;
-/** Messages being put together at once, for one sender. */
+/** Messages being put together at once, for one connection (whoever its pieces claim to be from). */
 const OPEN_PER_SENDER = 8;
+/** Messages being put together at once, all together: at most this many megabytes held. */
+const OPEN_IN_ALL = 64;
 
 /** The text in pieces of at most `PIECE_CHARS`, never cutting between the halves of a character. */
 export function splitText(text: string): string[] {
@@ -54,6 +56,7 @@ interface Pending<F extends Piece> {
 /** Puts the pieces of a message back together, whatever order they came in and however often. */
 export class PieceAssembler<F extends Piece> {
   private readonly pending = new Map<string, Pending<F>>();
+  private readonly owners = new Map<string, string>();
   private readonly now: () => number;
 
   constructor(now: () => number = Date.now) {
@@ -61,7 +64,7 @@ export class PieceAssembler<F extends Piece> {
   }
 
   /** Give it a frame; get back the whole message when this completes it, or the frame if it was never in pieces. */
-  add(from: string, frame: F): F | null {
+  add(from: string, frame: F, owner: string = from): F | null {
     const part = frame.part;
     if (!part) return frame;
     const now = this.now();
@@ -69,17 +72,21 @@ export class PieceAssembler<F extends Piece> {
     const key = `${from}|${frame.id}`;
     let entry = this.pending.get(key);
     if (!entry) {
+      // Counted by the connection the pieces arrive on, not by who they say they are from: one
+      // connection can claim any member as the author, and each claim must not get its own room.
       let open = 0;
-      for (const k of this.pending.keys()) if (k.startsWith(`${from}|`)) open++;
-      if (open >= OPEN_PER_SENDER) return null;
+      for (const o of this.owners.values()) if (o === owner) open++;
+      if (open >= OPEN_PER_SENDER || this.pending.size >= OPEN_IN_ALL) return null;
       entry = { n: part.n, texts: new Array<string | undefined>(part.n), have: 0, bytes: 0, at: now };
       this.pending.set(key, entry);
+      this.owners.set(key, owner);
     }
     if (entry.n !== part.n || part.i >= entry.n || entry.texts[part.i] !== undefined) return null;
     if (!validText(frame.text)) return null;
     entry.bytes += textBytes(frame.text);
     if (entry.bytes > MAX_MESSAGE_BYTES) {
       this.pending.delete(key);
+      this.owners.delete(key);
       return null;
     }
     entry.texts[part.i] = frame.text;
@@ -87,16 +94,23 @@ export class PieceAssembler<F extends Piece> {
     if (part.i === 0) entry.first = frame;
     if (entry.have < entry.n || !entry.first) return null;
     this.pending.delete(key);
+    this.owners.delete(key);
     const { part: _unused, ...whole } = entry.first;
     return { ...whole, text: entry.texts.join("") } as F;
   }
 
   private forget(now: number): void {
-    for (const [key, entry] of this.pending) if (now - entry.at > PIECE_TTL_MS) this.pending.delete(key);
+    for (const [key, entry] of this.pending) {
+      if (now - entry.at > PIECE_TTL_MS) {
+        this.pending.delete(key);
+        this.owners.delete(key);
+      }
+    }
   }
 
   clear(): void {
     this.pending.clear();
+    this.owners.clear();
   }
 }
 

@@ -88,4 +88,36 @@ describe("PieceAssembler", () => {
     for (let i = 0; i < n; i++) result = b.add("p", { id: "huge", text: big, part: { i, n } });
     expect(result).toBeNull();
   });
+
+  it("holds a few messages per connection, however many senders its pieces claim to be from", () => {
+    const a = new PieceAssembler<F>();
+    const pieces = (id: string) => ({ ...framesOf("x".repeat(PIECE_CHARS * 2))[0]!, id });
+    // One connection claiming a hundred different authors, one unfinished message each.
+    for (let i = 0; i < 100; i++) a.add(`conn|author-${i}`, pieces(`m${i}`), "conn");
+    // Only eight were taken; a ninth, even from a new "author", is turned away.
+    expect(a.add("conn|someone-new", pieces("late"), "conn")).toBeNull();
+    const finish = framesOf("x".repeat(PIECE_CHARS * 2))[1]!;
+    // A different connection is not held back by it.
+    a.add("other|a", pieces("o1"), "other");
+    expect(a.add("other|a", { ...finish, id: "o1" }, "other")).not.toBeNull();
+    // The first eight still complete.
+    expect(a.add("conn|author-0", { ...finish, id: "m0" }, "conn")).not.toBeNull();
+    // ...and none of the rejected ones was kept.
+    expect(a.add("conn|author-50", { ...finish, id: "m50" }, "conn")).toBeNull();
+  });
+
+  it("stops holding messages when too many are open overall", () => {
+    const a = new PieceAssembler<F>();
+    const first = framesOf("x".repeat(PIECE_CHARS * 2))[0]!;
+    let kept = 0;
+    for (let i = 0; i < 100; i++) {
+      a.add(`c${i}|a`, { ...first, id: `m${i}` }, `c${i}`);
+      kept++;
+    }
+    const finish = framesOf("x".repeat(PIECE_CHARS * 2))[1]!;
+    let completed = 0;
+    for (let i = 0; i < kept; i++) if (a.add(`c${i}|a`, { ...finish, id: `m${i}` }, `c${i}`)) completed++;
+    expect(completed).toBe(64);
+  });
 });
+

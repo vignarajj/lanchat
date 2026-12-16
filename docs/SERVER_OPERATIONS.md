@@ -12,6 +12,8 @@ rehearsed on Linux (systemd) in CI. See "What was and was not tested" at the end
 | `ca.pem`, `ca-key.pem` | a small local authority | 10 years | `ca.pem` yes, once per device. `ca-key.pem` never leaves the server. |
 | `cert.pem`, `key.pem` | the server certificate, signed by the authority | 1 year | no |
 
+A new authority may only vouch for localhost, `.local`, private address ranges and this computer's own addresses at the time it was made, so a copy of `ca-key.pem` cannot be used against other websites. (An authority made before this was added has no such limit; to get it, remove the four files in `certs/`, run `pnpm gen:certs`, and install the new `ca.pem` on each device.) A computer that later gets a public address needs a new authority too.
+
 Devices trust the authority, not the server certificate. So renewing the server certificate, or the
 computer getting a new address, **needs nothing done on any device**.
 

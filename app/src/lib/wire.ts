@@ -20,6 +20,12 @@ export const MAX_PIECES = 4096;
 export const GROUP_MEMBERS_MAX = 100;
 /** Most messages of one group a member lists, and sends, when catching another up. */
 export const GROUP_HAVE_MAX = 500;
+/**
+ * Highest counter value a group frame may carry (its position and its author's own count). A real group
+ * would need a billion messages to get here; a frame past it is someone trying to push everyone's counter
+ * out of the safe range, after which nobody's next message would be accepted.
+ */
+export const GROUP_SEQ_MAX = 1_000_000_000;
 /** Longest group description, in characters. */
 export const GROUP_ABOUT_MAX = 500;
 /** Formatting markup that may ride along with a message's text. */
@@ -773,8 +779,8 @@ export function decodeFrame(data: string): Frame | null {
     }
     case "group-msg":
       if (typeof o.via !== "string" || o.via.length === 0) return null;
-      if (typeof o.seq !== "number" || !Number.isSafeInteger(o.seq) || o.seq < 0) return null;
-      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0) return null;
+      if (typeof o.seq !== "number" || !Number.isSafeInteger(o.seq) || o.seq < 0 || o.seq > GROUP_SEQ_MAX) return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0 || o.relaySeq > GROUP_SEQ_MAX) return null;
       if (!validText(o.text)) return null;
       {
         const sticker = optionalSticker(o);
@@ -795,7 +801,7 @@ export function decodeFrame(data: string): Frame | null {
     case "group-ack":
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (typeof o.ackId !== "string" || typeof o.recipientId !== "string") return null;
-      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq)) return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0 || o.relaySeq > GROUP_SEQ_MAX) return null;
       return o as unknown as GroupAckFrame;
     case "group-typing":
       if (typeof o.via !== "string" || o.via.length === 0) return null;
@@ -804,7 +810,7 @@ export function decodeFrame(data: string): Frame | null {
       if (typeof o.via !== "string" || o.via.length === 0) return null;
       if (o.event !== "created" && o.event !== "member-left" && o.event !== "group-ended") return null;
       if (typeof o.subjectId !== "string" || typeof o.text !== "string") return null;
-      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq)) return null;
+      if (typeof o.relaySeq !== "number" || !Number.isSafeInteger(o.relaySeq) || o.relaySeq < 0 || o.relaySeq > GROUP_SEQ_MAX) return null;
       return o as unknown as GroupSystemFrame;
     case "group-have": {
       if (typeof o.via !== "string" || o.via.length === 0) return null;

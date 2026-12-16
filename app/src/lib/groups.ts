@@ -82,6 +82,12 @@ export function isGroupId(id: string): boolean {
   return id.startsWith("grp:");
 }
 
+/** New groups one person may start for us in a window; further ones in that time are ignored. */
+export const INVITES_PER_WINDOW = 10;
+const INVITE_WINDOW_MS = 10 * 60_000;
+/** How far ahead of our own clock another person's clock may be for a group change to count. */
+export const INFO_CLOCK_SKEW_MS = 5 * 60_000;
+
 export class GroupManager {
   private readonly storage: ChatStorage;
   profile: Profile;
@@ -98,6 +104,8 @@ export class GroupManager {
   private typingTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
   private typingSentAt = new Map<string, number>();
   private readonly pieces = new PieceAssembler<GroupMessageFrame>(() => this.now());
+  /** When each person last started a group for us, so one person cannot fill this browser with them. */
+  private readonly invitedAt = new Map<string, number[]>();
 
   constructor(options: GroupManagerOptions) {
     this.storage = options.storage;
@@ -321,6 +329,8 @@ export class GroupManager {
     group: GroupRecord,
     info: { name: string; photo: string; about: string; infoAt: number; infoBy: string },
   ): boolean {
+    // A time well ahead of now would win against every change made after it, for as long as it lasts.
+    if (info.infoAt > this.now() + INFO_CLOCK_SKEW_MS) return false;
     const later =
       info.infoAt > (group.infoAt ?? 0) || (info.infoAt === (group.infoAt ?? 0) && info.infoBy > (group.infoBy ?? ""));
     if (!later || !this.isMember(group, info.infoBy)) return false;
@@ -560,7 +570,7 @@ export class GroupManager {
         if (this.isMember(group, frame.sender) && frame.sender !== this.profile.id) {
           // Pieces of one message are put together per sender of the pieces, so two members passing
           // on the same message never mix.
-          const whole = this.pieces.add(`${peerProfileId}|${frame.sender}`, frame);
+          const whole = this.pieces.add(`${peerProfileId}|${frame.sender}`, frame, peerProfileId);
           if (whole) this.handleMessage(group, whole);
         }
         break;
@@ -609,6 +619,7 @@ export class GroupManager {
     if (!frame.members.some((m) => m.profileId === frame.sender)) return;
     if (!frame.members.some((m) => m.profileId === frame.hostId)) return;
     const now = this.now();
+    if (!this.allowNewGroupFrom(frame.sender, now)) return;
     const members = frame.members.map((m) => ({
       ...m,
       avatar: m.avatar || this.transport.peerInfo(m.profileId)?.avatar || "",
@@ -643,6 +654,18 @@ export class GroupManager {
     // A group we were not told of until now: ask to be brought up to date.
     this.sendHave(group, frame.sender);
     this.emitChange();
+  }
+
+  /** Several groups from one person in a short while is a person making groups; hundreds is not. */
+  private allowNewGroupFrom(sender: string, now: number): boolean {
+    const recent = (this.invitedAt.get(sender) ?? []).filter((t) => now - t < INVITE_WINDOW_MS);
+    if (recent.length >= INVITES_PER_WINDOW) {
+      this.invitedAt.set(sender, recent);
+      return false;
+    }
+    recent.push(now);
+    this.invitedAt.set(sender, recent);
+    return true;
   }
 
   private handleMessage(group: GroupRecord, frame: GroupMessageFrame): void {

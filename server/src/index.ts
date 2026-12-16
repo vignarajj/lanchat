@@ -93,6 +93,10 @@ const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
+  // No page opened from this one (or opening it) shares its window; the app opens none.
+  "cross-origin-opener-policy": "same-origin",
+  // The app uses none of these, so nothing injected into it may either.
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()",
 } as const;
 
 /** Inline `<script>` blocks (no `src`), in document order. */

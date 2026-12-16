@@ -113,6 +113,9 @@ function recipient(state: RecipientState = "pending"): RecipientSend {
   return { state, offset: 0, nextIndex: 0, pumping: false, endSent: false };
 }
 
+/** Offers from one person that may wait for an answer at the same time. */
+export const OFFERS_WAITING_MAX = 20;
+
 export class GroupFileManager {
   private readonly storage: ChatStorage;
   profile: Profile;
@@ -133,6 +136,8 @@ export class GroupFileManager {
 
   private outgoing = new Map<string, Outgoing>();
   private incoming = new Map<string, Incoming>();
+  /** Offers being looked at (file id to author), counted along with the ones waiting for an answer. */
+  private offering = new Map<string, string>();
   private activeOutgoing: string | null = null;
   private offerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private stallTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -761,7 +766,32 @@ export class GroupFileManager {
     frame: GroupFileOfferFrame,
   ): Promise<void> {
     if (!validOfferShape(frame) || !validSha256(frame.sha256)) return;
-    if (this.incoming.has(frame.id)) return;
+    if (this.incoming.has(frame.id) || this.offering.has(frame.id)) return;
+    // One person holding up many questions at once is not sharing; the oldest must be answered first.
+    // Counted before anything is waited for, so a burst of offers cannot all slip past the count.
+    let waiting = 0;
+    for (const other of this.incoming.values()) {
+      if (other.authorId === frame.authorId && other.record.state === "waiting") waiting++;
+    }
+    for (const author of this.offering.values()) if (author === frame.authorId) waiting++;
+    if (waiting >= OFFERS_WAITING_MAX) return;
+    this.offering.set(frame.id, frame.authorId);
+    try {
+      await this.takeOffer(group, peerId, frame);
+    } finally {
+      this.offering.delete(frame.id);
+    }
+  }
+
+  private async takeOffer(group: GroupRecord, peerId: string, frame: GroupFileOfferFrame): Promise<void> {
+    // A file we already have a record of (done, declined, failed) is not offered again: the author could
+    // otherwise replace what was saved with an empty record by repeating an old id.
+    try {
+      if (await this.storage.getFile(frame.id)) return;
+    } catch (error) {
+      this.events.onStorageError?.("getFile", error);
+      return;
+    }
     const now = this.now();
     const record: FileRecord = {
       id: frame.id,

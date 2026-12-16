@@ -75,11 +75,25 @@ trap 'rm -rf "$work"' EXIT
 new_authority=false
 if [ ! -s ca.pem ] || [ ! -s ca-key.pem ]; then
   new_authority=true
+  # Devices are asked to trust this authority, so it may only vouch for this network: private
+  # addresses, localhost, and whatever this computer is called now. Without that, anyone who got
+  # ca-key.pem (it is in every backup) could impersonate any website to every device that installed it.
+  constraints="permitted;DNS:localhost,permitted;DNS:.local,permitted;IP:127.0.0.1/255.255.255.255"
+  constraints="$constraints,permitted;IP:10.0.0.0/255.0.0.0,permitted;IP:172.16.0.0/255.240.0.0"
+  constraints="$constraints,permitted;IP:192.168.0.0/255.255.0.0,permitted;IP:100.64.0.0/255.192.0.0"
+  for entry in $(echo "$SAN" | tr ',' ' '); do
+    case "$entry" in
+      IP:*) constraints="$constraints,permitted;$entry/255.255.255.255" ;;
+      DNS:*) [ "$entry" = "DNS:localhost" ] || constraints="$constraints,permitted;$entry" ;;
+    esac
+  done
   openssl req -x509 -newkey rsa:3072 -nodes \
     -keyout ca-key.pem -out ca.pem \
     -days "$CA_DAYS" -subj "/CN=LAN Chat local authority" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-    -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -addext "nameConstraints=critical,$constraints" 2>/dev/null
+  chmod 600 ca-key.pem
 fi
 
 echo "SAN: $SAN"
