@@ -30,6 +30,7 @@
     themePref,
     ontheme,
     onjoin,
+    onreport,
   }: {
     phase: SignalingState;
     stateDetail: string;
@@ -43,6 +44,8 @@
     storageWarning?: string;
     /** Shown while this device waits to receive history from another one. */
     moveNotice?: string;
+    /** Save the problem report; offered when joining is not going well. */
+    onreport: () => void;
     themePref: ThemePref;
     ontheme: (pref: ThemePref) => void;
     onjoin: (url: string, room: string, nick: string, passcode?: string, admit?: string) => void;
@@ -386,6 +389,11 @@
     {#if admin.config?.admin}
       <button type="button" class="btn btn-ghost btn-sm mx-auto mt-4" onclick={() => (showAdmin = true)}>
         <Icon name="shield" size={14} /> {admin.signedIn ? "Admin (signed in)" : "Admin"}
+      </button>
+    {/if}
+    {#if error || taken || phase !== "idle"}
+      <button type="button" class="btn btn-ghost btn-sm mx-auto mt-2" onclick={onreport}>
+        <Icon name="file" size={14} /> Save diagnostics
       </button>
     {/if}
   </div>

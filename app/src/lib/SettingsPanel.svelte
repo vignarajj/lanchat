@@ -15,7 +15,7 @@
   import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin }: {
+  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin, onreport }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
@@ -32,6 +32,8 @@
     onmove: () => void;
     /** Open the admin screen. */
     onadmin: () => void;
+    /** Save the problem report. */
+    onreport: () => void;
   } = $props();
 
   let importInput = $state<HTMLInputElement | null>(null);
@@ -308,6 +310,20 @@
     <p class="mt-2 px-1 text-xs text-ink-faint">
       Browsers may clear stored data when space runs low. Export anything you want to keep.
     </p>
+  </div>
+
+  <div>
+    {@render sectionTitle("Something not working?")}
+    <div class="card overflow-hidden bg-surface-1">
+      <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onreport}>
+        <span class="chip size-10"><Icon name="file" size={19} /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-medium">Save diagnostics</span>
+          <span class="block text-xs text-ink-dim">A small file about connections and errors to send to whoever looks after this. No messages or names.</span>
+        </span>
+        <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
+      </button>
+    </div>
   </div>
 
   <div class="card flex items-start gap-3 p-4">

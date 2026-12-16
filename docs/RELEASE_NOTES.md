@@ -19,6 +19,9 @@
 - A message sent to someone whose phone has gone to sleep waits for them instead of showing "Not
   delivered".
 - A phone held sideways with the keyboard up shows the whole message box.
+- **Save diagnostics** (in Settings, and on the join screen when joining fails) saves a small file about
+  connections and errors to send to whoever runs the server. It holds no message text, names, room codes
+  or addresses, and the app sends it nowhere.
 
 ## 0.10.0
 

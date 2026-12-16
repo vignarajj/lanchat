@@ -7,6 +7,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 
 const repoRoot = path.resolve(fileURLToPath(import.meta.url), "..", "..");
+const { version } = JSON.parse(readFileSync(path.join(repoRoot, "app", "package.json"), "utf8")) as { version: string };
 
 // Dev server reuses the operator self-signed certs so every device sees one
 // trusted origin story: same CA as the signaling server on :8443. CI and
@@ -59,6 +60,8 @@ function pdfjsAssets(): Plugin {
 
 export default defineConfig({
   plugins: [tailwindcss(), svelte(), pdfjsAssets()],
+  // Shown in the problem report.
+  define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: {
     alias: {
       // Single source of truth for the wire protocol: the server package.

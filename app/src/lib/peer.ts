@@ -7,6 +7,7 @@
 //   OFFER_TTL_MS are dropped;
 // - DataChannel state is exposed per peer for the join screen.
 
+import { linkPath } from "./diagnostics.ts";
 import type { SignalingClient } from "./signaling.ts";
 import { randomId } from "./profile.ts";
 
@@ -149,6 +150,15 @@ export class PeerPair {
       return "connecting";
     }
     return this.pc.connectionState === "failed" ? "failed" : "connecting";
+  }
+
+  /** The path this link uses (no addresses), for the problem report. */
+  async path(): Promise<ReturnType<typeof linkPath>> {
+    try {
+      return linkPath(((await this.pc.getStats()) as unknown as Map<string, unknown>).values());
+    } catch {
+      return {};
+    }
   }
 
   get disposed(): boolean {

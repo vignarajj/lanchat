@@ -41,6 +41,7 @@ import { GroupManager } from "./groups.ts";
 import { GroupFileManager } from "./group-files.ts";
 import { StatusManager } from "./status.ts";
 import { DataControls, downloadJSON } from "./data-controls.ts";
+import { note, type SessionSnapshot } from "./diagnostics.ts";
 import { loadProfile, randomId, saveProfile, updateProfile, type Profile } from "./profile.ts";
 import { RoomAnnouncements, type Announcement } from "./room-announce.ts";
 import { MAX_CUSTOM_STICKERS, makeStickerData } from "./stickers.ts";
@@ -254,6 +255,9 @@ export class LanChatSession {
 
   private wireSignaling(): void {
     this.signaling.onState = (phase, detail) => {
+      if (phase === "reconnecting" && this.phase === "online") note("server:lost");
+      else if (phase === "online" && this.phase === "reconnecting") note("server:back");
+      else if (phase === "dead" && this.phase !== "dead") note("server:gave-up");
       this.phase = phase;
       this.stateDetail = detail ?? "";
       this.emit();
@@ -332,6 +336,7 @@ export class LanChatSession {
       this.emit();
     };
     this.signaling.onError = (code, message) => {
+      note(`error:${code}`);
       if (code === "removed" || code === "room-deleted") {
         // Removed, or the room itself was deleted: it is over for this browser.
         void this.leave().then(() => {
@@ -353,6 +358,7 @@ export class LanChatSession {
       this.emit();
     };
     this.signaling.onTaken = () => {
+      note("seat:taken");
       // The server's wording predates history moves; the same profile may
       // now join from another device as well as another tab.
       const message = "You opened this room in another tab or on another device.";
@@ -784,6 +790,7 @@ export class LanChatSession {
       setTimeout(() => {
         this.departures.delete(peerId);
         if (this.pairs.get(peerId) !== pair || this.peers.some((p) => p.id === peerId)) return;
+        note("link:gave-up");
         this.dropPair(peerId, pair);
         delete this.channelStates[peerId];
         this.emit();
@@ -835,6 +842,7 @@ export class LanChatSession {
         onChannelState: (id, state) => {
           // A superseded pair can still report its own teardown; ignore it.
           if (this.pairs.get(id) !== pair) return;
+          if (state !== "connecting" && this.channelStates[id] !== state) note(`link:${state}`);
           this.channelStates = { ...this.channelStates, [id]: state };
           this.log = [`channel ${state} → ${id}`, ...this.log].slice(0, 12);
           if (state === "closed" || state === "failed") {
@@ -924,6 +932,7 @@ export class LanChatSession {
         if (this.pairs.get(peerId) !== pair || pair.disposed || pair.channelState === "open") return;
         // Without the server there is no way to offer again; look again later.
         if (this.phase !== "online" || !this.peers.some((p) => p.id === peerId)) return this.watchOpening(peerId, pair);
+        note("link:not-opened");
         this.log = [`link to ${peerId} did not open; starting it again`, ...this.log].slice(0, 12);
         pair.dispose();
         this.scheduleRestart(peerId, pair);
@@ -1174,6 +1183,30 @@ export class LanChatSession {
     return peerId !== undefined && this.pairs.get(peerId)?.channelState === "open";
   }
 
+  /** For the problem report: how the links and messages stand, as numbers and states only. */
+  async diagnosticsSnapshot(): Promise<SessionSnapshot> {
+    const links = await Promise.all([...this.pairs.values()].map(async (pair) => ({ state: pair.channelState, ...(await pair.path()) })));
+    const chats = this.messenger?.listConversations() ?? [];
+    const groups = this.groupManager?.listGroups() ?? [];
+    const outgoing = chats.flatMap((c) => this.messenger?.getMessages(c.id) ?? []).filter((m) => m.direction === "out");
+    const files: Record<string, number> = {};
+    for (const id of [...chats.map((c) => c.id), ...groups.map((g) => g.id)]) {
+      for (const file of await this.listFiles(id).catch(() => [])) files[file.state] = (files[file.state] ?? 0) + 1;
+    }
+    return {
+      server: this.phase,
+      people: this.peers.filter((p) => p.id !== this.self?.id).length,
+      links,
+      groupSizes: groups.map((g) => g.members.filter((m) => !m.left).length),
+      directChats: chats.filter((c) => !c.id.startsWith("grp:")).length,
+      messages: {
+        waiting: outgoing.filter((m) => m.state === "queued").length,
+        notDelivered: outgoing.filter((m) => m.state === "failed").length,
+      },
+      files,
+    };
+  }
+
   async listFiles(conversationId: string): Promise<FileRecord[]> {
     const stored = (await this.storage?.listFiles(conversationId)) ?? [];
     // Progress is persisted only every few chunks: prefer the live record of
@@ -1282,6 +1315,7 @@ export class LanChatSession {
   }
 
   private storageError(operation: string, error: unknown): void {
+    note(`storage:${operation}`);
     this.storageWarning = `Local storage problem (${operation}). Messages may not be durable.`;
     this.events.onStorageError?.(operation, error);
     this.emit();

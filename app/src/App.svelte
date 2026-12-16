@@ -20,7 +20,8 @@
   import { fetchLinkCard } from "./lib/links.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
   import { profileSaved } from "./lib/profile.ts";
-  import { downloadBlob } from "./lib/data-controls.ts";
+  import { downloadBlob, downloadJSON } from "./lib/data-controls.ts";
+  import { makeReport, reportName } from "./lib/diagnostics.ts";
   import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
   import { clearKnownPeople, forgetPeople, offlinePeople, rememberPeople, type KnownPerson } from "./lib/known-people.ts";
   import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
@@ -965,6 +966,13 @@
     session.downloadExport(`lanchat-export-${new Date().toISOString().slice(0, 10)}.json`, json);
   }
 
+  /** The problem report: connections and errors only, saved for the person to send on. */
+  async function saveReport(): Promise<void> {
+    const now = Date.now();
+    const snapshot = await session.diagnosticsSnapshot();
+    downloadJSON(reportName(now), await makeReport({ version: __APP_VERSION__, protocol: PROTOCOL_VERSION }, snapshot, now));
+  }
+
   async function exportConversation(): Promise<void> {
     if (!activeConversation) return;
     const json = await session.exportJSON({ type: "chat", conversationId: activeConversation.id });
@@ -1060,6 +1068,7 @@
         {themePref}
         ontheme={setTheme}
         onjoin={join}
+        onreport={saveReport}
       />
     </div>
   {:else}
@@ -1465,6 +1474,7 @@
                 onimport={importFile}
                 onmove={openMove}
                 onadmin={() => (showAdmin = true)}
+                onreport={saveReport}
               />
             {:catch}
               <LoadFailed />

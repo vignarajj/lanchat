@@ -192,6 +192,20 @@ room**. Everyone else sees who the admin is.
 | "Can't reach the room server" | People already connected carry on chatting. The app keeps trying and joins again by itself when the server is back; **Try now** tries at once. |
 | A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |
 
+### Send a diagnostics file
+
+If something went wrong, do this on the device where it happened, soon after:
+
+1. **Settings** > **Save diagnostics**. If you cannot get into a room, the button is under the join form.
+2. Send the `lanchat-diagnostics-….json` file to whoever runs the server, and add one line: what you did,
+   what you saw, and about what time.
+
+The file holds the app and server versions, your browser and system, how each connection stands and what
+kind it is, counts of messages and files by state, and the last 200 connection events and error codes,
+with their times. It holds no message text, no names, no room codes and no network addresses. Nothing is
+sent by the app itself: the file only leaves the device if you send it. It is plain text, so you can read
+it first.
+
 ## For the person running the server
 
 In the project folder, once:
