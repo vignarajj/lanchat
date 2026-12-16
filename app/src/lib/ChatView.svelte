@@ -4,7 +4,8 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick as rendered, untrack } from "svelte";
+  import { earlier, reveal, windowStart } from "./history-window.ts";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
   import { DISAPPEAR_CHOICES, disappearLabel, type LinkCard, type Sticker } from "./wire.ts";
   import { firstLink, linkify, plainCard } from "./links.ts";
@@ -253,12 +254,18 @@
   // Date dividers + bubble grouping: consecutive messages from the same
   // sender within 3 minutes stack tightly and share one timestamp row style.
   const GROUP_MS = 3 * 60_000;
+  // Only the part of a long chat near where the person is reading is drawn (history-window.ts).
+  // `readingFrom` holds the top still while they are scrolled up; null follows the newest.
+  let readingFrom = $state<string | null>(null);
+  const start = $derived(windowStart(items, readingFrom));
   const rows = $derived(
-    items.map((item, i) => {
+    items.slice(start).map((item, j) => {
+      const i = start + j;
       const prev = items[i - 1];
       const next = items[i + 1];
       const day = new Date(item.ts).toDateString();
-      const showDate = !prev || new Date(prev.ts).toDateString() !== day;
+      // The first row drawn says its day, so the page never starts without one.
+      const showDate = j === 0 || !prev || new Date(prev.ts).toDateString() !== day;
       const sameAs = (other: Item | undefined) =>
         other !== undefined &&
         other.kind === "msg" &&
@@ -324,6 +331,7 @@
     if (conversation.id !== currentConversation) {
       onflushdraft();
       currentConversation = conversation.id;
+      readingFrom = null;
       improveOpen = false;
       tooLong = false;
       longPaste = null;
@@ -352,6 +360,8 @@
     // Follow new messages/files while the view is open.
     void items.length;
     void conversation.id;
+    // A message jumped to may arrive after the chat opens; draw back to it when it does.
+    if (holding) untrack(() => (readingFrom = reveal(items, readingFrom, holding!)));
     queueMicrotask(() => {
       if (holding) showMessage(holding);
       else scroller?.scrollTo({ top: scroller.scrollHeight });
@@ -365,6 +375,9 @@
       clearTimeout(holdTimer);
       scroller?.querySelector(".found")?.classList.remove("found");
       holding = id;
+      // It may be further back than what is drawn.
+      pinned = false;
+      readingFrom = reveal(items, readingFrom, id);
       requestAnimationFrame(() => showMessage(id));
       holdTimer = setTimeout(() => {
         scroller?.querySelector(".found")?.classList.remove("found");
@@ -571,7 +584,30 @@
   let pinned = true;
 
   function scrolled(): void {
-    if (scroller) pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    const el = scroller;
+    if (!el) return;
+    pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (pinned) {
+      if (!holding) readingFrom = null;
+      return;
+    }
+    // Scrolled up: keep what is at the top where it is as new messages come in.
+    readingFrom ??= items[start]?.key ?? null;
+    if (el.scrollTop < 300) void showEarlier();
+  }
+
+  let addingEarlier = false;
+  async function showEarlier(): Promise<void> {
+    const el = scroller;
+    if (!el || start === 0 || addingEarlier) return;
+    addingEarlier = true;
+    pinned = false;
+    // Measured from the bottom, so what the person is reading stays put as rows are added above.
+    const below = el.scrollHeight - el.scrollTop;
+    readingFrom = earlier(items, start);
+    await rendered();
+    el.scrollTop = el.scrollHeight - below;
+    addingEarlier = false;
   }
 
   // The history shrinks when the picker docks (and grows back): keep the
@@ -745,6 +781,11 @@
   {/if}
 
   <div bind:this={scroller} class="flex-1 overflow-y-auto px-3 py-4 md:px-6" onscroll={scrolled}>
+    {#if start > 0}
+      <div class="mb-3 flex justify-center">
+        <button type="button" class="btn" onclick={() => void showEarlier()}>Show earlier messages</button>
+      </div>
+    {/if}
     {#each rows as row (row.item.key)}
       {@const item = row.item}
       {#if row.showDate}
