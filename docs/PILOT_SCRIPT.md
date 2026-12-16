@@ -38,7 +38,7 @@ wait two minutes first and write down whether it recovered by itself.
 | 7 | 20–22 | Laptop sends the 500 MB file to the server, and a small file to the group. | Both finish and **Save** gives the whole file. |
 | 8 | 22–25 | Turn the phone's Wi-Fi off. Others keep chatting. After 1 minute, turn it on. | The phone reconnects by itself and gets what was sent to the group. |
 | 9 | 25–28 | Stop the server (Ctrl+C). Send messages between laptop and phone. Wait 1 minute. `pnpm start`. | Messages still move while it is down; the warning goes by itself. |
-| 10 | 28–30 | Close the laptop's tab and open the address again. | It is back in the room with its chats and the group. |
+| 10 | 28–30 | Close the laptop's tab, open the address again and tap the room under **Recent rooms**. | It is back in the room with its chats and the group. |
 
 ## What to send back
 
