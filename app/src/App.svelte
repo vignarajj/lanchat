@@ -99,6 +99,9 @@
   let activeId = $state<string | null>(null);
   let filter = $state("");
   let mobileChat = $state(false);
+  /** The chat list and the open chat sit side by side (the same width as the lg: classes below). */
+  const sideBySide = typeof matchMedia !== "undefined" ? matchMedia("(min-width: 64rem)") : null;
+  let wide = $state(sideBySide?.matches ?? true);
   let themePref = $state<ThemePref>(loadTheme());
   let collapsed = $state(loadSidebarCollapsed());
   let notice = $state("");
@@ -202,6 +205,18 @@
   const activeConversation = $derived(
     activeDirect ?? (activeGroup ? groupAsConversation(activeGroup) : null),
   );
+  // A chat counts as read only while it is on screen: not after going back to the list on a phone,
+  // and not while another tab of the app is showing.
+  const onScreen = $derived(tab === "chats" && (wide || mobileChat) ? activeId : null);
+  const joinedAs = $derived(view.self?.id);
+  $effect(() => {
+    // Also after a rejoin, which is when a restored chat first has a manager to tell.
+    void joinedAs;
+    const id = onScreen;
+    const group = id?.startsWith("grp:") ?? false;
+    void session.groupManager?.setActive(group ? id : null);
+    void session.messenger?.setActive(group ? null : id);
+  });
   const chatList = $derived(
     [...conversations, ...groups.map(groupAsConversation)].sort(
       (a, b) => b.lastMessageAt - a.lastMessageAt || b.updatedAt - a.updatedAt,
@@ -534,6 +549,8 @@
     const media = typeof matchMedia !== "undefined" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const onChange = () => applyTheme(themePref);
     media?.addEventListener?.("change", onChange);
+    const onWidth = () => (wide = sideBySide?.matches ?? true);
+    sideBySide?.addEventListener?.("change", onWidth);
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         void session.statusManager?.cleanupExpired().then(sync);
@@ -546,6 +563,7 @@
     window.addEventListener("online", onOnline);
     return () => {
       media?.removeEventListener?.("change", onChange);
+      sideBySide?.removeEventListener?.("change", onWidth);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
     };
@@ -1010,7 +1028,7 @@
   </div>
 {/snippet}
 
-<div class="flex h-dvh bg-surface-0 text-ink">
+<div class="flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
   {#if !view.self && resuming}
     <div class="grid flex-1 place-items-center p-6 text-center">
       <div class="flex flex-col items-center gap-3" role="status">
@@ -1268,8 +1286,9 @@
 
       <main class="min-h-0 flex-1 {tab === 'chats' ? '' : 'overflow-y-auto'}">
         {#if tab === "chats"}
-          <div class="grid h-full min-h-0 min-w-0 md:grid-cols-[340px_1fr]">
-            <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden md:flex' : 'flex'} flex-col">
+          <!-- Side by side only from lg: below that the sidebar and list leave the chat too narrow. -->
+          <div class="grid h-full min-h-0 min-w-0 lg:grid-cols-[340px_1fr]">
+            <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden lg:flex' : 'flex'} flex-col">
               <StatusStrip
                 {statuses}
                 selfId={session.profile.id}
@@ -1290,7 +1309,7 @@
                 onempty={() => selectTab("people")}
               />
             </div>
-            <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden md:flex'} flex-col">
+            <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden lg:flex'} flex-col">
               {#if activeConversation}
                 {#await screens.chat() then m}
                   <m.default

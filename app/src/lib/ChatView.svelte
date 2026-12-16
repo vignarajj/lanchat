@@ -673,7 +673,7 @@
   {/if}
   <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
-      class="icon-btn md:hidden"
+      class="icon-btn lg:hidden"
       onclick={onback}
       aria-label="Back to conversations"
     >
@@ -1148,6 +1148,7 @@
         <button
           class="ml-auto grid size-10 shrink-0 place-items-center rounded-full max-sm:size-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
           disabled={!canWrite || text.trim().length === 0}
+          onmousedown={(event) => event.preventDefault()}
           onclick={submit}
           aria-label="Send message"
           title="Send (Enter)"

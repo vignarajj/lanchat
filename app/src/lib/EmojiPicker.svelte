@@ -291,10 +291,11 @@
 
 <p id="emoji-tone-hint" class="sr-only">Press and hold, or press the Menu key, to choose a skin tone.</p>
 
+<!-- About 42dvh, or a larger share of what is left above a keyboard, so search results still show. -->
 <div
   bind:this={panel}
   transition:slide|global={{ duration: slideMs() }}
-  class="mt-2 flex h-[min(20rem,42dvh)] shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface-1"
+  class="mt-2 flex h-[min(20rem,calc(var(--visible-height,76dvh)*0.55))] shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface-1"
   role="dialog"
   aria-label={emojiOnly ? "Choose an emoji" : "Emoji and stickers"}
   tabindex="-1"

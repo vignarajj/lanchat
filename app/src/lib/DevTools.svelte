@@ -59,7 +59,7 @@
 
 <!-- Escape closes it; the region itself is not interactive. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="card mb-2 flex max-h-[46dvh] flex-col gap-2.5 overflow-y-auto bg-surface-1 p-3" aria-label="Developer tools" onkeydown={keydown}>
+<section class="card mb-2 flex max-h-[calc(var(--visible-height,100dvh)*0.46)] flex-col gap-2.5 overflow-y-auto bg-surface-1 p-3" aria-label="Developer tools" onkeydown={keydown}>
   <div class="flex items-center gap-2">
     <Icon name="braces" size={16} />
     <h3 class="flex-1 text-sm font-semibold">Developer tools</h3>
