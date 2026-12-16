@@ -15,10 +15,12 @@
   import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin }: {
+  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
+    /** Whether the browser promised to keep this data; null when it cannot say. */
+    storagePersisted?: boolean | null;
     ai: AiService;
     onsave: (patch: { nick?: string; avatar?: string }) => Promise<void>;
     ontheme: (pref: ThemePref) => void;
@@ -261,6 +263,13 @@
 
   <div>
     {@render sectionTitle("Data & history")}
+    {#if storagePersisted !== null}
+      <p class="mb-2 px-1 text-xs text-ink-dim" data-storage-persisted={storagePersisted}>
+        {storagePersisted
+          ? "This browser has agreed to keep your chats."
+          : "This browser has not promised to keep your chats and may clear them if it runs low on space. Export a copy now and then."}
+      </p>
+    {/if}
     <div class="card divide-y divide-line overflow-hidden bg-surface-1">
       <button class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onexport}>
         <span class="chip size-10"><Icon name="export" size={19} /></span>

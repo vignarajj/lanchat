@@ -155,6 +155,12 @@ const send = (method, params = {}, sessionId) =>
 export const BTN = (text) =>
   `[...document.querySelectorAll("button")].find((b) => b.offsetParent && (b.textContent.trim().startsWith(${JSON.stringify(text)}) || b.getAttribute("aria-label") === ${JSON.stringify(text)}))`;
 
+let pageInit = "";
+/** A script every page opened from now on runs before the app does (to set up a browser's answers). */
+export function setPageInit(source) {
+  pageInit = source;
+}
+
 async function person(nick) {
   const { browserContextId } = await send("Target.createBrowserContext");
   await send("Browser.grantPermissions", { browserContextId, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
@@ -162,6 +168,7 @@ async function person(nick) {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   for (const domain of ["Runtime", "Log", "Page", "DOM"]) await call(`${domain}.enable`);
+  if (pageInit) await call("Page.addScriptToEvaluateOnNewDocument", { source: pageInit });
   // Every frame that arrives on a data channel is noted (kind, who, when), so a check that fails
   // because something never arrived can say whether it reached the page at all.
   await call("Page.addScriptToEvaluateOnNewDocument", {

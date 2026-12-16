@@ -66,6 +66,8 @@
     error: { code: string; message: string } | null;
     taken: string;
     storageWarning: string;
+    storageNotice: boolean;
+    storagePersisted: boolean | null;
     offers: FileRecord[];
     batches: IncomingBatch[];
     log: string[];
@@ -320,6 +322,8 @@
       error: session.error,
       taken: session.taken,
       storageWarning: session.storageWarning,
+      storageNotice: session.storageNoticeDue,
+      storagePersisted: session.storagePersisted,
       offers: session.offers,
       batches: session.files?.pendingBatches ?? [],
       log: session.log,
@@ -1251,6 +1255,15 @@
           <span class="banner-icon"><Icon name="database" size={18} /></span>
           {view.storageWarning}
         </p>
+      {:else if view.storageNotice}
+        <div class="banner banner-info mx-3 mt-3 flex-wrap md:mx-6" role="status">
+          <span class="banner-icon"><Icon name="database" size={18} /></span>
+          <span class="min-w-0 flex-1">This browser may clear your chats if it runs low on space. Keep a copy now and then.</span>
+          <span class="flex shrink-0 gap-2">
+            <button type="button" class="btn btn-primary" onclick={() => void exportAll()}>Export all chats</button>
+            <button type="button" class="btn" onclick={() => session.dismissStorageNotice()}>Not now</button>
+          </span>
+        </div>
       {/if}
 
       <main class="min-h-0 flex-1 {tab === 'chats' ? '' : 'overflow-y-auto'}">
@@ -1424,6 +1437,7 @@
                 {profile}
                 {themePref}
                 storageWarning={view.storageWarning}
+                storagePersisted={view.storagePersisted}
                 {ai}
                 onsave={(patch) => session.updateProfile(patch)}
                 ontheme={setTheme}

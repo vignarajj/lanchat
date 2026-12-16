@@ -2,6 +2,7 @@
 // transfers. The Svelte shell talks to this controller; protocol and storage
 // rules stay in the headless modules.
 
+import { checkPersistence, dismissNotice, shouldShowNotice } from "./storage-persistence.ts";
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { didCreate } from "./recent-rooms.ts";
 import { PeerPair, classifyRelay, pairRestartDelay, type ChannelState } from "./peer.ts";
@@ -132,6 +133,10 @@ export class LanChatSession {
   taken = "";
   log: string[] = [];
   storageWarning = "";
+  /** Whether the browser promised to keep our data; null until asked, or if it cannot say. */
+  storagePersisted: boolean | null = null;
+  /** The browser said no and the person has used the app a few times: tell them (App shows it). */
+  storageNoticeDue = false;
   offers: FileRecord[] = [];
 
   private readonly pairs = new Map<string, PeerPair>();
@@ -209,7 +214,12 @@ export class LanChatSession {
           this.emit();
         }
         try {
-          if (typeof navigator !== "undefined") await navigator.storage?.persist?.();
+          if (typeof navigator !== "undefined" && typeof localStorage !== "undefined") {
+            const check = await checkPersistence(navigator.storage, localStorage);
+            this.storagePersisted = check.persisted;
+            this.storageNoticeDue = shouldShowNotice(check.record, check.persisted, Date.now());
+            this.emit();
+          }
         } catch {
           // Best-effort only; the storage caveat is documented in the UI.
         }
@@ -1078,6 +1088,13 @@ export class LanChatSession {
    * profile and, for a full export, the custom stickers, so the file can
    * move history to another browser.
    */
+  /** The person closed the storage notice; it comes back only after two weeks. */
+  dismissStorageNotice(): void {
+    this.storageNoticeDue = false;
+    if (typeof localStorage !== "undefined") dismissNotice(localStorage, Date.now());
+    this.emit();
+  }
+
   async exportJSON(scope: { type: "all" } | { type: "chat"; conversationId: string }): Promise<string> {
     if (!this.controls || !this.storage) throw new Error("storage not ready");
     const bundle: HistoryBundle = {
