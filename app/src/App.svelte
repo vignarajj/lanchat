@@ -1258,8 +1258,8 @@
       {:else if view.storageNotice}
         <div class="banner banner-info mx-3 mt-3 flex-wrap md:mx-6" role="status">
           <span class="banner-icon"><Icon name="database" size={18} /></span>
-          <span class="min-w-0 flex-1">This browser may clear your chats if it runs low on space. Keep a copy now and then.</span>
-          <span class="flex shrink-0 gap-2">
+          <span class="min-w-0 flex-1 basis-56">This browser may clear your chats if it runs low on space. Keep a copy now and then.</span>
+          <span class="ml-auto flex shrink-0 gap-2">
             <button type="button" class="btn btn-primary" onclick={() => void exportAll()}>Export all chats</button>
             <button type="button" class="btn" onclick={() => session.dismissStorageNotice()}>Not now</button>
           </span>

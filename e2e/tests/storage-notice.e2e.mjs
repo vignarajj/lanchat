@@ -13,6 +13,11 @@ await run("storage-notice", async () => {
   const [ana] = await roomWith("STO234", ["Ana"]);
   check("the notice appears when the browser has not agreed", await ana.gets("may clear your chats", 20000));
   check("it has an Export button", await ana.can("Export all chats"));
+  await ana.call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(500);
+  const box = await ana.ev(`(() => { const t = [...document.querySelectorAll('[role="status"] span')].find((e) => e.textContent.startsWith("This browser may clear")); return { text: t.clientWidth, banner: t.parentElement.clientHeight }; })()`);
+  check(`on a phone it stays readable (text ${box.text} px wide, notice ${box.banner} px tall)`, box.text >= 200 && box.banner <= 180);
+  await ana.call("Emulation.clearDeviceMetricsOverride");
   await ana.press("Not now");
   await sleep(300);
   check("Not now closes it", !(await ana.body()).includes("may clear your chats"));
