@@ -37,6 +37,15 @@ function freePort() {
 }
 
 /** Starts the server; with `fresh` on a new data folder, otherwise on the one already in use. */
+let serverRoot = ROOT;
+/**
+ * Run the server (and the app it serves) from another checkout, such as an older release, on the same
+ * port and data folder. Browsers keep what they stored, so this is how an upgrade or a rollback is tried.
+ */
+export function setServerRoot(dir) {
+  serverRoot = dir;
+}
+
 export async function startServer({ fresh = false, env = {} } = {}) {
   if (port === 0) port = await freePort();
   if (fresh || !dataDir) {
@@ -44,8 +53,8 @@ export async function startServer({ fresh = false, env = {} } = {}) {
     dataDir = mkdtempSync(path.join(tmpdir(), "lanchat-e2e-data-"));
   }
   server = spawn("node", ["--import", "tsx", "server/serve.ts"], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, ...env },
+    cwd: serverRoot,
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: path.join(ROOT, "certs"), ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
