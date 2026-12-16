@@ -616,6 +616,27 @@ describe("GroupFileManager", () => {
     expect(peers[0]!.files.record(record.id)?.groupRecipients).toMatchObject({ "profile-1": "complete", "profile-2": "declined" });
   });
 
+  it("keeps a received or declined file as it was when its sender goes away", async () => {
+    const { peers } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Files", ["profile-1", "profile-2"]);
+    const bytes = pattern(40_000);
+    const record = await peers[0]!.files.sendFile(group.id, new TestFile("a.bin", bytes), blobOf(bytes));
+    await waitFor(() => settled(peers[1]!, record.id) === "waiting");
+    await waitFor(() => settled(peers[2]!, record.id) === "waiting");
+    await peers[1]!.files.accept(record.id);
+    await peers[2]!.files.decline(record.id);
+    await waitFor(() => settled(peers[0]!, record.id) === "complete");
+    await waitFor(() => settled(peers[1]!, record.id) === "complete");
+
+    peers[1]!.files.handlePeerClose("profile-0");
+    peers[2]!.files.handlePeerClose("profile-0");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(settled(peers[1]!, record.id)).toBe("complete");
+    expect((await peers[1]!.storage.getFile(record.id))?.state).toBe("complete");
+    expect(settled(peers[2]!, record.id)).toBe("declined");
+  });
+
   it("goes from any member straight to the others, with the one who made the group away", async () => {
     const { peers, setOffline } = mesh(4);
     const group = await peers[0]!.groups.createGroup("Direct", ["profile-1", "profile-2", "profile-3"]);

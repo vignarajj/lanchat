@@ -987,7 +987,8 @@ export class FileTransferManager {
         }
         this.forgetFromBatches(peerId, frame.id);
         const incoming = this.incoming.get(frame.id);
-        if (incoming && incoming.peerId === peerId) {
+        // A cancel that crossed the last piece on the way does not take back a received file.
+        if (incoming && incoming.peerId === peerId && incoming.record.state !== "complete") {
           this.clearTimer(this.stallTimers, frame.id);
           this.clearTimer(this.offerTimers, frame.id);
           incoming.record.state = "cancelled";

@@ -898,7 +898,8 @@ export class GroupFileManager {
       return;
     }
     const incoming = this.incoming.get(frame.id);
-    if (incoming && incoming.groupId === frame.conversationId && incoming.authorId === frame.sender) {
+    // A cancel that crossed the last piece on the way does not take back a received file.
+    if (incoming && incoming.groupId === frame.conversationId && incoming.authorId === frame.sender && incoming.record.state !== "complete") {
       this.clearTimer(this.stallTimers, frame.id);
       incoming.record.state = frame.reason === "slow recipient" ? "failed" : "cancelled";
       incoming.record.error = frame.reason;
@@ -953,8 +954,10 @@ export class GroupFileManager {
         void this.persist(outgoing.record);
       }
     }
+    // Only what is still under way: a file already received (or declined) stays as it is.
+    const live = new Set(["offering", "waiting", "sending", "receiving"]);
     for (const incoming of this.incoming.values()) {
-      if (incoming.authorId === profileId || incoming.peerId === profileId) {
+      if ((incoming.authorId === profileId || incoming.peerId === profileId) && live.has(incoming.record.state)) {
         void this.failIncoming(incoming, "disconnected");
       }
     }
