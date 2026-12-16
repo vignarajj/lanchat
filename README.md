@@ -5,13 +5,11 @@ size with no host, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-Currently at **Phase 6 pilot candidate** (per
-`lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`). Phases 0–5 are complete with
-real-device evidence on Mac + Pixel 3; Phase 6 adds a versioned single-origin
-bundle, health endpoint, responsive/accessibility audit, dependency license
-inventory and operator/rollback runbook. Release requires explicit
-authorization — see `docs/RELEASE_READINESS.md`. Evidence:
-`docs/PHASE_0_REPORT.md` through `docs/PHASE_6_REPORT.md` and `results/`.
+**Version 0.10.1 is a pilot candidate**, not yet called production ready: see
+[the readiness page](docs/RELEASE_READINESS.md) for the evidence and what has not been tried.
+
+- [Install it](docs/INSTALL.md) on macOS or Linux, and [fix problems](docs/TROUBLESHOOTING.md)
+- [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on real devices
 
 New to the app? See the [user guide](docs/USER_GUIDE.md): finding a room,
 joining and chatting, with screenshots.
@@ -19,7 +17,7 @@ joining and chatting, with screenshots.
 ## Layout
 
 ```
-server/   TypeScript + ws: HTTPS/WSS signaling (version-2 protocol, rooms,
+server/   TypeScript + ws: HTTPS/WSS signaling (version-3 protocol, rooms,
           roster, heartbeat, origin/throttle checks, SDP/ICE routing only)
           + production entrypoint serving app/dist and /health
 app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
