@@ -338,6 +338,34 @@ describe("SignalingClient", () => {
     expect(sockets.some((s) => s !== undefined)).toBe(true);
   });
 
+  // Seen on a phone: back from the file picker, the retry timer and the "shown again" nudge each
+  // opened a connection, and the server told the first one that another tab had joined.
+  it("ignores a connection it has already replaced, even if the server says it was taken over", async () => {
+    const { client, sockets } = makeClient();
+    const taken: string[] = [];
+    client.onTaken = (m) => taken.push(m);
+    client.connect("wss://x", "ABC234", "op1", "pid1");
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[0]!.drop();
+    await vi.advanceTimersByTimeAsync(600); // the retry timer opens the second connection
+    client.nudge(); // the page is shown again before the server has answered
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets).toHaveLength(3);
+    expect(sockets[1]!.closed).toBe(true);
+
+    sockets[1]!.push({ type: "session-taken", message: "another tab joined with your nick" });
+    sockets[2]!.push({ type: "joined", id: "p3", nick: "op1", room: "ABC234", peers: [] });
+    expect(taken).toEqual([]);
+    expect(client.getState().state).toBe("online");
+    expect(sockets[2]!.closed).toBe(false);
+
+    sockets[1]!.drop(4002); // its close arriving late starts no further attempt
+    await vi.advanceTimersByTimeAsync(RECONNECT_WINDOW_MS);
+    expect(sockets).toHaveLength(3);
+    expect(client.getState().state).toBe("online");
+  });
+
   it("stop() cancels pending reconnects", async () => {
     vi.useFakeTimers();
     const { client, sockets } = makeClient();

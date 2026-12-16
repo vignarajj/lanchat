@@ -301,9 +301,14 @@ export class SignalingClient {
   }
 
   private open(): void {
+    // Only one connection at a time. A second one (a retry and a wake-up together, common on phones)
+    // makes the server tell the first that another tab joined; nothing from a replaced one counts.
+    const previous = this.socket;
     const socket = this.socketFactory(this.url);
     this.socket = socket;
+    previous?.close();
     socket.addEventListener("open", () => {
+      if (socket !== this.socket) return;
       socket.send(
         JSON.stringify({
           type: "join",
@@ -319,6 +324,7 @@ export class SignalingClient {
       );
     });
     socket.addEventListener("message", (ev) => {
+      if (socket !== this.socket) return;
       let msg: ServerMessage | null = null;
       try {
         msg = JSON.parse(String(ev.data)) as ServerMessage;
@@ -373,7 +379,7 @@ export class SignalingClient {
       }
     });
     socket.addEventListener("close", (ev) => {
-      if (this.stopped) return;
+      if (this.stopped || socket !== this.socket) return;
       // The server closes with a policy code on takeover/version faults; the
       // message handler already surfaced them. Reconnect only on transport loss.
       this.scheduleReconnect(`closed (${ev.code})`);
