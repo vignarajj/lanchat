@@ -44,6 +44,13 @@ await run("phone-layout", async () => {
   check("and a way back to the list", await ben.can("Back to conversations"));
   await ben.shot("landscape");
 
+  // The same phone with its keyboard up: about 100px of page.
+  await ben.view(737, 96);
+  await sleep(600);
+  const fits = await ben.ev(`(() => { const box = (e) => e.getBoundingClientRect(); const all = [document.querySelector('[aria-label="Message"]'), ${BTN("Send message")}, ${BTN("Attach file")}]; document.querySelector('[aria-label="Message"]').focus(); scrollTo(0, 0); return all.every((e) => box(e).top >= 0 && box(e).bottom <= innerHeight + 1); })()`);
+  check("with the keyboard up sideways, the field and Send are whole", fits);
+  await ben.shot("landscape-keyboard");
+
   await ben.view(1280, 800);
   await sleep(400);
   check("on a wide screen the list is back beside the chat", await ben.ev(`!!document.querySelector('[aria-label="Search names and messages"]')?.offsetParent && !!document.querySelector('[aria-label="Message"]')?.offsetParent`));

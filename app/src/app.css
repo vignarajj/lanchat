@@ -510,6 +510,27 @@ body {
   overflow-y: auto;
 }
 
+/* A phone on its side with the keyboard up leaves about 100px, and the browser may not scroll to the
+   field by itself: the chat's heading steps aside and the field and its buttons share a line. */
+@media (max-height: 220px) and (min-width: 30rem) {
+  .chat-head {
+    display: none;
+  }
+  .chat-foot {
+    padding-block: 0.25rem;
+  }
+  .composer {
+    display: flex;
+    align-items: flex-end;
+  }
+  .composer > :first-child {
+    flex: 1;
+  }
+  .composer > :last-child {
+    padding: 0.125rem 0.375rem;
+  }
+}
+
 /* Quiet, neutral scrollbars. */
 * {
   scrollbar-width: thin;

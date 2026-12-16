@@ -671,7 +671,7 @@
       <p class="flex items-center gap-2 font-semibold"><Icon name="paperclip" size={18} /> Drop to send to {conversation.nick}</p>
     </div>
   {/if}
-  <header class="flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
+  <header class="chat-head flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
       class="icon-btn lg:hidden"
       onclick={onback}
@@ -969,7 +969,7 @@
     {/each}
   </div>
 
-  <div bind:offsetHeight={footHeight} class="border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
+  <div bind:offsetHeight={footHeight} class="chat-foot border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
       <p class="mb-2 flex items-center gap-1.5 text-xs text-warn">
         <Icon name="info" size={14} />
