@@ -336,6 +336,6 @@ in another app.
 
 ## 8. Release authorization
 
-This bundle is a **pilot candidate**. Distribution requires an explicit
-release decision recorded in `docs/RELEASE_READINESS.md`. Do not claim
+This release went out **without the real-device pilot**, on the owner's decision
+recorded in `docs/RELEASE_READINESS.md`. Do not claim
 production readiness, broad browser support or public hosting.

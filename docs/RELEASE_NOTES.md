@@ -4,7 +4,8 @@
 
 Built on 0.10.0: fixes found on a phone and in a simulator, a diagnostics file, and new operator pages. No
 change to the protocol, the stored data or the dependencies, so upgrading and going back need only the other
-bundle. A pilot candidate: it has not had a session on several real devices yet.
+bundle. Released without the planned session on several real devices (a real iPhone, a second computer,
+several together on one Wi-Fi): see `docs/RELEASE_READINESS.md`.
 
 - A long chat opens fast: the newest 200 messages are shown, earlier ones load as you scroll up.
 - A link between two people that never opens is started again after 30 seconds.

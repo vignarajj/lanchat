@@ -1,15 +1,15 @@
 # Release readiness: LAN Chat 0.10.1
 
-Date: 2026-12-16 · Verdict: **pilot candidate. Not yet ready for production.**
+Date: 2026-12-17 · Verdict: **released without the real-device pilot. Not proven ready for production.**
 
-One thing is missing, and only you can do it: a session on real devices. Everything below was run on one Mac
-(plus one Android phone and CI). Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
+The planned session on several real devices was skipped on the owner's decision. Everything below was run on
+one Mac (plus one Android phone and CI). Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
 
 1. Run [PILOT_SCRIPT.md](PILOT_SCRIPT.md) on real devices and send back the diagnostics files and results.
 2. The diagnostics are reviewed, and anything that failed is fixed and repeated.
-3. This page then says **ready for production on a trusted LAN**, and `v0.10.1` is tagged if you say so.
+3. This page then says **ready for production on a trusted LAN**. A fix goes out as a new version.
 
 "Trusted LAN" means the people on the network are people you would let into the room: see the accepted risks.
 
@@ -31,6 +31,7 @@ One thing is missing, and only you can do it: a session on real devices. Everyth
 | Dependencies | `pnpm audit`, monthly job | Nothing reported on 16 December |
 | Size | 90 fully linked; one device linked to 99, including a Pixel 3 ([MEASUREMENTS.md](MEASUREMENTS.md)) | Pass; 100 everyone-to-everyone not reached |
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
+| Pilot script rehearsed with stand-ins, 17 December (**not** the real-device pilot) | iPhone 17e Simulator (Safari) as the phone, two headless Chrome people, a throwaway server on one Mac. Joined by typed code; "close the tab" was done by clearing its session storage; diagnostics were offered for download and read with Safari's View | Steps 1 to 7, 9 and 10 pass; 500 MB saved byte for byte. Step 8 (Wi-Fi off) and QR scanning not run |
 
 ## What has not been tried
 
@@ -129,9 +130,10 @@ protocol, so going back to 0.10.0 needs nothing but the older bundle.
 
 ## Release decision
 
-- [ ] The pilot passed: no message or file lost, every device came back by itself.
-- [ ] You accept the risks and the untested list above.
-- [ ] You decide whether the server may fetch link previews from the internet (`LINK_PREVIEWS`), whether
-      nearby rooms stay on (`ROOM_DISCOVERY`), and whether AI assist is allowed (`AI_ORIGINS`).
-- [ ] CI is green on `main` for the commit to be tagged.
-- [ ] You say "tag it".
+17 December 2026: released as `v0.10.1` on the owner's instruction to skip the pilot and go on.
+
+- **The real-device pilot was not run.** A fault that only shows on real phones or a real Wi-Fi is in this
+  release if there is one. What the skip leaves unchecked is listed above.
+- **Settings as shipped:** the server may fetch link previews (`LINK_PREVIEWS`) and shows nearby rooms
+  (`ROOM_DISCOVERY`); AI assist is off (`AI_ORIGINS` is empty).
+- **CI:** the tag is made only on a commit that passed on `main`.

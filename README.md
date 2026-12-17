@@ -5,8 +5,9 @@ size with no host, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-**Version 0.10.1 is a pilot candidate**, not yet called production ready: see
-[the readiness page](docs/RELEASE_READINESS.md) for the evidence and what has not been tried.
+**Version 0.10.1 was released without the planned session on several real devices**, so it is not
+proven ready for production: see [the readiness page](docs/RELEASE_READINESS.md) for the evidence and
+what has not been tried.
 
 - [Install it](docs/INSTALL.md) on macOS or Linux, and [fix problems](docs/TROUBLESHOOTING.md)
 - [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on real devices
