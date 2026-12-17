@@ -32,10 +32,12 @@ one Mac (plus one Android phone and CI). Earlier releases: [RELEASE_READINESS_HI
 | Size | 90 fully linked; one device linked to 99, including a Pixel 3 ([MEASUREMENTS.md](MEASUREMENTS.md)) | Pass; 100 everyone-to-everyone not reached |
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
 | Pilot script rehearsed with stand-ins, 17 December (**not** the real-device pilot) | iPhone 17e Simulator (Safari) as the phone, two headless Chrome people, a throwaway server on one Mac. Joined by typed code; "close the tab" was done by clearing its session storage; diagnostics were offered for download and read with Safari's View | Steps 1 to 7, 9 and 10 pass; 500 MB saved byte for byte. Step 8 (Wi-Fi off) and QR scanning not run |
+| Pilot steps with a real Android phone, 17 December (`pnpm pilot:android`), run after the release | Pixel 3 (Android 15, Chrome 159) over Wi-Fi as the phone; two headless Chrome people and a throwaway server on one Mac. Diagnostics from all three read: nothing waiting or undelivered, every file complete, the phone's page never reloaded. An earlier run failed from step 5 when the Mac's `adb` server restarted; the script now reconnects | All 10 steps pass; caught up 4 s after the phone's Wi-Fi returned. Not covered: joining by QR code; the 500 MB file went between the two people on the Mac; step 6 opened the file chooser but the page never went to the background, and the script supplied the picture |
 
 ## What has not been tried
 
-- **The real-device pilot**, so: a real iPhone, a second computer, and several devices together on one Wi-Fi.
+- **The whole real-device pilot.** The Android phone's steps were run by script (above). Not run: a real iPhone, a
+  second computer, joining by QR code, a photo picked on the phone, and several real devices together on one Wi-Fi.
 - Camera and QR scanning on a phone, a screen reader (VoiceOver, TalkBack), a phone locked for a long time,
   iPad, Firefox, desktop Safari by hand.
 - Installing the certificate by hand on an iPhone (the simulator was given it directly).
@@ -132,8 +134,9 @@ protocol, so going back to 0.10.0 needs nothing but the older bundle.
 
 17 December 2026: released as `v0.10.1` on the owner's instruction to skip the pilot and go on.
 
-- **The real-device pilot was not run.** A fault that only shows on real phones or a real Wi-Fi is in this
-  release if there is one. What the skip leaves unchecked is listed above.
+- **The real-device pilot was not run before the release.** Its Android phone steps were run afterwards by
+  script. A fault that only shows on an iPhone, a second computer or several real devices together is in this
+  release if there is one. What is still unchecked is listed above.
 - **Settings as shipped:** the server may fetch link previews (`LINK_PREVIEWS`) and shows nearby rooms
   (`ROOM_DISCOVERY`); AI assist is off (`AI_ORIGINS` is empty).
 - **CI:** the tag is made only on a commit that passed on `main`.
