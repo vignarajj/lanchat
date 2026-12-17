@@ -24,6 +24,7 @@
     "verify:bundle": "node scripts/verify-bundle.mjs",
     "network:audit": "node scripts/network-audit.mjs",
     "e2e": "node e2e/run.mjs",
+    "pilot:android": "node e2e/pilot-android.mjs",
     "backup:verify": "node scripts/backup.mjs selftest"
   },
   "devDependencies": {

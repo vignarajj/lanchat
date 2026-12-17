@@ -22,6 +22,22 @@ One person can hold all of them. All must be on the same Wi-Fi.
 3. On the server open `https://localhost:8443`, press **Admin**, choose a passcode if asked, make a room.
 4. Have ready: a photo on the phone, and a file of about 500 MB on the laptop.
 
+## Part of it by script, with an Android phone on USB
+
+`pnpm pilot:android` runs the ten steps with your phone as **Phone**, while this computer plays **Server** and
+**Laptop** in headless Chrome against a throwaway server. It takes about 10 minutes. It locks the phone,
+sends it to the home screen and turns its Wi-Fi off and on by itself.
+
+Before: allow USB debugging on the phone, plug it in, open Chrome on it, join the same Wi-Fi as this computer
+and install the certificate (step 2 above). Watch the output: if the phone needs a PIN, it asks you to unlock it.
+
+It writes `results.md` and the diagnostics files to `e2e-output/pilot-android/`. If the script is killed by
+force while the phone's Wi-Fi is off, turn it back on by hand.
+
+It does **not** replace the session: no QR scan, no second computer, no iPhone, no real photo from the phone
+(the file chooser is opened and closed; the script supplies the picture), and `Server` and `Laptop` share one
+machine.
+
 ## The session
 
 Write **pass** or **fail** for each step, and the time if it fails. After any failure, **do not reload**:

@@ -189,7 +189,14 @@ async function person(nick) {
   await send("Browser.grantPermissions", { browserContextId, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const call = (method, params) => send(method, params, sessionId);
+  return personOn(nick, (method, params) => send(method, params, sessionId));
+}
+
+/**
+ * The helpers for one tab. `call` sends a DevTools command to it, so a tab reached some other way (a
+ * phone's browser over USB, see pilot-android.mjs) is driven like any other.
+ */
+export async function personOn(nick, call) {
   for (const domain of ["Runtime", "Log", "Page", "DOM"]) await call(`${domain}.enable`);
   if (pageInit) await call("Page.addScriptToEvaluateOnNewDocument", { source: pageInit });
   // Every frame that arrives on a data channel is noted (kind, who, when), so a check that fails

@@ -15,6 +15,9 @@ E2E_VERBOSE=1 pnpm e2e group         # print each check's output, not only failu
 CI runs `pnpm e2e` on every push and pull request. When a check fails there, the pictures taken at the moment
 of failure are in the run's `e2e-output-…` artifact.
 
+`pnpm pilot:android` is not one of these checks: it needs a real Android phone on USB and runs the steps of
+[the pilot script](../docs/PILOT_SCRIPT.md) with it. CI never runs it.
+
 ## How it works
 
 - `run.mjs` starts each file in `tests/` as its own process and prints PASS or FAIL for it.
