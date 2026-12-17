@@ -15,14 +15,36 @@
 #                                           the authority (safe to run from cron or a service start)
 #   EXTRA_SAN="DNS:chat.lan,IP:10.0.0.5" bash scripts/gen-certs.sh   name more hosts or addresses
 #
+# A certificate of your own (cert.pem + key.pem from a company or public authority) is never replaced:
+# only certificates this script made are.
+#
 # Works on macOS and Linux. If mkcert is installed it can replace this whole script.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CERTS="${CERT_DIR:-$PWD/certs}"
 mkdir -p "$CERTS"
-chmod 700 "$CERTS"
 cd "$CERTS"
+only_if_needed=false
+[ "${1:-}" = "--if-needed" ] && only_if_needed=true
+
+# Did this script make cert.pem? Its authority signed it, or it is the self-signed one of the first
+# version. Anything else, unreadable included, was put here by someone and is not ours to replace.
+made_here() {
+  local who
+  who=$(openssl x509 -in cert.pem -noout -issuer 2>/dev/null) || return 1
+  case "$who" in
+    *"LAN Chat local authority"* | *lanchat-spike*) return 0 ;;
+  esac
+  return 1
+}
+if [ -s cert.pem ] && ! made_here; then
+  echo "$CERTS/cert.pem was not made by LAN Chat, so it is left as it is. Renew it where it came from."
+  if $only_if_needed; then exit 0; fi
+  echo "To have LAN Chat make certificates instead, move cert.pem and key.pem (and ca.pem if there is one) somewhere safe, then run this again." >&2
+  exit 1
+fi
+chmod 700 "$CERTS"
 
 # A service has a short PATH; ifconfig and ip live in the sbin folders.
 export PATH="$PATH:/sbin:/usr/sbin"
@@ -30,8 +52,6 @@ export PATH="$PATH:/sbin:/usr/sbin"
 CA_DAYS=3650
 LEAF_DAYS=365
 RENEW_WITHIN_DAYS=30
-only_if_needed=false
-[ "${1:-}" = "--if-needed" ] && only_if_needed=true
 
 # Every IPv4 address of this computer except loopback, one per line.
 lan_addresses() {
@@ -53,7 +73,8 @@ needs_new() {
   openssl verify -CAfile ca.pem cert.pem >/dev/null 2>&1 || { echo "the server certificate is not signed by the authority"; return 0; }
   openssl x509 -in cert.pem -noout -checkend $((RENEW_WITHIN_DAYS * 86400)) >/dev/null || { echo "the server certificate ends within $RENEW_WITHIN_DAYS days"; return 0; }
   local have
-  have=$(openssl x509 -in cert.pem -noout -ext subjectAltName 2>/dev/null || true)
+  # -text, not -ext: the openssl that comes with macOS has no -ext.
+  have=$(openssl x509 -in cert.pem -noout -text 2>/dev/null || true)
   for entry in $(echo "$SAN" | tr ',' ' '); do
     case "$entry" in
       IP:*) case "$have" in *"IP Address:${entry#IP:}"*) ;; *) echo "the server certificate does not name ${entry#IP:}"; return 0;; esac ;;

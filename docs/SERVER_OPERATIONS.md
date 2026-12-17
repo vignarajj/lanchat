@@ -20,10 +20,20 @@ computer getting a new address, **needs nothing done on any device**.
 - The app's QR code and `/lanchat.crt` hand a new device the authority's certificate.
 - `bash scripts/gen-certs.sh --if-needed` makes a new server certificate only when the current one ends
   within 30 days, does not name one of this computer's addresses, or is not signed by the authority.
-  Otherwise it says so and changes nothing. The service runs it every time it starts.
+  Otherwise it says so and changes nothing. The service runs it every time it starts. A certificate LAN
+  Chat did not make is never replaced (see below).
 - `EXTRA_SAN="DNS:chat.lan,IP:10.0.0.5" bash scripts/gen-certs.sh` also names other hosts or addresses.
 - The running server uses a renewed certificate without a restart: it checks the files every 10
   minutes, and `kill -HUP <pid>` does it at once. People already connected are not cut off.
+
+**A certificate of your own.** If your devices already trust a certificate (from a company authority, or a
+public one for a name that points at this computer), put it in `certs/` as `cert.pem` (with any
+intermediate certificates after it) and `key.pem`, and take `ca.pem` out. Devices then need nothing
+installed. `gen-certs.sh` leaves a certificate it did not make as it is, when the service starts and when
+you run it, so renewing it is your job; the running server picks the new files up by itself. To go back to
+LAN Chat's certificates, move your two files away and run `pnpm gen:certs`. (0.10.1 and earlier **replaced**
+such a certificate: keep a copy elsewhere if you run one of those.) The server's warnings about days left
+and missing addresses still appear; where they suggest `gen:certs`, renew at your authority instead.
 
 **What tells you it is time:** the server logs a warning at start and daily; `/health` has a
 `certificate` entry (`daysLeft`, `missingAddresses`); and the admin's room screen shows a notice in the
@@ -100,4 +110,5 @@ Tested (details in `docs/ROADMAP_PRODUCTION.md`, Phase B):
 
 Not tested: a Mac or Linux machine **rebooting** (a stop and start of the service was; a power cycle was not);
 LaunchDaemon mode; a real Linux computer (only CI's runner); a phone or second computer using a renewed
-certificate; backups run on a schedule for days.
+certificate; the app running on a certificate of your own from a company or public authority (only that the
+script leaves it alone); backups run on a schedule for days.

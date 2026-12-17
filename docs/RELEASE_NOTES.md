@@ -1,5 +1,11 @@
 # LAN Chat release notes
 
+## Not yet released
+
+- The certificate script no longer replaces a certificate you supplied yourself. Up to 0.10.1 the installed
+  service overwrote it at its next start, with no copy kept.
+- On a Mac whose only `openssl` is the system's, the server certificate is no longer renewed at every start.
+
 ## 0.10.1
 
 Built on 0.10.0: fixes found on a phone and in a simulator, a diagnostics file, and new operator pages. No
