@@ -1,7 +1,64 @@
 # Release readiness: earlier releases
 
-What was checked for 0.4.0 to 0.7.0, kept as it was written. The current assessment is in
+What was checked for 0.4.0 to 0.8.0, kept as it was written. The current assessment is in
 [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
+# 0.8.0 (2026-12-11)
+
+## 0.8.0 assessment
+
+0.8.0 adds developer tools (`docs/ROADMAP_0.8.md`), formatted messages, file
+sharing to several people with a Files list, deleting a room, and a black and
+white redesign. `docs/RELEASE_NOTES.md` lists them. No new dependency and no
+storage-schema change (new fields on messages and files only). The protocol
+number stays 1; the server gains `room-delete`.
+
+- **Automated checks:** 614 tests, server typecheck and svelte-check pass (0
+  errors, 0 warnings). CI passed on `c237009` on `main`.
+- **Audits:** the network audit passes. Its script now accepts `https://`
+  followed only by a variable, as it already did for `http://`: Add link puts
+  that in front of an address typed without one. The server makes no new
+  outside requests. The license report is unchanged (136 entries).
+- **Package:** `pnpm package` builds `release/lanchat-0.8.0.tar.gz`, built here
+  from `c237009`, so it does not contain this section. It holds no key or
+  certificate. It was extracted to a fresh directory, given its own new
+  certificate and started. `verify:bundle` passed 8/8 with AI off and 8/8 with
+  allowed origins. `/health` reported 0.8.0; with AI off `aiOrigins` was empty
+  and `connect-src` was `'self' wss:`.
+- **Browser checks on the packaged bundle** (headless Google Chrome 158 on the
+  Mac, two profiles on the real server, no page errors or console errors):
+  - Developer features, with a stand-in model: code block copy and wrap,
+    Explain, long paste sent as a file, text, TypeScript and diff viewers,
+    developer tools, message search with jump, light and dark, 1280 and 390 px
+    wide with no horizontal overflow.
+  - 14 of 14 checks with a real local model (`local-agent:64k` in Ollama):
+    list a room, ask to join and let in, stay in the room on refresh,
+    formatted message, no Explain without AI set up, search without code
+    marks, only Save for text over 1 MiB, Improve my draft three times,
+    Explain, and delete room. Two earlier runs failed on mistakes in the check
+    script, which were corrected.
+- **Hand-driven check before the last three fixes** (ego lite on the Mac, three
+  people, built app from `28a2797`, not the bundle): rooms (link, QR invite,
+  lock, passcode, remove, ask to join, announcement, delete), direct and group
+  chat, stickers, link previews, photo status, disappearing messages, offline
+  delivery, export, clear and import, file viewers, and a saved file matching
+  its SHA-256. The three problems it found are fixed in `327bf6e`, `ba62070`
+  and `70dc059`.
+- **Not re-run on 0.8.0:** the scripted browser suites of 0.5 to 0.7, the soak,
+  the five-peer run, the responsive and accessibility audit and a rollback
+  rehearsal.
+- **Not done on 0.8.0:** nothing has run on a real phone, Safari, Firefox, Edge
+  or two separate computers. Notification alerts, moving to a second device,
+  drag and drop, and files over 25 MiB (the ones kept on disk) were not tried
+  in a browser. No cloud model has been called with a real key.
+
+Still open for 0.8.0:
+
+- [ ] 0.8.0 checked on the phones and browsers people will use, or
+      headless-only evidence accepted: sending files, formatted messages, code
+      blocks, search and the developer tools.
+- [ ] The operator accepts that the room owner can delete a room for everyone.
+- [ ] CI is green on `main` for the commit that is tagged `v0.8.0`.
 
 # 0.7.0 (2026-12-10)
 

@@ -204,6 +204,9 @@ Rollback:
   used (they are still there after upgrading again). The new built-in stickers
   show as "Sticker"; written notes still show. Open tabs must be reloaded.
 - Rehearse with a copied disposable profile before touching a pilot profile.
+- Going back from 0.8 to 0.7: no schema change, but 0.7 cannot read files that
+  0.8 kept on disk (those over 25 MiB) and shows them as no longer stored. Ask
+  people to Save them first. Formatted messages show as plain words.
 - Going back from 0.7 to 0.6: no schema change, but 0.6 has no screen for AI
   settings. Ask people who ticked "Remember on this device" to press
   Settings → AI assist → Remove AI settings first; otherwise the key stays in
