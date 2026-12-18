@@ -1,9 +1,10 @@
-# Release readiness: LAN Chat 0.10.1
+# Release readiness: LAN Chat 0.10.2
 
-Date: 2026-12-17 · Verdict: **released without the real-device pilot. Not proven ready for production.**
+Date: 2026-12-18 · Verdict: **released without the real-device pilot. Not proven ready for production.**
 
 The planned session on several real devices was skipped on the owner's decision. Everything below was run on
-one Mac (plus one Android phone and CI). Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
+one Mac (plus one Android phone and CI). 0.10.2 differs from 0.10.1 only in the certificate script, its tests and
+the documents; the app and server code are the same, so what was tried on 0.10.1 below still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
 
@@ -17,13 +18,13 @@ one Mac (plus one Android phone and CI). Earlier releases: [RELEASE_READINESS_HI
 
 | Area | What was done | Result |
 | --- | --- | --- |
-| Unit and server tests | `pnpm test` | 749 of 749 |
+| Unit and server tests | `pnpm test` | 756 of 756 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
 | Browser checks (real app, real server) | `pnpm e2e`, several people per run | 18 of 18 in Chrome 159 and in Edge 159 |
 | Full pass by hand-written script | ego lite (two people) and headless Chrome (one): chat, groups, files, status, admin, phone sizes, server stop and return, diagnostics | Pass |
 | CI on every push to `main` | tests, types, build, network audit, licences, package, browser checks, service rehearsal | Check the run for the commit to be tagged |
 | Server as a service | macOS launchd; Linux systemd in CI: kill, three kills, certificate renewal | Pass |
-| Certificates | New authority, renewal without touching devices, live switch, warnings | Pass |
+| Certificates | New authority, renewal without touching devices, live switch, warnings; a certificate of your own is left alone, with the macOS and the Homebrew `openssl` | Pass |
 | Backup and restore | `pnpm backup:verify`; a real server destroyed and restored | Pass |
 | Upgrade and rollback | 0.9.0 to 0.10.0 and back over stored browser data | Nothing lost |
 | Install document | First run and backup from a freshly unpacked bundle | Pass (macOS only) |
@@ -127,10 +128,13 @@ Cosmetic, not fixed: a button keeps its hover highlight after a tap on iOS.
 
 ## Rollback
 
-See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.10.1 changes no stored data and no
-protocol, so going back to 0.10.0 needs nothing but the older bundle.
+See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.10.2 and 0.10.1 change no stored data and
+no protocol, so going back to 0.10.1 or 0.10.0 needs nothing but the older bundle.
 
 ## Release decision
+
+18 December 2026: released as `v0.10.2` on the owner's instruction, to carry the certificate fix (the script no
+longer replaces a certificate you supplied). Nothing else changed, so the decision below still stands.
 
 17 December 2026: released as `v0.10.1` on the owner's instruction to skip the pilot and go on.
 

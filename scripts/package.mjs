@@ -44,6 +44,7 @@ for (const entry of [
   "docs",
   "results",
   "README.md",
+  "RELEASE_NOTES.md",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",

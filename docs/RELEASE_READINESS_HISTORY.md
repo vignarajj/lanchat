@@ -9,7 +9,7 @@ What was checked for 0.4.0 to 0.8.0, kept as it was written. The current assessm
 
 0.8.0 adds developer tools (`docs/ROADMAP_0.8.md`), formatted messages, file
 sharing to several people with a Files list, deleting a room, and a black and
-white redesign. `docs/RELEASE_NOTES.md` lists them. No new dependency and no
+white redesign. `RELEASE_NOTES.md` lists them. No new dependency and no
 storage-schema change (new fields on messages and files only). The protocol
 number stays 1; the server gains `room-delete`.
 
@@ -70,7 +70,7 @@ required.** This is not a production-readiness claim.
 0.7.0 adds the first slice of bring-your-own-model AI assist
 (`docs/ROADMAP_0.7.md`): "Improve my draft", off unless the operator sets
 `AI_ORIGINS`. Four phases on `feature/0.7`, plus the release-prep commit.
-`docs/RELEASE_NOTES.md` lists them. No storage-schema, protocol or dependency
+`RELEASE_NOTES.md` lists them. No storage-schema, protocol or dependency
 change (the lockfile is untouched; `package.json` files change only their
 version).
 
@@ -132,7 +132,7 @@ version).
 0.6.0 adds nearby rooms (`docs/ROADMAP_0.6.md`): owners can list a room,
 the landing screen shows the list, and anyone in a room can let a person in.
 Five phases, one commit each, from `8b01d3f` to `5031375`, plus the
-release-prep commit. `docs/RELEASE_NOTES.md` lists them. No storage-schema or
+release-prep commit. `RELEASE_NOTES.md` lists them. No storage-schema or
 dependency change (`package.json` and the lockfile are untouched).
 
 - **Automated checks:** 402 tests, server typecheck and svelte-check pass
@@ -175,7 +175,7 @@ dependency change (`package.json` and the lockfile are untouched).
 ## 0.5.0 assessment
 
 0.5.0 adds the eight features in `docs/ROADMAP_0.5.md`, one commit each,
-from `bcd2b9a` to `63b4a56`. `docs/RELEASE_NOTES.md` lists them.
+from `bcd2b9a` to `63b4a56`. `RELEASE_NOTES.md` lists them.
 
 - **Automated checks:** 296 tests, server typecheck and svelte-check pass
   locally (0 errors, 0 warnings).
@@ -211,7 +211,7 @@ from `bcd2b9a` to `63b4a56`. `docs/RELEASE_NOTES.md` lists them.
 ### Changes since the 0.4.0 device runs
 
 The device evidence below was gathered on `e8dc8a3` (2026-12-04). Fourteen
-commits have landed since then, up to `4a68574`. `docs/RELEASE_NOTES.md`
+commits have landed since then, up to `4a68574`. `RELEASE_NOTES.md`
 lists them. They include a UI redesign, server hardening, transfer pacing,
 group-file relay flow control and a fix for direct file offers.
 

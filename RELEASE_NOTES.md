@@ -1,10 +1,37 @@
 # LAN Chat release notes
 
-## Not yet released
+Newest first. Each version says what changed for the people using it, what to do when upgrading, and what has
+not been tried. Work that is not in a version yet goes under "Not yet released" at the top, and the release
+commit renames that heading to the version. The published downloads are on
+[GitHub releases](https://github.com/vignarajj/lanchat/releases); what was tested for each version is in
+[docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) (the current one) and
+[docs/RELEASE_READINESS_HISTORY.md](docs/RELEASE_READINESS_HISTORY.md) (earlier ones).
+
+| Version | Date | State |
+| --- | --- | --- |
+| [0.10.2](#0102) | 18 Dec 2026 | Released. One fix to the certificate script |
+| [0.10.1](#0101) | 17 Dec 2026 | Released. Phone fixes, diagnostics file, install and troubleshooting pages |
+| [0.10.0](#0100) | 14 Dec 2026 | Prepared, not published on its own |
+| [0.9.0](#090) | 11 Dec 2026 | Prepared, not published on its own |
+| [0.8.0](#080) | 11 Dec 2026 | Prepared, not published on its own |
+| [0.7.0](#070) | 10 Dec 2026 | Tagged |
+| [0.6.0](#060) | 9 Dec 2026 | Tagged |
+| [0.5.0](#050) | 8 Dec 2026 | Tagged |
+| [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
+
+## 0.10.2
+
+Built on 0.10.1, with one fix to the certificate script. No change to the app, the server, the protocol, the
+stored data or the dependencies, so upgrading and going back need only the other bundle. Still not run in the
+planned session on several real devices: see `docs/RELEASE_READINESS.md`.
 
 - The certificate script no longer replaces a certificate you supplied yourself. Up to 0.10.1 the installed
   service overwrote it at its next start, with no copy kept.
+  If you use your own certificate and ran 0.10.1 or earlier as a service, check that it is still the one you
+  put there; this release leaves it alone (`docs/SERVER_OPERATIONS.md`, "A certificate of your own").
 - On a Mac whose only `openssl` is the system's, the server certificate is no longer renewed at every start.
+- For people working on the code, not in the bundle: `pnpm pilot:android` runs the pilot script's steps with
+  a real Android phone on USB (`docs/PILOT_SCRIPT.md`).
 
 ## 0.10.1
 
