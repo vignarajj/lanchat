@@ -13,6 +13,7 @@
   import { admin } from "./admin.svelte.ts";
   import { brand } from "./brand.svelte.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
+  import CertificateHelp from "./CertificateHelp.svelte";
 
   let {
     phase,
@@ -358,6 +359,7 @@
         </div>
       </details>
     </form>
+    <CertificateHelp />
     {#if error || taken || phase !== "idle"}
       <button type="button" class="btn btn-ghost btn-sm mx-auto mt-2" onclick={onreport}>
         <Icon name="file" size={14} /> Save diagnostics

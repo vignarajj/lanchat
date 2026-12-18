@@ -8,19 +8,27 @@ running LAN Chat.
 
 Open the address you were given, for example `https://192.168.1.20:8443`.
 
-The first time, the browser warns that the connection is not private. That is
-because the server uses its own certificate. To remove the warning, install the
-certificate once on each device: open the same address with `/lanchat.crt` on
-the end, then:
+The first time, the browser warns that the connection is not private ("Not
+secure"). That is because the server uses its own certificate. To remove the
+warning, install the certificate once on each device. The start screen has it:
+open **Browser says "Not secure"? Install the certificate**, press **Download
+the certificate** (or open the same address with `/lanchat.crt` on the end), then:
 
-- **Android:** Settings → Security → Encryption & credentials → Install a
-  certificate → CA certificate, and pick the file.
-- **iPhone / iPad:** allow the profile, install it in Settings → General → VPN &
-  Device Management, then turn on full trust in Settings → General → About →
-  Certificate Trust Settings.
-- **Computer:** add the file to the system's trusted certificates.
+- **Mac:** open the file and add it to the login keychain. In Keychain Access,
+  double-click "LAN Chat local authority", open Trust, and set Secure Sockets
+  Layer (SSL) to Always Trust.
+- **Windows:** open the file, choose Install Certificate, Current User, then
+  "Place all certificates in the following store" and pick Trusted Root
+  Certification Authorities. Finish, then Yes.
+- **iPhone / iPad:** allow the download, then Settings → Profile Downloaded →
+  Install. After that, Settings → General → About → Certificate Trust Settings,
+  and turn on LAN Chat local authority.
+- **Android:** Settings, search for "CA certificate", choose Install anyway, and
+  pick the file from Downloads.
+- **Firefox** keeps its own list: Settings → Privacy & Security → View
+  Certificates → Authorities → Import.
 
-Only do this for a server you trust. Then reload the page.
+Only do this for a server you trust. Then restart the browser and reload the page.
 
 ## 2. Find a room
 

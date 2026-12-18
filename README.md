@@ -11,6 +11,32 @@ what has not been tried.
 
 - [Install it](docs/INSTALL.md) on macOS or Linux, and [fix problems](docs/TROUBLESHOOTING.md)
 - [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on real devices
+- [Release notes](RELEASE_NOTES.md): every version, newest first
+
+## Requirements
+
+**The server computer** (runs `pnpm start`, or `node server.mjs` from a release bundle)
+
+- macOS or Linux. macOS is the one tried by hand; Linux only in CI.
+- Node.js 26 or newer, plus `bash`, `openssl` and `curl`. pnpm 12.21 is needed only to build from source.
+- It stays on and awake, on the same network as everyone, with a fixed address (reserve one in the router):
+  browsers keep each person's chats per address.
+- Port 8443 (HTTPS and WSS) open in its firewall. Do not expose it to the internet.
+
+**Everyone else** needs only a browser, and nothing installed beyond the certificate below.
+
+- HTTPS is required on every device (the app needs a secure context).
+- Tried: Chrome 159 on macOS and on Android 15 (a Pixel 3), Edge 159, and Safari on iPhone (iOS 18: the simulator,
+  and a hand join on a real iPhone XR). Not tried: Firefox, desktop Safari, iPad.
+
+**The network**
+
+- Everyone on one LAN. Chats and files go straight from device to device (WebRTC), with no cloud and no
+  STUN or TURN, so guest networks, "client isolation" and VPNs that block device-to-device traffic stop it
+  working.
+- A certificate installed **once per device**. The server makes its own local authority (`pnpm gen:certs`); the
+  main page has a collapsed "Install the certificate" section with a download (`/lanchat.crt`) and steps for
+  Mac, Windows, iPhone/iPad and Android. Until then the browser shows "Not secure".
 
 New to the app? See the [user guide](docs/USER_GUIDE.md): finding a room,
 joining and chatting, with screenshots.
@@ -25,14 +51,17 @@ Made-up people and messages, taken from the current build.
 
 ![The People screen: everyone connected, the room code, and the admin's room controls](docs/screenshots/people-desktop.png)
 
-On a phone:
+On a phone: the start screen, its certificate help opened, and a group in the dark theme.
 
-<img src="docs/screenshots/join-phone.png" alt="The start screen on a phone, with a name and a room code filled in" width="260">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="The same group on a phone, in the dark theme" width="260">
+<img src="docs/screenshots/join-phone.png" alt="The start screen on a phone: a name, a room code and Join room, with nothing else to choose" width="200">&nbsp;&nbsp;<img src="docs/screenshots/join-phone-certificate.png" alt="The same screen with the certificate help open: a download button and steps for Mac, Windows, iPhone and Android" width="200">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="A group on a phone, in the dark theme" width="200">
 
 ## What's new
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+- **Not yet released:** a name belongs to one person in a room, and one device is one user (a second name from
+  the same address is refused). The main page only joins, with a collapsed "install the certificate" section
+  and download; the admin has a page of their own at `/admin`, which a refresh keeps. See "Logging in" below.
 - **0.10.2 (18 Dec 2026):** the certificate script no longer replaces a certificate you supplied yourself (the
   installed service used to overwrite it at each start), and renews less often on a Mac that has only the
   system `openssl`.
@@ -46,6 +75,35 @@ The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
   reconnecting for as long as it takes, and says that people already connected can keep chatting.
 - Earlier: an admin who runs the rooms, your own name and logo, developer tools, formatted messages, file
   sharing, nearby rooms and optional AI assist.
+
+## Logging in
+
+There are no accounts. People log in with a name and a room code; the admin logs in with one 6-digit passcode.
+
+**People**
+
+| What | Where |
+| --- | --- |
+| The page | `https://<address>:8443/`: a name and a room code (and the room's passcode, if the admin set one), then **Join room**. The invite link `https://<address>:8443/?room=CODE`, which the QR code carries, fills the code in. The page has no Create or Admin button |
+| The call it makes | It opens `wss://<address>:8443/` and sends one frame, `{"type":"join","room":"CODE","nick":"Ana","pv":3,"pid":"<browser profile id>","passcode":"…"}`. The server answers `joined`, or `error` with a code: `no-room`, `passcode-required`, `passcode-wrong`, `room-locked`, `room-full`, `removed`, `nick-taken`, `address-in-use`. Every frame is in [docs/protocol-events.md](docs/protocol-events.md) |
+| The rules | A name belongs to one person in a room: the same name from another browser profile is refused (`nick-taken`). The same browser profile takes its own seat over, with the same name or a new one. One device is one user: a second name from an address that is already in the room is refused (`address-in-use`); `ONE_USER_PER_IP=off` allows it |
+| Public, no login | `GET /lanchat.crt` (the certificate, never the key), `GET /health`, `GET /config`, `GET /lan-addresses`, `POST /link-preview` |
+
+**The admin**
+
+| What | Where |
+| --- | --- |
+| The page | `https://<address>:8443/admin` (and `/admin/`). Nothing on the main page links to it. The first passcode can only be set from the server computer, at `https://localhost:8443/admin` |
+| Set up, sign in, sign out | `POST /admin/setup` `{"passcode":"123456"}` (local only), `POST /admin/login` `{"passcode":"123456"}`, `POST /admin/logout`. Setup and login answer `{"token":"…"}` |
+| Using the token | Send it as `Authorization: Bearer <token>`. It lasts 12 hours, and the app keeps it for the browser tab, so a refresh stays signed in. Five wrong passcodes make the address wait a minute |
+| Rooms | `GET /admin/rooms`, `POST /admin/rooms` `{"code"?:"ABC234","name"?:"Design"}`, `POST /admin/room` (lock, passcode, rename, list nearby), `POST /admin/room/delete` `{"code":"ABC234"}` |
+| Settings | `GET /admin/session` (is the token good?), `POST /admin/passcode` `{"current","next"}`, `POST /admin/branding`, `POST /admin/files` |
+
+```sh
+# Sign in as the admin and list the rooms (use -k only until the certificate is installed here)
+token=$(curl -s https://<address>:8443/admin/login -H 'content-type: application/json' -d '{"passcode":"123456"}' | sed -E 's/.*"token":"([^"]+)".*/\1/')
+curl -s https://<address>:8443/admin/rooms -H "authorization: Bearer $token"
+```
 
 ## Layout
 
@@ -84,10 +142,12 @@ pnpm --filter @lanchat/app build   # the browser checks use the built app
 pnpm e2e         # browser checks: real app, real server, headless Chrome, several people (see e2e/README.md)
 ```
 
-Open `https://localhost:5174` on the LAN machine and on any device that has
-installed the CA (`certs/ca.pem` — per-OS steps in `docs/PHASE_0_RUNBOOK.md`).
-Pick the same 6-character room code on both ends; the roster and live channel
-states show up immediately. Start a DM from People, exchange messages, and
+Open `https://localhost:5174/admin` on the LAN machine, choose the admin
+passcode and make a room. Then open `https://localhost:5174` on that machine and
+on any device that has installed the CA (`certs/ca.pem`; the main page has the
+steps for Mac, Windows, iPhone and Android, and `docs/PHASE_0_RUNBOOK.md` has more).
+Join the room by its code on both ends, each under a different name; the roster
+and live channel states show up immediately. Start a DM from People, exchange messages, and
 use the paperclip to offer a file (the receiver must accept).
 
 ## Production bundle (Phase 6)
@@ -198,8 +258,8 @@ routed to one, is refused before any text is sent.
 
 ## Room lifecycle
 
-- only the admin makes rooms (a 6-digit passcode, set first on the server
-  computer); they are saved in `data/` and stay until deleted. An unknown code
+- only the admin makes rooms, at `/admin` (a 6-digit passcode, set first on the
+  server computer); they are saved in `data/` and stay until deleted. An unknown code
   is refused
 - invite with a QR code: `/?room=CODE` opens the app with the code filled in;
   a second QR code downloads the server certificate (`/lanchat.crt`) for a

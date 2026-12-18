@@ -9,6 +9,14 @@ await run("admin-page", async () => {
   const home = await first.body();
   check("the main page offers Join room, no Create and no Admin", home.includes("Join room") && !/Create a room|Create room/.test(home) && !(await first.can("Admin")));
   check("and says the server has no rooms yet", home.includes("no rooms yet"));
+  const hint = await first.ev(`(() => { const d = document.querySelector("[data-certificate-help]"); const a = d?.querySelector("a[href='/lanchat.crt']"); return { there: !!d, link: !!a, download: a?.getAttribute("download"), open: d?.open }; })()`);
+  check("the main page offers the certificate, closed until asked for, with a download link", hint.there && hint.link && hint.download === "lanchat.crt" && hint.open === false);
+  await first.ev(`document.querySelector("[data-certificate-help] summary").click()`);
+  const help = await first.body();
+  check("with steps for Mac, Windows, iPhone and Android", ["Mac:", "Windows:", "iPhone / iPad:", "Android:"].every((w) => help.includes(w)));
+  const served = await first.ev(`fetch("/lanchat.crt").then(async (r) => ({ status: r.status, body: await r.text() }))`);
+  check("the download is a certificate and never a key", served.status === 200 && served.body.includes("BEGIN CERTIFICATE") && !served.body.includes("PRIVATE KEY"));
+  await first.shot("main-page-certificate");
 
   // The admin's page: set up, refresh, still there.
   await setUpAdmin(first);

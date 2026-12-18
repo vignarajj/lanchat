@@ -28,6 +28,10 @@ commit renames that heading to the version. The published downloads are on
   Settings). The admin has a page of their own at `/admin`, where rooms are made; a refresh stays there and
   stays signed in, instead of going back to the main page. Open `https://<address>:8443/admin` to set up a
   new server.
+- **The main page tells people how to trust the certificate.** A collapsed "Install the certificate" section
+  has a download (`/lanchat.crt`, the public certificate only) and steps for Mac, Windows, iPhone and iPad,
+  Android and Firefox, so the "Not secure" warning can be removed from the page that shows it.
+- The README now lists the requirements and the login addresses for people and for the admin.
 - The server no longer warns that the certificate "does not name 169.254.x.x": those self-assigned addresses
   are not a way in for other devices. Its start-up hint now points at `/admin`.
 - **One device, one user.** A second person joining a room from an address that is already in it, under another
