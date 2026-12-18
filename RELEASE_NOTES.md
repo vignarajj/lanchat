@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.10.3](#0103) | 18 Dec 2026 | Released. One name and one device per room, the admin at /admin, certificate help on the main page |
 | [0.10.2](#0102) | 18 Dec 2026 | Released. One fix to the certificate script |
 | [0.10.1](#0101) | 17 Dec 2026 | Released. Phone fixes, diagnostics file, install and troubleshooting pages |
 | [0.10.0](#0100) | 14 Dec 2026 | Prepared, not published on its own |
@@ -19,7 +20,12 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
-## Not yet released
+## 0.10.3
+
+Built on 0.10.2. It changes who can join a room and where the admin lives, so read the points on names,
+the main page, and one device per user before upgrading (the last is on by default). No change to the signaling protocol (still version 3), the stored data (still schema 6) or
+the dependencies, so going back to 0.10.2 needs only the older bundle. Still not run in the planned session on
+several real devices: see `docs/RELEASE_READINESS.md`.
 
 - **A name belongs to one person in a room.** Joining under the name of someone who is in the room, from
   another browser profile, is refused ("Someone in that room already uses that name"), where it used to

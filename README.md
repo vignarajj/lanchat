@@ -5,7 +5,7 @@ size with no host, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-**Version 0.10.2 has not been through the planned session on several real devices**, so it is not
+**Version 0.10.3 has not been through the planned session on several real devices**, so it is not
 proven ready for production: see [the readiness page](docs/RELEASE_READINESS.md) for the evidence and
 what has not been tried.
 
@@ -59,7 +59,7 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **Not yet released:** a name belongs to one person in a room, and one device is one user (a second name from
+- **0.10.3 (18 Dec 2026):** a name belongs to one person in a room, and one device is one user (a second name from
   the same address is refused). The main page only joins, with a collapsed "install the certificate" section
   and download; the admin has a page of their own at `/admin`, which a refresh keeps. See "Logging in" below.
 - **0.10.2 (18 Dec 2026):** the certificate script no longer replaces a certificate you supplied yourself (the

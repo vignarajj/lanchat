@@ -1,10 +1,12 @@
-# Release readiness: LAN Chat 0.10.2
+# Release readiness: LAN Chat 0.10.3
 
 Date: 2026-12-18 · Verdict: **released without the real-device pilot. Not proven ready for production.**
 
 The planned session on several real devices was skipped on the owner's decision. Everything below was run on
-one Mac (plus one Android phone and CI). 0.10.2 differs from 0.10.1 only in the certificate script, its tests and
-the documents; the app and server code are the same, so what was tried on 0.10.1 below still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
+one Mac (plus one Android phone and CI). 0.10.3 changes who can join a room (one name and one device per room), moves
+the admin to `/admin`, makes the main page join-only and adds certificate help to it. Those changes were tried with the
+checks below and with one iPhone, one Android phone and a Mac by hand (joining and installing the certificate only);
+the rest of what was tried on 0.10.1 still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
 
@@ -18,10 +20,11 @@ the documents; the app and server code are the same, so what was tried on 0.10.1
 
 | Area | What was done | Result |
 | --- | --- | --- |
-| Unit and server tests | `pnpm test` | 756 of 756 |
+| Unit and server tests | `pnpm test` | 782 of 782 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
-| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 18 of 18 in Chrome 159 and in Edge 159 |
+| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 20 of 20 in Chrome (headless) |
 | Full pass by hand-written script | ego lite (two people) and headless Chrome (one): chat, groups, files, status, admin, phone sizes, server stop and return, diagnostics | Pass |
+| 0.10.3 changes in ego lite (18 Dec 2026, bundle server on throwaway ports) | Main page is join-only and has the certificate help with a download that holds no key; `/admin` sets a passcode, creates a room and stays signed in after a refresh; a second name from the same computer and a repeated name are refused with their messages; three people in a room, a group made by one, the maker leaves, the other two keep chatting, and the maker gets the missed messages on return | Pass. Not repeated here: files, statuses, phone sizes, server stop and return (covered by the browser checks) |
 | CI on every push to `main` | tests, types, build, network audit, licences, package, browser checks, service rehearsal | Check the run for the commit to be tagged |
 | Server as a service | macOS launchd; Linux systemd in CI: kill, three kills, certificate renewal | Pass |
 | Certificates | New authority, renewal without touching devices, live switch, warnings; a certificate of your own is left alone, with the macOS and the Homebrew `openssl` | Pass |
@@ -128,10 +131,15 @@ Cosmetic, not fixed: a button keeps its hover highlight after a tap on iOS.
 
 ## Rollback
 
-See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.10.2 and 0.10.1 change no stored data and
-no protocol, so going back to 0.10.1 or 0.10.0 needs nothing but the older bundle.
+See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.10.3, 0.10.2 and 0.10.1 change no stored data and
+no protocol, so going back to 0.10.2, 0.10.1 or 0.10.0 needs nothing but the older bundle.
 
 ## Release decision
+
+18 December 2026: released as `v0.10.3` on the owner's instruction, to carry one name and one device per room, the admin
+at `/admin`, the join-only main page and the certificate help. Not tried: the pilot steps on a real iPhone, a second
+computer, QR scan, a real photo pick, Firefox, desktop Safari, iPad. The full-app pass in ego lite was not repeated
+for these changes.
 
 18 December 2026: released as `v0.10.2` on the owner's instruction, to carry the certificate fix (the script no
 longer replaces a certificate you supplied). Nothing else changed, so the decision below still stands.
