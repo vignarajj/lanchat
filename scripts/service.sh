@@ -17,7 +17,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 name="${SERVICE_NAME:-lanchat}"
 port="${PORT:-8443}"
 node_bin="$(command -v node || true)"
-kept_env=(PORT DATA_DIR CERT_DIR LINK_PREVIEWS ROOM_DISCOVERY AI_ORIGINS MAX_SOCKETS_PER_IP LANCHAT_VERSION)
+kept_env=(PORT DATA_DIR CERT_DIR LINK_PREVIEWS ROOM_DISCOVERY AI_ORIGINS MAX_SOCKETS_PER_IP ONE_USER_PER_IP LANCHAT_VERSION)
 
 case "$(uname -s)" in
   Darwin) kind=launchd ;;

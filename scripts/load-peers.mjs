@@ -153,7 +153,7 @@ async function run(count) {
   const port = 8400 + Math.floor(Math.random() * 90);
   const server = spawn("node", ["--import", "tsx", "server/serve.ts"], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DATA_DIR: data, MAX_SOCKETS_PER_IP: "1000", LINK_PREVIEWS: "off" },
+    env: { ...process.env, PORT: String(port), DATA_DIR: data, MAX_SOCKETS_PER_IP: "1000", LINK_PREVIEWS: "off", ONE_USER_PER_IP: "off" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   running.add(server);

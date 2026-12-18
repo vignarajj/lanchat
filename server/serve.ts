@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { RoomStore } from "./src/rooms.ts";
 import { PROTOCOL_VERSION } from "./src/protocol.ts";
-import { serveStatic, startServer } from "./src/index.ts";
+import { isLinkLocal, serveStatic, startServer } from "./src/index.ts";
 import { LinkPreviewer } from "./src/link-preview.ts";
 import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
 import { AdminAuth } from "./src/admin.ts";
@@ -69,7 +69,7 @@ let loadedStamp = certStamp();
 // How the certificate stands, against the addresses this computer has now. Recomputed when asked, not
 // stored, so the day count is never stale.
 let currentCert = cert;
-const lanNow = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i!.address);
+const lanNow = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal && !isLinkLocal(i.address)).map((i) => i!.address);
 const certificate = (): CertificateStatus | undefined => {
   try {
     return certificateStatus(currentCert, lanNow());
@@ -80,6 +80,8 @@ const certificate = (): CertificateStatus | undefined => {
 
 const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
+// One device, one user: a second person joining from an address already in the room is refused.
+const onePerDevice = (process.env.ONE_USER_PER_IP ?? "on").toLowerCase() !== "off";
 // Open signaling sockets allowed per address. The default suits a LAN; one machine running many
 // test browsers needs more.
 const maxSocketsPerIp = Number(process.env.MAX_SOCKETS_PER_IP) || 0;
@@ -121,6 +123,7 @@ const running = await startServer(store, {
   port,
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   roomDiscovery,
+  onePerDevice,
   ...(maxSocketsPerIp ? { maxConnectionsPerIp: maxSocketsPerIp } : {}),
   admin: { auth, log: (line) => console.log(`[lanchat] ${line}`), certificate },
   staticHandler: (req, res) => {
@@ -151,13 +154,14 @@ const running = await startServer(store, {
 
 const lanAddresses = Object.values(networkInterfaces())
   .flat()
-  .filter((iface) => iface && iface.family === "IPv4" && !iface.internal)
+  .filter((iface) => iface && iface.family === "IPv4" && !iface.internal && !isLinkLocal(iface.address))
   .map((iface) => iface?.address);
 
 console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
 console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
 console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
 console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (the admin opts each room in; set ROOM_DISCOVERY=off to disable)" : "off"}`);
+console.log(`[lanchat] one user per device ${onePerDevice ? "on (a second name from the same address is refused; set ONE_USER_PER_IP=off to allow it)" : "off"}`);
 console.log(
   `[lanchat] AI assist ${aiOrigins.length > 0 ? `allowed for ${aiOrigins.join(", ")}` : "off (set AI_ORIGINS to allow a model origin; see OPERATOR_RUNBOOK)"}`,
 );
@@ -168,7 +172,7 @@ for (const address of lanAddresses) {
 console.log(
   auth.isSetUp
     ? `[lanchat] admin passcode set; settings in ${dataDir}`
-    : `[lanchat] no admin passcode yet: open https://localhost:${running.port} on this computer and choose Admin`,
+    : `[lanchat] no admin passcode yet: open https://localhost:${running.port}/admin on this computer`,
 );
 
 const warnAboutCertificate = (): void => {

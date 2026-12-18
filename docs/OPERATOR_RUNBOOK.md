@@ -49,6 +49,7 @@ Environment overrides:
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `on` | `off` stops the server fetching link previews; it then makes no outside requests at all |
 | `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
+| `ONE_USER_PER_IP` | `on` | One device, one user: a second person joining a room from an address already in it, under another name and browser profile, is refused ("This computer or phone is already in this room under another name"). The same browser, or the same name, takes its seat over as before. `off` allows several people from one address, for a shared computer or for testing. Everything this computer reaches itself by counts as one device, and two phones behind one shared address look like one |
 | `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. The admin must opt each room in even when it is on |
 
 Health check (no message content, room codes or tokens):
@@ -64,7 +65,7 @@ Only the admin makes rooms. There is one admin passcode of **6 digits**, and
 no account or user name.
 
 - **Set it first**, straight after the first start: open the app **on the
-  server computer** and press **Admin** under the sign-in card. Other computers
+  server computer** at `https://localhost:8443/admin`. Other computers
   cannot set the first passcode, so nobody on the network can claim a new
   server. On a server with no screen, stop it and run
   `node server.mjs admin set-passcode`.

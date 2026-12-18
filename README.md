@@ -214,9 +214,11 @@ routed to one, is refused before any text is sent.
   passcode, so the person joins without ever seeing the code. Locked and full
   rooms take no requests. `ROOM_DISCOVERY=off` turns the list and requests off
 - roster updates broadcast on join, leave, takeover, and sweep
-- a duplicate-tab join with the same nick or persistent profile id **takes
-  over** that seat (old socket gets `session-taken`); the new tab continues
-  cleanly
+- a join from the same browser profile (persistent profile id) **takes over**
+  that seat, with the same name or a new one (old socket gets `session-taken`);
+  the new tab continues cleanly. A name belongs to one person: the same name
+  from another browser profile is refused, and so is a second name from an
+  address that is already in the room (one device, one user)
 - rooms come back after a server restart; meanwhile people already connected
   keep chatting, and the app keeps trying (backoff up to 15 s) for as long as
   it takes, rejoining by itself and straight away when the network returns

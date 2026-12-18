@@ -10,11 +10,8 @@
   import type { ThemePref } from "./theme.ts";
   import Icon from "./Icon.svelte";
   import Logo from "./Logo.svelte";
-  import LoadFailed from "./LoadFailed.svelte";
   import { admin } from "./admin.svelte.ts";
-  import { adminErrorText } from "./admin-api.ts";
   import { brand } from "./brand.svelte.ts";
-  import { screens } from "./screens.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
 
   let {
@@ -53,7 +50,6 @@
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
   let url = $state(defaultUrl);
-  let showAdmin = $state(false);
   // The server being typed under Advanced is asked about once it is complete.
   untrack(() => void admin.refresh(url));
   // An invite link (QR code) carries the room code: fill it in, but still
@@ -61,14 +57,11 @@
   const invited = typeof location !== "undefined" ? roomFromSearch(location.search) : null;
   let code = $state(untrack(() => invited ?? initialCode));
   let nick = $state(untrack(() => initialNick));
-  // Joining needs a code; creating does not, and on a server with an admin
-  // only the admin is offered it.
+  // People join with a code. Only a server that has no admin at all (a development or test server) lets
+  // anyone make a room here; where there is an admin, rooms are made on the admin's page, /admin.
   let picked = $state<"join" | "create">("join");
-  const canCreate = $derived(admin.config !== null && (!admin.config.admin || admin.signedIn));
+  const canCreate = $derived(admin.config !== null && !admin.config.admin);
   const mode = $derived(canCreate ? picked : "join");
-  let roomName = $state("");
-  let creating = $state(false);
-  let createError = $state("");
   let nickInput = $state<HTMLInputElement | null>(null);
   let passcode = $state("");
   let passcodeInput = $state<HTMLInputElement | null>(null);
@@ -125,9 +118,11 @@
     "passcode-locked-out": "Too many wrong passcodes. Wait a minute, then try again.",
     removed: "You were removed from this room.",
     "room-deleted": "That room was deleted.",
+    "nick-taken": "Someone in that room already uses that name. Pick a different name.",
+    "address-in-use": "This computer or phone is already in this room under another name. Use that one, or close it and try again.",
   };
 
-  const busy = $derived(creating || phase === "connecting" || phase === "reconnecting");
+  const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
   const ready = $derived(
     nick.trim().length > 0 &&
@@ -138,29 +133,13 @@
   function submit(e: SubmitEvent): void {
     e.preventDefault();
     if (!ready) return;
-    createError = "";
-    if (mode === "create" && admin.config?.admin) void createAsAdmin();
     // Without an admin, a new room is the first person arriving with a fresh code.
-    else if (mode === "create") {
+    if (mode === "create") {
       const created = newRoomCode();
       rememberCreated(created);
       onjoin(url.trim(), created, nick.trim());
     }
     else onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
-  }
-
-  /** The server makes the room; we then join it like anyone else. */
-  async function createAsAdmin(): Promise<void> {
-    creating = true;
-    try {
-      const { code: made } = await admin.call<{ code: string }>("/admin/rooms", { name: roomName });
-      roomName = "";
-      onjoin(url.trim(), made, nick.trim());
-    } catch (failure) {
-      createError = adminErrorText(failure);
-    } finally {
-      creating = false;
-    }
   }
 
   const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
@@ -318,13 +297,9 @@
       </div>
 
       {#if mode === "create"}
-        {#if admin.config?.admin}
-          <div class="space-y-1.5">
-            <label class="text-sm font-medium" for="room-name">Room name <span class="font-normal text-ink-dim">(optional)</span></label>
-            <input id="room-name" class="field" bind:value={roomName} maxlength="40" placeholder="Design, Support…" autocomplete="off" />
-          </div>
-        {/if}
         <p class="text-sm text-ink-dim">You get a code to share, and you decide who comes in.</p>
+      {:else if admin.config?.admin && !admin.config.setUp}
+        <p class="text-sm text-ink-dim">This server has no rooms yet. Whoever runs it sets it up first.</p>
       {/if}
 
       <button
@@ -345,9 +320,6 @@
         <p class="-mt-2 text-center text-xs text-ink-dim">Enter your name to {mode === "create" ? "create a room" : "join"}.</p>
       {/if}
 
-      {#if createError}
-        <p class="flex items-start gap-2 text-sm text-bad" role="alert"><Icon name="alert" size={18} /> {createError}</p>
-      {/if}
       {#if phase === "dead" && !error && !taken}
         <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> Couldn't reach the room server. Check the address under Advanced, then try again.
@@ -386,11 +358,6 @@
         </div>
       </details>
     </form>
-    {#if admin.config?.admin}
-      <button type="button" class="btn btn-ghost btn-sm mx-auto mt-4" onclick={() => (showAdmin = true)}>
-        <Icon name="shield" size={14} /> {admin.signedIn ? "Admin (signed in)" : "Admin"}
-      </button>
-    {/if}
     {#if error || taken || phase !== "idle"}
       <button type="button" class="btn btn-ghost btn-sm mx-auto mt-2" onclick={onreport}>
         <Icon name="file" size={14} /> Save diagnostics
@@ -398,11 +365,3 @@
     {/if}
   </div>
 </div>
-
-{#if showAdmin}
-  {#await screens.admin() then m}
-    <m.default serverUrl={url.trim()} onclose={() => (showAdmin = false)} />
-  {:catch}
-    <LoadFailed />
-  {/await}
-{/if}

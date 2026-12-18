@@ -11,11 +11,10 @@
   import { screens } from "./screens.ts";
   import Icon, { type IconName } from "./Icon.svelte";
   import AiSettingsSection from "./AiSettingsSection.svelte";
-  import { admin } from "./admin.svelte.ts";
   import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onadmin, onreport }: {
+  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onreport }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
@@ -30,8 +29,6 @@
     onimport: (file: File) => void;
     /** Show the QR code that moves this browser's history to another device. */
     onmove: () => void;
-    /** Open the admin screen. */
-    onadmin: () => void;
     /** Save the problem report. */
     onreport: () => void;
   } = $props();
@@ -248,20 +245,6 @@
   {/if}
 
   <AiSettingsSection {ai} />
-
-  {#if admin.config?.admin}
-    <div>
-      {@render sectionTitle("Server")}
-      <button class="card flex w-full items-center gap-3 bg-surface-1 px-4 py-3.5 text-left transition hover:bg-surface-2" onclick={onadmin}>
-        <span class="chip size-10"><Icon name="shield" size={19} /></span>
-        <span class="min-w-0 flex-1">
-          <span class="block font-medium">Admin</span>
-          <span class="block text-xs text-ink-dim">{admin.signedIn ? "Signed in: rooms and server settings" : "Sign in to manage rooms and the server"}</span>
-        </span>
-        <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
-      </button>
-    </div>
-  {/if}
 
   <div>
     {@render sectionTitle("Data & history")}

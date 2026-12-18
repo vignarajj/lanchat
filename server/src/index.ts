@@ -205,12 +205,27 @@ export const CERT_PATH = "/lanchat.crt";
  */
 export const LAN_ADDRESSES_PATH = "/lan-addresses";
 
-/** Non-internal IPv4 addresses of this machine, in interface order. */
+/**
+ * Which device a connection comes from, for "one device, one user". An IPv4 address inside an IPv6 one is
+ * the IPv4 address, and everything this computer reaches itself by (loopback, its own LAN addresses) is one
+ * device. No address, no device. Two phones that sit behind one shared address look like one device.
+ */
+export function deviceKey(remote: string | undefined, own: readonly string[]): string | undefined {
+  if (!remote) return undefined;
+  const address = remote.toLowerCase().replace(/^::ffff:/, "");
+  if (address === "::1" || address.startsWith("127.") || own.includes(address)) return "this-computer";
+  return address;
+}
+
+/** A self-assigned 169.254.x.x address: no other device can reach this computer there. */
+export const isLinkLocal = (address: string): boolean => address.startsWith("169.254.");
+
+/** Non-internal IPv4 addresses of this machine, in interface order, without self-assigned ones. */
 export function hostLanAddresses(): string[] {
   const out: string[] = [];
   for (const list of Object.values(networkInterfaces())) {
     for (const iface of list ?? []) {
-      if (iface.family === "IPv4" && !iface.internal && !out.includes(iface.address)) out.push(iface.address);
+      if (iface.family === "IPv4" && !iface.internal && !isLinkLocal(iface.address) && !out.includes(iface.address)) out.push(iface.address);
     }
   }
   return out;
@@ -290,6 +305,12 @@ export interface ServerOptions {
   roomDiscovery?: boolean;
   /** Admin sign-in and settings (0.9). Absent: no admin, anyone makes rooms. */
   admin?: AdminHttpOptions;
+  /**
+   * One device, one user: a second person from an address that is already in the room is refused with
+   * `address-in-use`. The shipped server turns this on (ONE_USER_PER_IP=off turns it off); the library
+   * default is off, because tests put many people on one address.
+   */
+  onePerDevice?: boolean;
 }
 
 export interface RunningServer {
@@ -581,6 +602,12 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             ...(parsed.creator ? { creator: true } : {}),
             ...(parsed.admin !== undefined ? { adminToken: parsed.admin } : {}),
             address: req.socket.remoteAddress ?? "",
+            ...(options.onePerDevice
+              ? (() => {
+                  const device = deviceKey(req.socket.remoteAddress, (options.lanAddresses ?? hostLanAddresses)());
+                  return device !== undefined ? { device } : {};
+                })()
+              : {}),
           });
           if (!result.ok) {
             send(client, { type: "error", code: result.code, message: result.message });

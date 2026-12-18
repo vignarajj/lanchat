@@ -19,7 +19,7 @@ One person can hold all of them. All must be on the same Wi-Fi.
    Note the server's address (`ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux).
 2. On each other device open `https://<address>:8443/lanchat.crt` and install the certificate (steps in the
    user guide, section 1). Then open `https://<address>:8443`: there must be **no browser warning**.
-3. On the server open `https://localhost:8443`, press **Admin**, choose a passcode if asked, make a room.
+3. On the server open `https://localhost:8443/admin`, choose a passcode if asked, make a room. People who join use a different name each (the same name in a room is refused).
 4. Have ready: a photo on the phone, and a file of about 500 MB on the laptop.
 
 ## Part of it by script, with an Android phone on USB

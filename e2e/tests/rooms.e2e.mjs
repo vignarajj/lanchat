@@ -1,23 +1,23 @@
 // Only the admin makes rooms; members join by code; the passcode and rooms survive a server restart.
-import { run, check, open, setUpAdmin, room, sleep, startServer, stopServer } from "../lib.mjs";
+import { run, check, open, setUpAdmin, addRoom, joinRoom, room, sleep, startServer, stopServer } from "../lib.mjs";
 
 await run("rooms", async () => {
   const ada = await open("Ada");
   await setUpAdmin(ada);
+  // Rooms are made on the admin's page, then joined by code like anyone else.
+  await addRoom(ada, "Design", "DSN234");
   await ada.press("Close");
-  await ada.press("Create a room");
-  await ada.set("room-name", "Design");
-  await ada.press("Create room");
+  await joinRoom(ada, "DSN234");
   await ada.has("Invite with QR code");
   const code = await room(ada);
-  check(`the admin creates a room (${code})`, /^[A-Z0-9]{6}$/.test(code));
+  check(`the admin makes a room on /admin and joins it (${code})`, code === "DSN234");
   await ada.press("People");
   await ada.has("Lock room");
   check("the admin has the owner controls", (await ada.body()).includes("You're the admin"));
 
   const ben = await open("Ben");
   await sleep(400);
-  check("others are not offered Create", !(await ben.body()).includes("Create a room"));
+  check("nobody is offered Create or Admin on the main page", !/Create a room|Admin/.test((await ben.body()).replace(/Admin: /g, "")));
   const refused = await ben.ev(`fetch("/admin/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status)`);
   check("a hand-made create request is refused", refused === 401);
   await ben.set("code", "ZZZZZZ");

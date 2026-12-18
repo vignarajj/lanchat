@@ -93,6 +93,8 @@ export interface RoomPeer extends PeerInfo {
   joinedAt: number;
   /** The admin sign-in this connection joined with. */
   adminToken?: string;
+  /** Which device this connection comes from (see `deviceKey`), when the server keeps one user per device. */
+  device?: string;
 }
 
 export interface Room {
@@ -378,7 +380,7 @@ export class RoomStore {
     id: string,
     nick: string,
     pid?: string,
-    options: { passcode?: string; address?: string; admit?: string; creator?: boolean; adminToken?: string } = {},
+    options: { passcode?: string; address?: string; admit?: string; creator?: boolean; adminToken?: string; device?: string } = {},
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
@@ -420,6 +422,25 @@ export class RoomStore {
       room.ownerNick = nick;
       this.rooms.set(code, room);
     }
+    // A name belongs to one person: someone else here already uses it, so it is refused. Only the same browser
+    // profile takes its own seat over (a reconnect, a reload, a new name). Clients that send no profile id are
+    // told apart by name alone, so for them the same name still takes the seat over, below.
+    for (const peer of room.peers.values()) {
+      if (!peer.alive || peer.id === id) continue;
+      const knownProfiles = pid !== undefined && peer.pid !== undefined;
+      if (knownProfiles && peer.pid !== pid && peer.nick.toLowerCase() === nick.toLowerCase()) {
+        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
+      }
+    }
+    // One device, one user: someone else is already here from this device, and this is neither their browser
+    // profile nor their name (the same profile takes the seat over, below).
+    if (options.device !== undefined) {
+      for (const peer of room.peers.values()) {
+        if (peer.alive && peer.id !== id && peer.device === options.device && !(pid !== undefined && peer.pid === pid) && peer.nick !== nick) {
+          return { ok: false, code: "address-in-use", message: `this device is already in the room as ${peer.nick}` };
+        }
+      }
+    }
     let evictedId: string | undefined;
     for (const peer of room.peers.values()) {
       const sameProfile = pid !== undefined && peer.pid === pid;
@@ -440,6 +461,7 @@ export class RoomStore {
       alive: true,
       joinedAt: this.now(),
       ...(admin ? { adminToken: options.adminToken } : {}),
+      ...(options.device !== undefined ? { device: options.device } : {}),
     });
     room.members.add(key);
     if (pid !== undefined) {

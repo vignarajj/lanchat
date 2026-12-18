@@ -148,16 +148,18 @@ other person online.
 
 ## 6. For the admin
 
-**The first time**, open the app on the computer that runs it and press
-**Admin** below the sign-in card. Choose a passcode of 6 digits. After that you
+**The first time**, open `/admin` on the computer that runs it, for example
+`https://localhost:8443/admin`. Choose a passcode of 6 digits. The admin has no
+button on the start screen: this address is the only way in. After that you
 can sign in from any device; the sign-in lasts for that browser tab.
 
 **Keep the passcode safe: it cannot be recovered.** If it is forgotten, the
 server has to be reset, which erases the rooms and settings (not anyone's
 chats). See `OPERATOR_RUNBOOK.md`.
 
-Signed in, you can **Create a room** from the start screen, and the **Admin**
-screen (also under **Settings**, inside a room) has:
+Signed in, the admin screen at `/admin` has your rooms and settings. Everyone
+else only sees **Join a room** on the start screen. Close the admin screen to
+go back to it, and join a room by its code to get the owner controls:
 
 | Section | What you can do |
 |---|---|
@@ -222,8 +224,8 @@ pnpm --filter @lanchat/app build
 pnpm start
 ```
 
-The first time, open `https://localhost:8443` on that computer, press
-**Admin** and choose the 6-digit passcode; then make your rooms.
+The first time, open `https://localhost:8443/admin` on that computer, choose
+the 6-digit passcode, and make your rooms there.
 
 Share `https://<this computer's network address>:8443`. Anyone on your network
 who has the address can open the app. Press Ctrl+C to stop. The certificate

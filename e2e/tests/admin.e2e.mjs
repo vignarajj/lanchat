@@ -1,11 +1,11 @@
 // First-time admin setup, sign out, wrong and right sign-in, reload, another browser, and the lockout.
-import { run, check, open, BTN } from "../lib.mjs";
+import { run, check, open, origin, BTN } from "../lib.mjs";
 
 const dialog = (p) => p.ev(`document.querySelector("[role=dialog]")?.innerText ?? ""`);
 
 await run("admin", async () => {
   const a = await open("Asha");
-  await a.press("Admin");
+  await a.goto(`${origin()}/admin`);
   await a.until(`!!document.getElementById("admin-new")`, "setup form");
   await a.set("admin-new", "246810");
   await a.set("admin-again", "246811");
@@ -25,11 +25,11 @@ await run("admin", async () => {
   await a.until(`!!(${BTN("Sign out of admin")})`, "signed in again");
   check("the right passcode signs in", true);
   await a.reload();
-  await a.until(`!!(${BTN("Admin (signed in)")})`, "still signed in after reload");
-  check("still signed in after a reload", true);
+  await a.until(`!!(${BTN("Sign out of admin")})`, "still signed in after reload");
+  check("a reload of /admin stays on the admin screen, signed in", await a.ev(`location.pathname === "/admin"`));
 
   const b = await open("Ben", 390, 844, "light");
-  await b.press("Admin");
+  await b.goto(`${origin()}/admin`);
   await b.until(`!!document.getElementById("admin-passcode")`, "sign-in form");
   check("another browser must sign in", true);
   for (let i = 0; i < 5; i++) {

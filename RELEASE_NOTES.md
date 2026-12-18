@@ -19,6 +19,24 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
+## Not yet released
+
+- **A name belongs to one person in a room.** Joining under the name of someone who is in the room, from
+  another browser profile, is refused ("Someone in that room already uses that name"), where it used to
+  push the other person out. The same browser profile still takes its own seat over.
+- **The main page only joins.** There is no Create a room and no Admin on it any more (nor an Admin entry in
+  Settings). The admin has a page of their own at `/admin`, where rooms are made; a refresh stays there and
+  stays signed in, instead of going back to the main page. Open `https://<address>:8443/admin` to set up a
+  new server.
+- The server no longer warns that the certificate "does not name 169.254.x.x": those self-assigned addresses
+  are not a way in for other devices. Its start-up hint now points at `/admin`.
+- **One device, one user.** A second person joining a room from an address that is already in it, under another
+  name and browser profile, is refused with "This computer or phone is already in this room under another
+  name". The same browser profile or the same name still takes its seat over, so renaming yourself and
+  reloading work as before. On by default; `ONE_USER_PER_IP=off` allows several people from one address
+  (a shared computer, testing). The signaling protocol stays version 3; the new `address-in-use` join error is
+  listed in `docs/protocol-events.md`.
+
 ## 0.10.2
 
 Built on 0.10.1, with one fix to the certificate script. No change to the app, the server, the protocol, the

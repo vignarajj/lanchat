@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runAdminCli, writePidFile, type AdminCliIo } from "../src/admin-cli.ts";
-import { isLocalRequest } from "../src/admin-http.ts";
+import { isAdminRequest, isLocalRequest } from "../src/admin-http.ts";
 import { ADMIN_SESSION_MS, ADMIN_TRIES, ADMIN_TRIES_ALL, ADMIN_WAIT_MS, AdminAuth } from "../src/admin.ts";
 import { AdminStore, AdminStoreError, parseAdminData } from "../src/admin-store.ts";
 import { startServer, type RunningServer } from "../src/index.ts";
@@ -337,5 +337,23 @@ describe("admin over HTTPS", () => {
     } finally {
       await bare.stop();
     }
+  });
+});
+
+describe("the admin's page and the admin's calls", () => {
+  const asked = (method: string, url: string) => ({ method, url }) as IncomingMessage;
+
+  it("leaves /admin and /admin/ to the app, which draws the admin screen there", () => {
+    expect(isAdminRequest(asked("GET", "/admin"))).toBe(false);
+    expect(isAdminRequest(asked("GET", "/admin/"))).toBe(false);
+    expect(isAdminRequest(asked("GET", "/admin/?x=1"))).toBe(false);
+  });
+
+  it("keeps everything the admin screen calls on the server", () => {
+    expect(isAdminRequest(asked("GET", "/admin/session"))).toBe(true);
+    expect(isAdminRequest(asked("GET", "/admin/rooms"))).toBe(true);
+    expect(isAdminRequest(asked("POST", "/admin/login"))).toBe(true);
+    expect(isAdminRequest(asked("POST", "/admin/"))).toBe(true);
+    expect(isAdminRequest(asked("GET", "/config"))).toBe(true);
   });
 });

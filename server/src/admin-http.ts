@@ -49,6 +49,8 @@ const pathOf = (req: IncomingMessage): string => (req.url ?? "/").split("?")[0]!
 
 export function isAdminRequest(req: IncomingMessage): boolean {
   const path = pathOf(req);
+  // /admin and /admin/ are the admin's page, which the app draws; only the calls under /admin/ are the API.
+  if (req.method === "GET" && path === ADMIN_PREFIX) return false;
   return path === CONFIG_PATH || path.startsWith(ADMIN_PREFIX);
 }
 

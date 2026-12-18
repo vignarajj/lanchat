@@ -368,6 +368,8 @@ export const FATAL_JOIN_ERRORS = [
   "removed",
   "room-deleted",
   "no-room",
+  "nick-taken",
+  "address-in-use",
 ] as const;
 
 export function validPasscode(passcode: unknown): passcode is string {

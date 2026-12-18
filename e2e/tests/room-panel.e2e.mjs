@@ -1,5 +1,5 @@
 // The admin's room list: add, who is online, nearby listing, lock, rename, delete, and signing in from inside a room.
-import { run, check, open, setUpAdmin, addRoom, sleep, BTN } from "../lib.mjs";
+import { run, check, open, origin, setUpAdmin, addRoom, joinRoom, sleep, BTN } from "../lib.mjs";
 
 const rowFor = (name) => `[...document.querySelectorAll("button[aria-expanded]")].find((b) => b.textContent.includes(${JSON.stringify(name)}))`;
 const toggle = (label) => `document.querySelector('[role="switch"][aria-label="${label}"]')`;
@@ -43,18 +43,17 @@ await run("room-panel", async () => {
   await ada.has("Design crit");
   check("a rename reaches the nearby list", await cy.gets("Design crit"));
 
-  // Joining a room as the admin gives the controls, and Settings leads back to the panel.
+  // Joining a room as the admin gives the controls; the panel is at /admin, and the sign-in is kept there.
   await ada.press("Close");
-  await ada.set("code", "DSGN42");
-  await ada.press("Join room");
+  await joinRoom(ada, "DSGN42");
   await ada.has("Invite with QR code");
   await ada.press("People");
   check("the admin joining from the list has the controls", await ada.gets("Lock room"));
-  await ada.press("Settings");
-  await ada.has("Signed in: rooms and server settings");
-  await ada.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Signed in: rooms")).click()`);
+  await ada.press("Chats"); // the page that comes back behind /admin has no room controls to mix up with the panel's
+  await ada.goto(`${origin()}/admin`);
+  await ada.until(`!!(${BTN("Sign out of admin")})`, "the panel, still signed in");
   await openRow(ada, "Design crit");
-  check("the panel opens from Settings inside a room", (await ada.body()).includes("2 here"));
+  check("the panel opens again at /admin, signed in, and counts the people in the room", await ada.gets("2 here", 20000));
 
   await ada.press("Delete");
   await ada.press("Delete room");
@@ -62,23 +61,19 @@ await run("room-panel", async () => {
   await sleep(500);
   check("the deleted room leaves the list", !(await ada.body()).includes("Design crit"));
 
-  // Someone already inside signs in as admin and gets the controls, then signs out.
+  // Someone already inside goes to /admin, signs in, comes back and has the controls; then signs out there.
   const dee = await open("Dee");
   const support = await ada.ev(`(${rowFor("Support")}).textContent.match(/[A-Z2-9]{6}/)[0]`);
-  await dee.set("code", support);
-  await dee.press("Join room");
+  await joinRoom(dee, support);
   await dee.has("Invite with QR code");
-  await dee.press("Settings");
-  await dee.has("Sign in to manage rooms");
-  await dee.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Sign in to manage rooms")).click()`);
+  await dee.goto(`${origin()}/admin`);
   await dee.set("admin-passcode", "246810");
   await dee.press("Sign in");
   await dee.has("Sign out of admin");
   await dee.press("Close");
   await dee.press("People");
-  check("signing in from inside a room gives its controls", await dee.gets("Lock room"));
-  await dee.press("Settings");
-  await dee.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Signed in: rooms")).click()`);
+  check("signing in at /admin from a tab that is in a room gives its controls", await dee.gets("Lock room", 20000));
+  await dee.goto(`${origin()}/admin`);
   await dee.press("Sign out of admin");
   await dee.press("Close");
   await dee.press("People");

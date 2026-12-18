@@ -13,7 +13,8 @@ and the server closes the socket with code 4009.
 Join may also carry an optional `pid` (persistent browser-profile id, 1–64
 chars). It is additive to v1: a second tab in the same browser profile takes
 over the older session even if the nickname changed. Clients that omit it
-keep the original nick-based takeover. Payload frames (chat/files) are
+keep the original nick-based takeover. Since 0.10.3 a name belongs to one person: a join under the name of
+someone live in the room, from a different `pid`, is refused with `nick-taken`. Payload frames (chat/files) are
 documented separately in `payload-events.md`.
 
 ## Client → server
@@ -65,6 +66,8 @@ documented separately in `payload-events.md`.
 | unknown-peer | relay target not in the sender's room | error only |
 | closed | sender is not in a room | error only |
 | room-locked | the room is locked and this profile has never been in it | join rejected |
+| nick-taken (join) | the name (any case) is used by someone live in the room, from another `pid` | join rejected; client must stop and retry manually. Also a `request-join` error, below. Added in 0.10.3 |
+| address-in-use | one user per device is on, and another person is already in the room from this address under another name and browser profile (the same profile, or the same name, takes the seat over instead) | join rejected; client must stop and retry manually. Added in 0.10.3; protocol version unchanged |
 | passcode-required | the room has a passcode and the join carried none | join rejected |
 | passcode-wrong | the passcode does not match | join rejected; counts towards the limit |
 | passcode-locked-out | 5 wrong passcodes from this address in 60 s | join rejected until the window passes |
@@ -83,7 +86,7 @@ documented separately in `payload-events.md`.
 | request-cooldown | this profile was denied by this room in the last 5 minutes | error only |
 | request-gone | `request-decide` for a request that was already answered, withdrawn or expired | error only |
 | already-member | `request-join` from a profile that is already live in the room | error only |
-| nick-taken | `request-join` under a name (any case) that someone live in the room already uses. A join under a member's name takes over that member's seat, so a request may not | error only |
+| nick-taken | `request-join` under a name (any case) that someone live in the room already uses. A `join` under such a name is refused the same way from 0.10.3 (see above) | error only |
 | throttled | per-socket frame limit exceeded (120 frames / 10s) | frame dropped; one error per 10 s violating window; the 5th window closes the socket (1008) |
 
 ## Connection policy
@@ -94,10 +97,12 @@ documented separately in `payload-events.md`.
   Violations are closed with 1008 before registration.
 - **Heartbeats:** server pings every 15s; a socket missing both responses is
   terminated and swept.
-- **Duplicate tabs:** joining a room with a live nick — or with the same
-  optional `pid` even under a different nick — takes over that seat. The old
-  socket gets `session-taken` and is closed; the new join proceeds exactly as
-  if the seat were free.
+- **Duplicate tabs:** joining a room with the same optional `pid` as a live
+  member — even under a different nick — takes over that seat. The old socket
+  gets `session-taken` and is closed; the new join proceeds exactly as if the
+  seat were free. A different `pid` under a live member's nick is refused
+  (`nick-taken`); a client that sends no `pid` is still told apart by nick, so
+  the same nick takes over.
 - **Restart:** with an admin, rooms are saved and come back; admin sign-ins do
   not. Without one (a server started without an admin store, as in tests),
   rooms are in memory and a restart loses them. Clients see a restart as a

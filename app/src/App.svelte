@@ -29,6 +29,7 @@
   import { roomFromSearch } from "./lib/invite.ts";
   import { AiService } from "./lib/ai-service.ts";
   import { admin } from "./lib/admin.svelte.ts";
+  import { defaultSignalingUrl } from "./lib/signaling.ts";
   import { brand } from "./lib/brand.svelte.ts";
   import { moveSecretFromHash, type MoveReceiveState, type MoveSendState } from "./lib/move.ts";
   import { preloadScreens, screens } from "./lib/screens.ts";
@@ -108,7 +109,13 @@
   let notice = $state("");
   let showGroupCreate = $state(false);
   let showInvite = $state(false);
-  let showAdmin = $state(false);
+  // The admin's screen is a page of its own, at /admin. Nothing else in the app leads to it.
+  const atAdminPath = (): boolean => typeof location !== "undefined" && /^\/admin\/?$/.test(location.pathname);
+  let showAdmin = $state(atAdminPath());
+  function closeAdmin(): void {
+    showAdmin = false;
+    if (atAdminPath()) history.replaceState(null, "", "/");
+  }
   // `view` is replaced on every update; only entering or leaving counts here.
   const inRoom = $derived(view.self !== null);
   // A reload goes straight back into the room, past the join screen that
@@ -1049,6 +1056,9 @@
         <button class="btn btn-secondary mt-2" onclick={cancelResume}>Cancel</button>
       </div>
     </div>
+  {:else if !view.self && showAdmin}
+    <!-- The admin's page: the screen below is all there is. -->
+    <div class="flex min-h-0 flex-1"></div>
   {:else if !view.self}
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <JoinCard
@@ -1473,7 +1483,6 @@
                 onclear={askClearAll}
                 onimport={importFile}
                 onmove={openMove}
-                onadmin={() => (showAdmin = true)}
                 onreport={saveReport}
               />
             {:catch}
@@ -1514,7 +1523,7 @@
 
 {#if showAdmin}
   {#await screens.admin() then m}
-    <m.default serverUrl={session.serverUrl} onclose={() => (showAdmin = false)} />
+    <m.default serverUrl={session.serverUrl || defaultSignalingUrl(location, import.meta.env.DEV)} onclose={closeAdmin} />
   {:catch}
     <LoadFailed />
   {/await}

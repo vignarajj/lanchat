@@ -49,8 +49,9 @@ open instead: `bash scripts/run-server.sh`.
 
 ## 2. Set it up
 
-1. On the server computer open `https://localhost:8443`, press **Admin**, choose a 6-digit passcode, and
-   make your rooms. The passcode cannot be recovered.
+1. On the server computer open `https://localhost:8443/admin`, choose a 6-digit passcode, and make your
+   rooms there. The passcode cannot be recovered. The main page only joins a room; it has no Admin or
+   Create button, so keep this address.
 2. Find the server's address: `ipconfig getifaddr en0` (macOS) or `hostname -I` (Linux).
 3. On **each** other device, once: open `https://<address>:8443/lanchat.crt` and install the certificate
    ([user guide, step 1](USER_GUIDE.md#1-open-the-app)). Then open `https://<address>:8443`. There should be

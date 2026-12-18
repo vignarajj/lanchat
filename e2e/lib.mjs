@@ -56,7 +56,7 @@ export async function startServer({ fresh = false, env = {} } = {}) {
   const entry = existsSync(path.join(serverRoot, "server.mjs")) ? ["server.mjs"] : ["--import", "tsx", "server/serve.ts"];
   server = spawn("node", entry, {
     cwd: serverRoot,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: path.join(ROOT, "certs"), ...env },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: path.join(ROOT, "certs"), ONE_USER_PER_IP: "off", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -348,7 +348,8 @@ export async function open(nick, width = 1280, height = 800, scheme = "dark") {
 }
 
 export async function setUpAdmin(p, passcode = "246810") {
-  await p.press("Admin");
+  // The admin's screen is a page of its own; nothing on the main page leads to it.
+  await p.goto(`${origin()}/admin`);
   await p.set("admin-new", passcode);
   await p.set("admin-again", passcode);
   await p.press("Set passcode");
@@ -362,6 +363,9 @@ export async function addRoom(p, name, code = "") {
 }
 
 export async function joinRoom(p, code) {
+  // A page that was reloaded or left for /admin has lost the name typed into it.
+  await p.until(`!!document.getElementById("nick")`, "join screen");
+  await p.ev(`(() => { const e = document.getElementById("nick"); if (e && !e.value) { e.value = ${JSON.stringify(p.nick)}; e.dispatchEvent(new Event("input", { bubbles: true })); } })()`);
   await p.set("code", code);
   await p.press("Join room");
   await sleep(600);

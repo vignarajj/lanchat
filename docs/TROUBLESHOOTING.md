@@ -20,6 +20,8 @@ show `"ok":true`. Then find what you see below.
 | "Couldn't reach the room server" | Server stopped, or the certificate is not trusted | Check `status`; install the certificate; reload. |
 | "There is no room with that code" | Typo, or the room was deleted | Ask the admin for the code. |
 | "This room is locked" or a passcode question | The admin set it | Ask the admin. |
+| "Someone in that room already uses that name" | A name belongs to one person in a room, and someone there has it | Pick another name. If it was you, close the other tab and wait a minute. |
+| "This computer or phone is already in this room under another name" | The server keeps one person per device, and another browser on this device is in the room under a different name | Use that browser, or close it and wait a minute. To allow several people on one computer, the admin starts the server with `ONE_USER_PER_IP=off`. |
 | "You opened this room in another tab or on another device" | Only one seat per person | Use that tab, or join again here. |
 | Admin passcode forgotten | It cannot be recovered | Stop the server, run `node server.mjs admin reset` (source: `pnpm admin reset`). Rooms and settings are erased; chats on devices stay. |
 
