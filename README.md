@@ -5,7 +5,7 @@ size with no host, consent-based file transfer, local-only history, and
 24-hour expiring photo statuses. No cloud at runtime; the signaling server
 never touches payloads.
 
-**Version 0.10.1 was released without the planned session on several real devices**, so it is not
+**Version 0.10.2 has not been through the planned session on several real devices**, so it is not
 proven ready for production: see [the readiness page](docs/RELEASE_READINESS.md) for the evidence and
 what has not been tried.
 
@@ -14,6 +14,38 @@ what has not been tried.
 
 New to the app? See the [user guide](docs/USER_GUIDE.md): finding a room,
 joining and chatting, with screenshots.
+
+## A look at it
+
+Made-up people and messages, taken from the current build.
+
+![A chat with a code block that has Wrap and Copy buttons](docs/screenshots/chat-desktop.png)
+
+![A group of three people in the dark theme](docs/screenshots/group-desktop-dark.png)
+
+![The People screen: everyone connected, the room code, and the admin's room controls](docs/screenshots/people-desktop.png)
+
+On a phone:
+
+<img src="docs/screenshots/join-phone.png" alt="The start screen on a phone, with a name and a room code filled in" width="260">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="The same group on a phone, in the dark theme" width="260">
+
+## What's new
+
+The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+- **0.10.2 (18 Dec 2026):** the certificate script no longer replaces a certificate you supplied yourself (the
+  installed service used to overwrite it at each start), and renews less often on a Mac that has only the
+  system `openssl`.
+- **0.10.1 (17 Dec 2026):** fixes found on a real phone: typing no longer zooms the page, Send keeps the
+  keyboard open, a sideways phone shows one pane, and picking a file on Android works. Long chats open fast.
+  **Save diagnostics** makes a small file to send when something goes wrong. New one-page
+  [install](docs/INSTALL.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [pilot](docs/PILOT_SCRIPT.md) guides.
+  `pnpm pilot:android` runs the pilot steps with a real Android phone on USB.
+- **0.10.0 (14 Dec 2026):** rooms and groups of up to 100 people. Groups have no host: they carry on when the
+  person who made them is away, and a returning member is brought up to date by the others. The app keeps
+  reconnecting for as long as it takes, and says that people already connected can keep chatting.
+- Earlier: an admin who runs the rooms, your own name and logo, developer tools, formatted messages, file
+  sharing, nearby rooms and optional AI assist.
 
 ## Layout
 
@@ -28,6 +60,8 @@ app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           peer pair lifecycle (perfect negotiation, reconnects for as long
           as it takes)
 spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
+RELEASE_NOTES.md
+          every version: what changed, what to do when upgrading
 docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
           PHASE_0…6 reports, operator/release runbooks, PLAN_STATUS.md,
           decisions/, dependency and license inventory
