@@ -1,16 +1,60 @@
 # LAN Chat
 
-Self-hosted browser chat for a trusted LAN pilot: 1-to-1 DMs, groups of any
-size with no host, consent-based file transfer, local-only history, and
-24-hour expiring photo statuses. No cloud at runtime; the signaling server
-never touches payloads.
+**Private chat for the people on your Wi-Fi. A browser, one small server, no cloud, no accounts.**
 
-**Version 0.10.3 has not been through the planned session on several real devices**, so it is not
-proven ready for production: see [the readiness page](docs/RELEASE_READINESS.md) for the evidence and
-what has not been tried.
+![A chat with a code block that has Wrap and Copy buttons](docs/screenshots/chat-desktop.png)
 
-- [Install it](docs/INSTALL.md) on macOS or Linux, and [fix problems](docs/TROUBLESHOOTING.md)
-- [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on real devices
+LAN Chat is for a home, a classroom, a workshop or an office where everyone is on the same network and nobody
+wants their messages on someone else's computer. Run the server on one computer, make a room, and everyone else
+opens a web address. Rooms hold up to 100 people. There are direct messages, groups that keep working when the
+person who made them leaves, files, 24-hour photo statuses and formatted messages with code blocks. History stays
+in each person's own browser.
+
+**How it works.** The server only introduces browsers to each other (who is in which room). Messages and files then
+go **straight from device to device** (WebRTC), so the server never sees them and people already connected keep
+chatting if it stops. There is no cloud, no STUN or TURN server and no account: you join with a name and a room
+code, and the admin makes the rooms with one 6-digit passcode.
+
+**It is for you if** everyone can reach one computer on the same network, you trust the people in your rooms, and you
+want chat and file sharing that stays in the room. **It is not for you if** you need chat across the internet,
+end-to-end proof of who wrote what, or phone notifications while the browser is closed.
+
+## Try it in five minutes
+
+You need one computer that stays on (macOS or Linux, with Node.js 26 or newer), and a release file from the
+[releases page](https://github.com/vignarajj/lanchat/releases).
+
+```sh
+tar -xzf lanchat-<version>.tar.gz && cd lanchat-<version>
+bash scripts/service.sh install      # makes the certificates, starts the server, keeps it running
+```
+
+Then open `https://localhost:8443/admin` on that computer, choose a passcode and make a room. The admin screen lists
+the addresses to give people, with a QR code. On every other device, once, install the certificate
+(`https://<address>:8443/lanchat.crt`; the main page has steps for Mac, Windows, iPhone and Android), then open the
+address and join with the room code. To keep your data and certificates through updates, set `DATA_DIR` and `CERT_DIR`
+before installing; the full steps, and the things to check, are in [docs/INSTALL.md](docs/INSTALL.md). If something does
+not work, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## How far to trust it
+
+**Version 0.10.3 is released and works in everything that was tried, but it is not proven ready for production.**
+The planned test on several real devices was not completed. In short:
+
+- **Tried:** 789 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
+  time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
+  three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
+- **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an
+  iPad, a screen reader, a real 100-person room, a server computer rebooting.
+- **Known and accepted:** a member of a room can write a message in another member's name; the network must be one
+  you trust. See [SECURITY.md](SECURITY.md).
+
+The evidence, what failed and was fixed, and what is still open are in
+[docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md). Reports from your devices are the most useful
+contribution: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- [Install it](docs/INSTALL.md), [user guide](docs/USER_GUIDE.md), [fix problems](docs/TROUBLESHOOTING.md)
+- [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on your own devices
 - [Release notes](RELEASE_NOTES.md): every version, newest first
 
 ## Requirements
@@ -122,22 +166,22 @@ app/      Svelte 5 + Vite + Tailwind 4: join flow, durable direct chat
           groups without a host, 24-hour photo statuses, themes, and
           peer pair lifecycle (perfect negotiation, reconnects for as long
           as it takes)
-spike/    Disposable Phase 0 test page (kept for evidence reproducibility)
+spike/    The small Phase 0 test page the dev server also serves (kept for the early evidence)
 RELEASE_NOTES.md
           every version: what changed, what to do when upgrading
 docs/     protocol-events.md (signaling), payload-events.md (DataChannel),
-          PHASE_0…6 reports, operator/release runbooks, PLAN_STATUS.md,
+          operator and release runbooks, history/ (old roadmaps and reports),
           decisions/, dependency and license inventory
 scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
           licenses.mjs — local certs, versioned bundle and release audits
 ```
 
-## Quickstart
+## Building from source and developing
 
 ```sh
 pnpm install
 pnpm gen:certs   # certs/ (gitignored): a local authority (10 years) + server certificate (1 year), SAN covers LAN IPs
-pnpm dev         # signaling + spike: https://localhost:8443 (+ LAN URL printed)
+pnpm dev         # signaling: https://localhost:8443 (+ LAN URL printed)
 pnpm admin status   # the 6-digit admin passcode: status | set-passcode | reset
 pnpm app         # app dev server: https://localhost:5174 (same certs)
 pnpm test        # Vitest: server (room/signaling) + app (client state machines)
@@ -155,7 +199,7 @@ Join the room by its code on both ends, each under a different name; the roster
 and live channel states show up immediately. Start a DM from People, exchange messages, and
 use the paperclip to offer a file (the receiver must accept).
 
-## Production bundle (Phase 6)
+## Release bundle
 
 ```sh
 pnpm package        # release/lanchat-<version>.tar.gz
@@ -170,7 +214,7 @@ and `pnpm licenses:report` refreshes the dependency inventory. See
 `docs/OPERATOR_RUNBOOK.md` for install, certificates, firewall, backup,
 upgrade/rollback and known limits.
 
-## Direct chat and files (Phases 2–3)
+## Direct chat and files
 
 - Local history/profile/files/statuses/stickers live in IndexedDB (schema v6); small
   identity and theme preferences live in localStorage. No server-side history.
@@ -290,7 +334,7 @@ routed to one, is refused before any text is sent.
 - host-candidate-only ICE: DataChannels establish device-to-device; the server
   is never involved in payload traffic
 
-## Ground rules (from the plan)
+## Ground rules
 
 - Server = connection setup only. Chat/file/status payloads travel browser
   to browser over WebRTC DataChannels, host-candidate ICE, no STUN/TURN.

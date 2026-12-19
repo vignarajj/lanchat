@@ -37,11 +37,13 @@ the rest of what was tried on 0.10.1 still stands. Earlier releases: [RELEASE_RE
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
 | Pilot script rehearsed with stand-ins, 17 December (**not** the real-device pilot) | iPhone 17e Simulator (Safari) as the phone, two headless Chrome people, a throwaway server on one Mac. Joined by typed code; "close the tab" was done by clearing its session storage; diagnostics were offered for download and read with Safari's View | Steps 1 to 7, 9 and 10 pass; 500 MB saved byte for byte. Step 8 (Wi-Fi off) and QR scanning not run |
 | Pilot steps with a real Android phone, 17 December (`pnpm pilot:android`), run after the release | Pixel 3 (Android 15, Chrome 159) over Wi-Fi as the phone; two headless Chrome people and a throwaway server on one Mac. Diagnostics from all three read: nothing waiting or undelivered, every file complete, the phone's page never reloaded. An earlier run failed from step 5 when the Mac's `adb` server restarted; the script now reconnects | All 10 steps pass; caught up 4 s after the phone's Wi-Fi returned. Not covered: joining by QR code; the 500 MB file went between the two people on the Mac; step 6 opened the file chooser but the page never went to the background, and the script supplied the picture |
+| Pilot steps with a real iPhone, 18 December | iPhone XR (iOS 18.7, Safari) on Wi-Fi as the phone; the other two people were two browser pages (ego lite) on one Mac, and a throwaway server on port 8556. Joined by a typed code | Steps 1 to 8 pass: messages in order both ways, a 2-minute screen lock and 2 minutes on the home screen caught up within 30 s, a group, a screen recording (1.7 MiB) offered and accepted, a 500 MB file and a 200 KB file between the Mac pages byte for byte, and three group messages sent while the phone's Wi-Fi was off arrived by themselves. Seen, not fixed: the Mac page showed the phone "Connected" for over a minute after its Wi-Fi went off; a code block typed on the phone arrived as plain text (not investigated). Not done: steps 9 and 10, the phone's diagnostics file, QR join, a real photo (the picker gave a screen recording), the 30-second slow pick |
 
 ## What has not been tried
 
-- **The whole real-device pilot.** The Android phone's steps were run by script (above). Not run: a real iPhone, a
-  second computer, joining by QR code, a photo picked on the phone, and several real devices together on one Wi-Fi.
+- **The whole real-device pilot.** The Android phone's steps were run by script and a real iPhone ran steps 1 to 8
+  by hand (above). Not run: the iPhone's steps 9 and 10, a second computer, joining by QR code, a photo picked on
+  the phone, and several real devices together on one Wi-Fi.
 - Camera and QR scanning on a phone, a screen reader (VoiceOver, TalkBack), a phone locked for a long time,
   iPad, Firefox, desktop Safari by hand.
 - Installing the certificate by hand on an iPhone (the simulator was given it directly).
