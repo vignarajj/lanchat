@@ -40,10 +40,10 @@ not work, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## How far to trust it
 
-**Version 0.10.3 is released and works in everything that was tried, but it is not proven ready for production.**
+**Version 0.11.0 is released and works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
 
-- **Tried:** 789 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
+- **Tried:** 793 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
   time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
   three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
 - **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an
@@ -109,9 +109,10 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **Not yet released:** the admin screen shows where people join: this computer's addresses, whether the
+- **0.11.0 (19 Dec 2026):** the admin screen shows where people join: this computer's addresses, whether the
   certificate names each, Copy and a QR code. The service checks its certificate every day and renews it by
-  itself, so a changed address no longer leaves people with a warning.
+  itself, so a changed address no longer leaves people with a warning. A link that stops answering says so, and
+  the repository now has contributing, security and conduct files.
 - **0.10.3 (18 Dec 2026):** a name belongs to one person in a room, and one device is one user (a second name from
   the same address is refused). The main page only joins, with a collapsed "install the certificate" section
   and download; the admin has a page of their own at `/admin`, which a refresh keeps. See "Logging in" below.

@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.11.0](#0110) | 19 Dec 2026 | Released. The admin sees where people join, the certificate renews itself, the repository is ready to be public |
 | [0.10.3](#0103) | 18 Dec 2026 | Released. One name and one device per room, the admin at /admin, certificate help on the main page |
 | [0.10.2](#0102) | 18 Dec 2026 | Released. One fix to the certificate script |
 | [0.10.1](#0101) | 17 Dec 2026 | Released. Phone fixes, diagnostics file, install and troubleshooting pages |
@@ -20,9 +21,11 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
-## Not yet released
+## 0.11.0
 
-No change to the signaling protocol (still version 3), the stored data (still schema 6) or the dependencies.
+Built on 0.10.3. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
+dependencies, so going back to 0.10.3 needs only the older bundle. Still not run in the planned session on several
+real devices: see `docs/RELEASE_READINESS.md`.
 
 - **The admin sees where people join.** The admin screen has a "Where people join" list: this computer's
   addresses as people type them, whether the server certificate names each (a missing one means a browser
@@ -31,6 +34,16 @@ No change to the signaling protocol (still version 3), the stored data (still sc
   (`CERT_RENEW_CHECK_SECONDS`) and renews it when it nears its end or this computer's address changed. The running
   server loads the new one within minutes, and devices need nothing. Not tried: how phones resolve a
   `.local` name, which `docs/SERVER_OPERATIONS.md` offers as another way to survive an address change.
+- **A link that stops answering says so.** When a browser stops hearing the other side (their Wi-Fi went away), the
+  People screen shows "Not answering, waiting…" until the link recovers or fails, instead of "Connected". Only what
+  is shown changed; sending works as before.
+- **A typed code block survives a phone keyboard.** A fence (three backticks on a line of their own) is still a
+  fence when a non-breaking space sits beside the marks or the lines end with `\r\n`.
+- **Trying it alone.** The install guide and README say how to allow a second name from the same computer
+  (`ONE_USER_PER_IP=off`) for someone testing with two browsers.
+- **The repository is ready to be public.** `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull
+  request templates, a README for someone who has never seen the project, current screenshots (taken by
+  `e2e/readme-shots.mjs`), and the old plans, reports and test drivers moved to `docs/history/`.
 
 ## 0.10.3
 

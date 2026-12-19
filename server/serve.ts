@@ -32,7 +32,7 @@ if (process.argv[2] === "admin") {
 const port = Number(process.env.PORT ?? 8443);
 const certDir = process.env.CERT_DIR ?? path.join(root, "certs");
 const staticDir = process.env.STATIC_DIR ?? path.join(root, "app", "dist");
-const version = process.env.LANCHAT_VERSION ?? "0.10.3";
+const version = process.env.LANCHAT_VERSION ?? "0.11.0";
 
 // Operator allow-list for bring-your-own-model AI assist. Empty (the default)
 // means off and the Content-Security-Policy is unchanged. A bad entry stops
