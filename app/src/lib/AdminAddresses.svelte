@@ -33,7 +33,7 @@
       {#each rows as row (row.address)}
         <li>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
-            <span class="min-w-0 flex-1">
+            <span class="min-w-[15rem] flex-1">
               <span class="block break-all font-mono text-sm font-semibold select-all">{row.url}</span>
               <span class="mt-0.5 flex items-center gap-1 text-xs {row.covered ? 'text-good' : 'text-warn'}">
                 <Icon name={row.covered ? "check" : "alert"} size={13} /> {row.status}
