@@ -115,8 +115,9 @@ rejection.
 
 - `scripts/gen-certs.sh` creates a local authority (10 years) and a server certificate signed by it
   (1 year) with SANs for localhost and current LAN IPv4 addresses. `--if-needed` renews only the server
-  certificate, and only when it ends within 30 days or an address is missing; devices need nothing.
-  The server warns in its log, `/health` and the admin screen. Details: `docs/SERVER_OPERATIONS.md`.
+  certificate, and only when it ends within 30 days or an address is missing; devices need nothing. The service
+  checks every day. The server warns in its log, `/health` and the admin screen, which also lists where people
+  join (each address, its certificate verdict, Copy and a QR code). Details: `docs/SERVER_OPERATIONS.md`.
 - Install `certs/ca.pem` as a trusted CA on every pilot device. See
   `docs/PHASE_0_RUNBOOK.md` for macOS, Android, iOS, Windows and Linux steps.
 - The server also serves the certificate at `/lanchat.crt` (the public

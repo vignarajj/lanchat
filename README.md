@@ -20,7 +20,9 @@ what has not been tried.
 - macOS or Linux. macOS is the one tried by hand; Linux only in CI.
 - Node.js 26 or newer, plus `bash`, `openssl` and `curl`. pnpm 12.21 is needed only to build from source.
 - It stays on and awake, on the same network as everyone, with a fixed address (reserve one in the router):
-  browsers keep each person's chats per address.
+  browsers keep each person's chats per address, and the certificate names that address. If it changes anyway,
+  the service renews the certificate by itself within a day and the admin screen shows the new address
+  ([details](docs/SERVER_OPERATIONS.md)).
 - Port 8443 (HTTPS and WSS) open in its firewall. Do not expose it to the internet.
 
 **Everyone else** needs only a browser, and nothing installed beyond the certificate below.
@@ -59,6 +61,9 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+- **Not yet released:** the admin screen shows where people join: this computer's addresses, whether the
+  certificate names each, Copy and a QR code. The service checks its certificate every day and renews it by
+  itself, so a changed address no longer leaves people with a warning.
 - **0.10.3 (18 Dec 2026):** a name belongs to one person in a room, and one device is one user (a second name from
   the same address is refused). The main page only joins, with a collapsed "install the certificate" section
   and download; the admin has a page of their own at `/admin`, which a refresh keeps. See "Logging in" below.

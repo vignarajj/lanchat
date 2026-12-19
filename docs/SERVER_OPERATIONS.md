@@ -20,8 +20,10 @@ computer getting a new address, **needs nothing done on any device**.
 - The app's QR code and `/lanchat.crt` hand a new device the authority's certificate.
 - `bash scripts/gen-certs.sh --if-needed` makes a new server certificate only when the current one ends
   within 30 days, does not name one of this computer's addresses, or is not signed by the authority.
-  Otherwise it says so and changes nothing. The service runs it every time it starts. A certificate LAN
-  Chat did not make is never replaced (see below).
+  Otherwise it says so and changes nothing. The service runs it every time it starts, and again every day
+  while it runs (`CERT_RENEW_CHECK_SECONDS` changes how often), so a certificate nearing its end, or a computer
+  whose address changed, is put right without anyone noticing a warning. A certificate LAN Chat did not make
+  is never replaced (see below).
 - `EXTRA_SAN="DNS:chat.lan,IP:10.0.0.5" bash scripts/gen-certs.sh` also names other hosts or addresses.
 - The running server uses a renewed certificate without a restart: it checks the files every 10
   minutes, and `kill -HUP <pid>` does it at once. People already connected are not cut off.
@@ -34,6 +36,30 @@ you run it, so renewing it is your job; the running server picks the new files u
 LAN Chat's certificates, move your two files away and run `pnpm gen:certs`. (0.10.1 and earlier **replaced**
 such a certificate: keep a copy elsewhere if you run one of those.) The server's warnings about days left
 and missing addresses still appear; where they suggest `gen:certs`, renew at your authority instead.
+
+**When this computer's address changes** (a new network, or the router handing out another one). The
+certificate names the addresses the computer had when it was made, so a phone opening a new address sees a
+warning until it is renewed. In order of preference:
+
+1. **Give the computer a fixed address.** Set a DHCP reservation in the router (or a static address). Nothing
+   changes after that: the same certificate, bookmarks and "recent rooms" keep working. Browsers also keep each
+   person's chats per address, so a new address starts with empty history there.
+2. **Let the renewal follow it.** Run as a service, the daily check (above) makes a certificate that names the new
+   address; the running server loads it within minutes. By hand: `bash scripts/gen-certs.sh --if-needed`.
+   People then open the new address. Devices need nothing, because they trust the authority.
+3. **Name more than one address**, for a computer that moves between two networks:
+   `EXTRA_SAN="IP:192.168.1.8,IP:10.0.0.5" bash scripts/gen-certs.sh`.
+4. **A name instead of an address**, such as `lanchat.local`: `EXTRA_SAN="DNS:lanchat.local"`. The authority allows
+   `.local` names; it does not allow other made-up names such as `chat.lan` unless the authority was made with
+   them, so those need a new authority and the new `ca.pem` on every device. Not tried: how iPhone, Android and
+   Windows resolve a `.local` name.
+
+Companies on the same private range (192.168.1.x is the usual one) are not a problem: each install makes its own
+authority, and a device trusts only the one it installed. Never copy one authority to several places.
+
+**Where the admin sees it:** the admin screen has a "Where people join" list: this computer's addresses as people
+type them, whether the certificate names each, a Copy button and a QR code. It is read-only; renewing is the
+daily check or the command above, never a button, so a web page cannot start it.
 
 **What tells you it is time:** the server logs a warning at start and daily; `/health` has a
 `certificate` entry (`daysLeft`, `missingAddresses`); and the admin's room screen shows a notice in the
@@ -101,7 +127,8 @@ Tested (details in `docs/ROADMAP_PRODUCTION.md`, Phase B):
   certificate renewed by `--if-needed`; a running server switching to the renewed certificate by file change and by
   SIGHUP while a connection stays open; warnings in the log, `/health` and the admin screen.
 - Service on macOS: install, `kill -9` (back in about 5 seconds, new process), three kills in a row, an ending
-  certificate renewed by the restart, uninstall. Repeatable with `bash scripts/service-rehearsal.sh <bundle>`.
+  certificate renewed by the restart, the daily check renewing an ending certificate while the same server
+  process keeps running, uninstall. Repeatable with `bash scripts/service-rehearsal.sh <bundle>`.
   The same rehearsal runs in CI on Ubuntu with real systemd (the `service` job).
 - Browsers through a crash: `pnpm e2e` includes a check that kills the server hard three times while people chat.
 - Backup: a real server with a passcode, a room, a name and a file limit; backed up, destroyed, restored; it

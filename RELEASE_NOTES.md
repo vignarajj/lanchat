@@ -20,6 +20,18 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
+## Not yet released
+
+No change to the signaling protocol (still version 3), the stored data (still schema 6) or the dependencies.
+
+- **The admin sees where people join.** The admin screen has a "Where people join" list: this computer's
+  addresses as people type them, whether the server certificate names each (a missing one means a browser
+  warning), a Copy button and a QR code. It is read-only.
+- **The certificate looks after itself.** Run as a service, the server checks its certificate every day
+  (`CERT_RENEW_CHECK_SECONDS`) and renews it when it nears its end or this computer's address changed. The running
+  server loads the new one within minutes, and devices need nothing. Not tried: how phones resolve a
+  `.local` name, which `docs/SERVER_OPERATIONS.md` offers as another way to survive an address change.
+
 ## 0.10.3
 
 Built on 0.10.2. It changes who can join a room and where the admin lives, so read the points on names,
