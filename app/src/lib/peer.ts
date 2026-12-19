@@ -56,7 +56,12 @@ export function classifyRelay(
   return "deliver";
 }
 
-export type ChannelState = "connecting" | "open" | "closed" | "failed";
+/**
+ * "unstable": the link is open but the browser has stopped hearing the other side (its network went away, or
+ * its device is asleep). It often comes back by itself, or turns into "failed" within about half a minute.
+ * Only what is shown changes: sending still tries the open channel.
+ */
+export type ChannelState = "connecting" | "open" | "closed" | "failed" | "unstable";
 
 interface DescriptionPayload {
   desc: { type: "offer" | "answer" | "pranswer" | "rollback"; sdp: string };
@@ -112,10 +117,18 @@ export class PeerPair {
     this.pc.onconnectionstatechange = () => {
       const st = this.pc.connectionState;
       if (st === "failed") {
+        this.unstable = false;
         this.events.onChannelState?.(this.peerId, "failed");
         this.dispose();
       } else if (st === "closed") {
         this.events.onChannelState?.(this.peerId, "closed");
+      } else if (st === "disconnected" && this.dc?.readyState === "open") {
+        // The browser stopped hearing the other side. The channel still reads "open" until it gives up.
+        this.unstable = true;
+        this.events.onChannelState?.(this.peerId, "unstable");
+      } else if (st === "connected" && this.unstable && this.dc?.readyState === "open") {
+        this.unstable = false;
+        this.events.onChannelState?.(this.peerId, "open");
       }
     };
     this.pc.ondatachannel = (ev) => this.attachChannel(ev.channel);
@@ -141,6 +154,8 @@ export class PeerPair {
       this.events.onData?.(this.peerId, ev.data as string | ArrayBuffer);
     };
   }
+
+  private unstable = false;
 
   get channelState(): ChannelState {
     if (this.dc) {

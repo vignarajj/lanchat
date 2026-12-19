@@ -236,3 +236,45 @@ describe("relay classification (failed-pair recovery)", () => {
     expect(pairRestartDelay(10)).toBe(PAIR_RESTART_CAP_MS);
   });
 });
+
+describe("a link whose other side stops answering", () => {
+  it("is shown as unstable while the channel still reads open, and open again when it recovers", () => {
+    const { pair, pc, rec } = makePair("p2", "p1");
+    pair.offer();
+    const dc = (pair as unknown as { dc: { readyState: string; onopen: () => void } }).dc;
+    dc.readyState = "open";
+    dc.onopen();
+    expect(rec.states).toEqual(["open"]);
+
+    (pc as { connectionState: string }).connectionState = "disconnected";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    (pc as { connectionState: string }).connectionState = "connected";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    expect(rec.states).toEqual(["open", "unstable", "open"]);
+    // What sending relies on is untouched: the channel is open throughout.
+    expect(pair.channelState).toBe("open");
+  });
+
+  it("says nothing about a link that never opened, or a connected state it did not make unstable", () => {
+    const { pair, pc, rec } = makePair("p2", "p1");
+    pair.offer();
+    (pc as { connectionState: string }).connectionState = "disconnected";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    (pc as { connectionState: string }).connectionState = "connected";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    expect(rec.states).toEqual([]);
+  });
+
+  it("a failure after an unstable stretch is reported as failed", () => {
+    const { pair, pc, rec } = makePair("p2", "p1");
+    pair.offer();
+    const dc = (pair as unknown as { dc: { readyState: string; onopen: () => void } }).dc;
+    dc.readyState = "open";
+    dc.onopen();
+    (pc as { connectionState: string }).connectionState = "disconnected";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    (pc as { connectionState: string }).connectionState = "failed";
+    (pc.onconnectionstatechange as unknown as () => void)();
+    expect(rec.states).toEqual(["open", "unstable", "failed"]);
+  });
+});

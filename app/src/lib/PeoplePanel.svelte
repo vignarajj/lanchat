@@ -243,8 +243,8 @@
               <span class="shrink-0 text-ink-dim" title={ownerWord} aria-label={ownerWord}><Icon name="crown" size={14} /></span>
             {/if}
           </span>
-          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
-            {state === "open" ? "Connected" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
+          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : state === 'unstable' ? 'text-warn' : 'text-ink-dim'}">
+            {state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
         </span>
         <button
