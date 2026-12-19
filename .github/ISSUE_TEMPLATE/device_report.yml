@@ -1,0 +1,30 @@
+name: It worked, or did not, on my device
+description: Tell us how the pilot steps went on a device we have not tried
+labels: [device-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The steps are in [docs/PILOT_SCRIPT.md](https://github.com/vignarajj/lanchat/blob/main/docs/PILOT_SCRIPT.md).
+        Even "all fine" is useful: most of the devices in the world have not been tried.
+  - type: input
+    id: device
+    attributes:
+      label: Device, system and browser
+      placeholder: "Pixel 8, Android 15, Chrome 159"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall
+      options: ["Everything worked", "Mostly worked", "Something failed"]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Which steps worked and which did not
+      description: Join, messages, locking the screen, a group, a photo or file, Wi-Fi off and on, the server stopping.
+    validations:
+      required: true

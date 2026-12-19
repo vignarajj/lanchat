@@ -1,4 +1,5 @@
-// Phase 0 entrypoint: `pnpm dev` → serves spike/www + signaling on WSS/8443.
+// Development entrypoint: `pnpm dev` runs signaling on WSS/8443 for the app dev server (`pnpm app`, :5174).
+// The small Phase 0 test page in spike/www is also served at the root.
 // Requires certs/ (pnpm gen:certs). Rooms live in memory only.
 
 import { readFileSync } from "node:fs";
@@ -59,7 +60,7 @@ const lanAddresses = Object.values(networkInterfaces())
   .filter((iface) => iface && iface.family === "IPv4" && !iface.internal)
   .map((iface) => iface?.address);
 
-console.log(`[lanchat] signaling + spike pages on https://localhost:${running.port}`);
+console.log(`[lanchat] signaling (and a small test page) on https://localhost:${running.port}`);
 for (const address of lanAddresses ?? []) {
   console.log(`[lanchat] on the LAN:  https://${address}:${running.port}`);
 }

@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Please do not paste real chat messages or private files; use made-up ones.
+  - type: input
+    id: version
+    attributes:
+      label: LAN Chat version
+      description: Shown by `/health` on the server (for example `https://localhost:8443/health`).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: "1. Join a room on a phone  2. Lock the screen for two minutes  3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices and browsers involved
+      description: For each person, the device, its system version and the browser, and whether it was on Wi-Fi.
+      placeholder: "Laptop: macOS 15, Chrome 159. Phone: iPhone XR, iOS 18.7, Safari."
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file (optional)
+      description: In the app, Settings, then Save diagnostics. It holds no messages. Attach it or paste the relevant part.

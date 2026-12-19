@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/vignarajj/lanchat/security/advisories/new
+    about: Please report it privately here, not in a public issue.
+  - name: Something is not working for me
+    url: https://github.com/vignarajj/lanchat/blob/main/docs/TROUBLESHOOTING.md
+    about: The troubleshooting page covers certificates, phones and the server stopping.
