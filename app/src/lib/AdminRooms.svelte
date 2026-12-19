@@ -4,7 +4,8 @@
   import { PASSCODE_MIN, ROOM_NAME_MAX, validPasscode } from "@protocol";
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
-  import { certificateNotice, type CertificateReport } from "./admin-certificate.ts";
+  import { certificateNotice, type CertificateReport, type JoinAddressReport } from "./admin-certificate.ts";
+  import AdminAddresses from "./AdminAddresses.svelte";
   import Icon from "./Icon.svelte";
 
   interface AdminRoom {
@@ -19,6 +20,7 @@
   let rooms = $state<AdminRoom[] | null>(null);
   let discovery = $state(true);
   let certificate = $state<CertificateReport | undefined>(undefined);
+  let addresses = $state<JoinAddressReport[] | undefined>(undefined);
   const certificateLines = $derived(certificateNotice(certificate));
   let error = $state("");
   let busy = $state(false);
@@ -32,10 +34,11 @@
 
   async function load(): Promise<void> {
     try {
-      const answer = await admin.call<{ rooms: AdminRoom[]; discovery: boolean; certificate?: CertificateReport }>("/admin/rooms");
+      const answer = await admin.call<{ rooms: AdminRoom[]; discovery: boolean; certificate?: CertificateReport; addresses?: JoinAddressReport[] }>("/admin/rooms");
       rooms = answer.rooms;
       discovery = answer.discovery;
       certificate = answer.certificate;
+      addresses = answer.addresses;
     } catch (failure) {
       error = adminErrorText(failure);
     }
@@ -99,6 +102,8 @@
     <button type="button" role="switch" aria-checked={on} aria-label={label} class="switch" {disabled} onclick={flip}></button>
   </div>
 {/snippet}
+
+{#if rooms !== null}<AdminAddresses {addresses} />{/if}
 
 <section class="space-y-3" aria-label="Rooms">
   <h3 class="section-title">Rooms</h3>

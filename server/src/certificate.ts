@@ -31,6 +31,25 @@ export function certificateStatus(pem: Buffer | string, addresses: readonly stri
   };
 }
 
+/** One address people can open the app at, and whether the certificate names it. */
+export interface JoinAddress {
+  address: string;
+  /** What to type or scan: https://<address>:<port>. */
+  url: string;
+  /** False: browsers opening this address show a warning until the certificate is renewed. */
+  covered: boolean;
+}
+
+/** The server's own addresses as people would open them, each marked with whether the certificate names it. */
+export function joinAddresses(pem: Buffer | string, addresses: readonly string[], port: number): JoinAddress[] {
+  const names = (new X509Certificate(pem).subjectAltName ?? "").split(",").map((entry) => entry.trim());
+  return [...new Set(addresses)].map((address) => ({
+    address,
+    url: `https://${address}:${port}`,
+    covered: names.includes(`IP Address:${address}`),
+  }));
+}
+
 /** What to tell the operator, in plain words; empty when all is well. */
 export function certificateWarnings(status: CertificateStatus): string[] {
   const out: string[] = [];

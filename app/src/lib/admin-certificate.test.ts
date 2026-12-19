@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { certificateNotice } from "./admin-certificate.ts";
+import { certificateNotice, joinAddressNotes, joinAddressRows } from "./admin-certificate.ts";
 
 const report = (over: Partial<Parameters<typeof certificateNotice>[0] & object> = {}) => ({
   expires: "2027-01-01T00:00:00.000Z",
@@ -32,5 +32,31 @@ describe("certificateNotice", () => {
     const lines = certificateNotice(report({ coversAddresses: false, missingAddresses: ["10.0.0.9"] }));
     expect(lines[0]).toContain("10.0.0.9");
     expect(lines).toHaveLength(2);
+  });
+});
+
+describe("join addresses", () => {
+  const ok = { address: "192.168.1.8", url: "https://192.168.1.8:8443", covered: true };
+  const bad = { address: "10.0.0.5", url: "https://10.0.0.5:8443", covered: false };
+
+  it("lists the addresses the certificate names first", () => {
+    expect(joinAddressRows([bad, ok]).map((row) => row.address)).toEqual(["192.168.1.8", "10.0.0.5"]);
+    expect(joinAddressRows([bad, ok])[0]!.status).toBe("Certificate OK");
+    expect(joinAddressRows([bad, ok])[1]!.status).toContain("warning");
+  });
+
+  it("copes with a server that sends nothing", () => {
+    expect(joinAddressRows(undefined)).toEqual([]);
+    expect(joinAddressRows(null)).toEqual([]);
+  });
+
+  it("says nothing when there is an address, covered or not (the top of the screen explains the second)", () => {
+    expect(joinAddressNotes([ok])).toEqual([]);
+    expect(joinAddressNotes([ok, bad])).toEqual([]);
+  });
+
+  it("says plainly when the computer has no network address", () => {
+    expect(joinAddressNotes([])[0]).toContain("no network address");
+    expect(joinAddressNotes(undefined)[0]).toContain("no network address");
   });
 });

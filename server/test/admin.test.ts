@@ -177,7 +177,12 @@ describe("admin over HTTPS", () => {
       key: readFileSync(path.join(scratch, "key.pem")),
       cert: readFileSync(path.join(scratch, "cert.pem")),
       allowedOrigins: ["https://dev.example"],
-      admin: { auth, isLocal: () => local, log: (line) => logged.push(line) },
+      admin: {
+        auth,
+        isLocal: () => local,
+        log: (line) => logged.push(line),
+        addresses: () => [{ address: "192.168.1.20", url: "https://192.168.1.20:8443", covered: true }],
+      },
     });
   }, 15_000);
 
@@ -281,6 +286,7 @@ describe("admin over HTTPS", () => {
     expect((await call("GET", "/admin/rooms", undefined, signedIn)).body).toEqual({
       discovery: true,
       rooms: [{ code: "ABC234", name: "Design", people: 0, visible: true, locked: false, passcode: true }],
+      addresses: [{ address: "192.168.1.20", url: "https://192.168.1.20:8443", covered: true }],
     });
     expect((await call("POST", "/admin/room/delete", { code: "ABC234" }, signedIn)).status).toBe(200);
     expect((await call("GET", "/admin/rooms", undefined, signedIn)).body.rooms).toEqual([]);

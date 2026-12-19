@@ -8,7 +8,7 @@ import path from "node:path";
 import { TLSSocket, connect as tlsConnect } from "node:tls";
 import { X509Certificate } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RENEW_WARNING_DAYS, certificateStatus, certificateWarnings } from "../src/certificate.ts";
+import { RENEW_WARNING_DAYS, certificateStatus, certificateWarnings, joinAddresses } from "../src/certificate.ts";
 import { CERT_PATH, startServer, type RunningServer } from "../src/index.ts";
 import { RoomStore } from "../src/rooms.ts";
 
@@ -31,6 +31,25 @@ beforeAll(() => {
 });
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+describe("joinAddresses", () => {
+  it("lists each address as people open it and says which the certificate names", () => {
+    const rows = joinAddresses(file("fine.pem"), ["192.168.1.20", "10.0.0.9"], 8443);
+    expect(rows).toEqual([
+      { address: "192.168.1.20", url: "https://192.168.1.20:8443", covered: true },
+      { address: "10.0.0.9", url: "https://10.0.0.9:8443", covered: false },
+    ]);
+  });
+
+  it("names an address once, and lists none for a computer with no network", () => {
+    expect(joinAddresses(file("fine.pem"), ["192.168.1.20", "192.168.1.20"], 8443)).toHaveLength(1);
+    expect(joinAddresses(file("fine.pem"), [], 8443)).toEqual([]);
+  });
+
+  it("refuses something that is not a certificate", () => {
+    expect(() => joinAddresses(Buffer.from("nope"), ["192.168.1.20"], 8443)).toThrow();
+  });
+});
 
 describe("certificateStatus", () => {
   it("counts the days left and finds the addresses it names", () => {

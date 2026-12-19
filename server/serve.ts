@@ -15,7 +15,7 @@ import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
 import { AdminAuth } from "./src/admin.ts";
 import { runAdminCli, writePidFile } from "./src/admin-cli.ts";
 import { AdminStore, AdminStoreError } from "./src/admin-store.ts";
-import { certificateStatus, certificateWarnings, type CertificateStatus } from "./src/certificate.ts";
+import { certificateStatus, certificateWarnings, joinAddresses, type CertificateStatus, type JoinAddress } from "./src/certificate.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
@@ -70,6 +70,13 @@ let loadedStamp = certStamp();
 // stored, so the day count is never stale.
 let currentCert = cert;
 const lanNow = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal && !isLinkLocal(i.address)).map((i) => i!.address);
+const addresses = (): JoinAddress[] => {
+  try {
+    return joinAddresses(currentCert, lanNow(), running.port);
+  } catch {
+    return [];
+  }
+};
 const certificate = (): CertificateStatus | undefined => {
   try {
     return certificateStatus(currentCert, lanNow());
@@ -125,7 +132,7 @@ const running = await startServer(store, {
   roomDiscovery,
   onePerDevice,
   ...(maxSocketsPerIp ? { maxConnectionsPerIp: maxSocketsPerIp } : {}),
-  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`), certificate },
+  admin: { auth, log: (line) => console.log(`[lanchat] ${line}`), certificate, addresses },
   staticHandler: (req, res) => {
     const url = (req.url ?? "/").split("?")[0];
     if (url === "/health") {

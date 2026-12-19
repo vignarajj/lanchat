@@ -27,3 +27,32 @@ export function certificateNotice(report: CertificateReport | undefined | null):
   if (out.length > 0) out.push("On the server computer run: pnpm gen:certs --if-needed. Devices need nothing.");
   return out;
 }
+
+/** An address people can open the app at, as the server reports it. */
+export interface JoinAddressReport {
+  address: string;
+  url: string;
+  covered: boolean;
+}
+
+export interface JoinAddressRow extends JoinAddressReport {
+  /** Short words for the badge. */
+  status: string;
+}
+
+/** Rows for the admin's "Where people join": addresses the certificate names first, the rest after. */
+export function joinAddressRows(addresses: readonly JoinAddressReport[] | undefined | null): JoinAddressRow[] {
+  const rows = (addresses ?? []).map((entry) => ({
+    ...entry,
+    status: entry.covered ? "Certificate OK" : "Browsers will show a warning",
+  }));
+  return [...rows.filter((row) => row.covered), ...rows.filter((row) => !row.covered)];
+}
+
+/**
+ * What to say when the server computer has no network address. An address the certificate does not
+ * name is already explained, with the command, by certificateNotice at the top of the screen.
+ */
+export function joinAddressNotes(addresses: readonly JoinAddressReport[] | undefined | null): string[] {
+  return (addresses ?? []).length === 0 ? ["This computer has no network address, so nobody else can reach it. Connect it to the network."] : [];
+}

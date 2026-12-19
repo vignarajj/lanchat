@@ -27,6 +27,20 @@ await run("admin-page", async () => {
   const slash = await first.ev(`fetch("/admin/").then((r) => r.headers.get("content-type") + " " + r.status)`);
   check("/admin/ with a slash is the page too", slash.startsWith("text/html") && slash.endsWith("200"));
 
+  // Where people join: this computer's addresses as people type them, with the certificate's verdict.
+  await first.until(`document.body.innerText.includes("Where people join")`, "the join addresses section");
+  const rows = await first.ev(`[...document.querySelectorAll('[aria-label="Where people join"] li')].map((li) => li.innerText)`);
+  const text = await first.body();
+  check(
+    "the admin sees where people join, each address with the certificate's verdict",
+    rows.length > 0 ? rows.every((row) => /^https:\/\/\d+\.\d+\.\d+\.\d+:\d+/.test(row) && /Certificate OK|warning/.test(row)) : /no network address/.test(text),
+  );
+  if (rows.length > 0) {
+    await first.ev(`document.querySelector('[aria-label^="QR code for https://"]').click()`);
+    await first.until(`!!document.querySelector('svg[aria-label^="QR code for https://"]')`, "the QR code");
+    check("and a QR code on request", true);
+  }
+
   // Rooms are made there; Close goes back to the main page, which still only joins.
   await addRoom(first, "Test room", "ADM234");
   await first.press("Close");
