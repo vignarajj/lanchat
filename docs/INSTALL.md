@@ -57,6 +57,17 @@ open instead: `bash scripts/run-server.sh`.
    ([user guide, step 1](USER_GUIDE.md#1-open-the-app)). Then open `https://<address>:8443`. There should be
    no warning.
 
+### Trying it alone
+
+By default the server lets one device be one person in a room, so a second name from the same computer (another
+browser, another profile) is refused with "This computer or phone is already in this room under another name".
+To try it by yourself with two browsers, install with the check off, and turn it back on for real use:
+
+```sh
+ONE_USER_PER_IP=off bash scripts/service.sh install    # to try it alone
+bash scripts/service.sh install                          # back to the default
+```
+
 ## 3. Check and look after it
 
 ```sh

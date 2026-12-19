@@ -32,7 +32,9 @@ bash scripts/service.sh install      # makes the certificates, starts the server
 Then open `https://localhost:8443/admin` on that computer, choose a passcode and make a room. The admin screen lists
 the addresses to give people, with a QR code. On every other device, once, install the certificate
 (`https://<address>:8443/lanchat.crt`; the main page has steps for Mac, Windows, iPhone and Android), then open the
-address and join with the room code. To keep your data and certificates through updates, set `DATA_DIR` and `CERT_DIR`
+address and join with the room code. **Trying it alone with two browsers on one computer?** The server allows one name per
+device by default, so a second name from the same computer is refused. Start it with `ONE_USER_PER_IP=off` in front of
+the install command to allow it. To keep your data and certificates through updates, set `DATA_DIR` and `CERT_DIR`
 before installing; the full steps, and the things to check, are in [docs/INSTALL.md](docs/INSTALL.md). If something does
 not work, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
@@ -96,6 +98,8 @@ Made-up people and messages, taken from the current build.
 ![A group of three people in the dark theme](docs/screenshots/group-desktop-dark.png)
 
 ![The People screen: everyone connected, the room code, and the admin's room controls](docs/screenshots/people-desktop.png)
+
+![The admin's screen: where people join, with the certificate's verdict for each address, and the rooms](docs/screenshots/admin-desktop.png)
 
 On a phone: the start screen, its certificate help opened, and a group in the dark theme.
 
