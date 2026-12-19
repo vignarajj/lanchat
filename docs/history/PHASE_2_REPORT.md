@@ -4,7 +4,7 @@ Scope source: the original MVP plan (a Word document, no longer in the repositor
 Status: **Complete — real-device acceptance PASS** (Mac + Pixel 3,
 2026-12-04). Evidence: `results/phase2-device-acceptance.json`,
 `results/phase2-phase3-checks.json`, `docs/payload-events.md`. Tracker:
-`docs/PLAN_STATUS.md`.
+`docs/history/PLAN_STATUS.md`.
 
 ## 1. Delivered
 

@@ -5,7 +5,7 @@ Status: **Complete — real-device acceptance PASS** (Mac + Pixel 3,
 2026-12-04), including the 20-probe latency gate. Evidence:
 `results/phase3-device-acceptance.json`, `results/phase3-device-perf.json`,
 `results/phase2-phase3-checks.json`, `docs/payload-events.md`. Tracker:
-`docs/PLAN_STATUS.md`.
+`docs/history/PLAN_STATUS.md`.
 
 ## 1. Delivered
 

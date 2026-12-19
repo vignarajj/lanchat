@@ -5,7 +5,7 @@ not been tried. Work that is not in a version yet goes under "Not yet released" 
 commit renames that heading to the version. The published downloads are on
 [GitHub releases](https://github.com/vignarajj/lanchat/releases); what was tested for each version is in
 [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md) (the current one) and
-[docs/RELEASE_READINESS_HISTORY.md](docs/RELEASE_READINESS_HISTORY.md) (earlier ones).
+[docs/history/RELEASE_READINESS_HISTORY.md](docs/history/RELEASE_READINESS_HISTORY.md) (earlier ones).
 
 | Version | Date | State |
 | --- | --- | --- |
@@ -253,7 +253,7 @@ deleting a room and the list of past members need the new server.
 ## 0.7.0
 
 Built on 0.6.0. Adds bring-your-own-model AI assist, first slice: "Improve my
-draft". Off unless the operator sets `AI_ORIGINS`. See `docs/ROADMAP_0.7.md`
+draft". Off unless the operator sets `AI_ORIGINS`. See `docs/history/ROADMAP_0.7.md`
 for scope and design, `docs/RELEASE_READINESS.md` for the authorization
 checklist. Each phase landed as its own commit on `feature/0.7`. No
 storage-schema, protocol or dependency change.
@@ -289,7 +289,7 @@ storage-schema, protocol or dependency change.
 
 Built on 0.5.0. Adds nearby rooms: a person who lands on the app with no
 room code can see the rooms on this server that their owners listed, and ask
-to join one. See `docs/ROADMAP_0.6.md` for the agreed scope,
+to join one. See `docs/history/ROADMAP_0.6.md` for the agreed scope,
 `docs/RELEASE_READINESS.md` for the authorization checklist and
 `docs/OPERATOR_RUNBOOK.md` for installation. Each phase landed as its own
 commit on `feature/0.6`.
@@ -387,7 +387,7 @@ commit on `feature/0.6`.
 
 Built on 0.4.0. See `docs/RELEASE_READINESS.md` for the authorization
 checklist, `docs/OPERATOR_RUNBOOK.md` for installation and
-`docs/ROADMAP_0.5.md` for the agreed scope. Each feature landed as its own
+`docs/history/ROADMAP_0.5.md` for the agreed scope. Each feature landed as its own
 commit on `feature/0.5`.
 
 ### New

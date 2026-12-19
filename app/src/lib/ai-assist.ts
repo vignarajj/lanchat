@@ -1,5 +1,5 @@
-// AI assist prompts. "Improve my draft" (0.7 phase C; docs/ROADMAP_0.7.md 3.4)
-// takes only the person's own draft; "Explain" (docs/ROADMAP_0.8.md) takes text
+// AI assist prompts. "Improve my draft" (0.7 phase C; docs/history/ROADMAP_0.7.md 3.4)
+// takes only the person's own draft; "Explain" (docs/history/ROADMAP_0.8.md) takes text
 // the person picked and goes only to a model on this device.
 // For a rewrite, the model is told to return the
 // message alone, in the same language, so the result can drop into the

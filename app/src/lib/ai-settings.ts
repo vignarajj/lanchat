@@ -1,5 +1,5 @@
 // Bring-your-own-model AI assist, settings side (0.7 phase B; see
-// docs/ROADMAP_0.7.md). Pure logic with no DOM: where the model lives, which
+// docs/history/ROADMAP_0.7.md). Pure logic with no DOM: where the model lives, which
 // endpoints the operator allows, whether a target is Local or Cloud, and how
 // the person's choices are stored.
 //

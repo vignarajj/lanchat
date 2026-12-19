@@ -86,7 +86,7 @@ no account or user name.
 ### AI assist origins
 
 `AI_ORIGINS` is the operator's switch for bring-your-own-model AI assist
-(`docs/ROADMAP_0.7.md`). The person's browser calls the model directly, so this
+(`docs/history/ROADMAP_0.7.md`). The person's browser calls the model directly, so this
 server never sees a draft, a key or an answer; the setting only lets the page
 make that call. When the model is on the person's own device, they can also ask
 it to explain a code block or text they pick, which may be someone else's

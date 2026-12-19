@@ -18,4 +18,4 @@ ship as one bundle.
 | 8 | History move | Import an export file (merged, duplicates skipped), or send history device to device over the LAN after scanning a pairing QR code. The new device takes over the profile identity. |
 | 9 | 0.5.0 release | Version bump, release docs, audits and full verification. |
 
-Status is tracked in `docs/PLAN_STATUS.md`.
+Status is tracked in `docs/history/PLAN_STATUS.md`.

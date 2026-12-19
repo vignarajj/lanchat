@@ -1,7 +1,7 @@
 # LAN Chat 0.7 — bring-your-own-model AI assist (first slice)
 
 Agreed scope for the release after 0.6. It builds the first slice of
-`docs/AI_ASSIST_REPORT.md`: the foundation plus **Improve my draft**. Each
+`docs/history/AI_ASSIST_REPORT.md`: the foundation plus **Improve my draft**. Each
 phase lands as its own commit, with tests, typecheck, svelte-check, docs and a
 browser check, as in 0.5 and 0.6. No protocol change and no database change.
 

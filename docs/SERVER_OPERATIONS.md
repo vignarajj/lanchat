@@ -121,7 +121,7 @@ pnpm backup:verify                                      # makes, damages, verifi
 
 ## What was and was not tested
 
-Tested (details in `docs/ROADMAP_PRODUCTION.md`, Phase B):
+Tested (details in `docs/history/ROADMAP_PRODUCTION.md`, Phase B):
 
 - Certificate: new authority and renewal with the authority kept; renewal after an extra address; an ending
   certificate renewed by `--if-needed`; a running server switching to the renewed certificate by file change and by

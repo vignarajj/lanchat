@@ -4,7 +4,7 @@ Scope source: the original MVP plan (a Word document, no longer in the repositor
 Status: **Pilot candidate — release authorization required.** Evidence:
 `results/phase6-responsive-a11y.json`, `results/phase6-soak.json`,
 `docs/OPERATOR_RUNBOOK.md`, `docs/RELEASE_READINESS.md`,
-`docs/DEPENDENCIES.md`. Tracker: `docs/PLAN_STATUS.md`.
+`docs/DEPENDENCIES.md`. Tracker: `docs/history/PLAN_STATUS.md`.
 
 ## 1. Delivered
 

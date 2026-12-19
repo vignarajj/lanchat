@@ -1,5 +1,5 @@
 // Bring-your-own-model AI assist, provider client (0.7 phase B; see
-// docs/ROADMAP_0.7.md). The browser calls the model directly: this server
+// docs/history/ROADMAP_0.7.md). The browser calls the model directly: this server
 // never sees a draft, a key or an answer. One request at a time, with a
 // connect timeout, an idle timeout, a total cap and cancel. Errors are a small
 // fixed set with plain messages, and a key never appears in one.

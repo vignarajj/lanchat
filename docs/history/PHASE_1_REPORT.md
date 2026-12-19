@@ -2,7 +2,7 @@
 
 Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (1.1–1.3).
 Status: **Complete — device acceptance PASS.** Evidence:
-`results/phase1-acceptance.json`. Tracker: `docs/PLAN_STATUS.md`.
+`results/phase1-acceptance.json`. Tracker: `docs/history/PLAN_STATUS.md`.
 
 ## 1. Delivered
 
@@ -84,4 +84,4 @@ Notes recorded honestly:
 
 Phases 2–6: durable direct messaging (IndexedDB, delivery, export), direct
 file transfer with consent, groups (creator-hosted relay), 24 h photo
-statuses, final qualify/package/pilot — see `docs/PLAN_STATUS.md`.
+statuses, final qualify/package/pilot — see `docs/history/PLAN_STATUS.md`.

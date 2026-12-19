@@ -6,7 +6,7 @@ The planned session on several real devices was skipped on the owner's decision.
 one Mac (plus one Android phone and CI). 0.10.3 changes who can join a room (one name and one device per room), moves
 the admin to `/admin`, makes the main page join-only and adds certificate help to it. Those changes were tried with the
 checks below and with one iPhone, one Android phone and a Mac by hand (joining and installing the certificate only);
-the rest of what was tried on 0.10.1 still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](RELEASE_READINESS_HISTORY.md).
+the rest of what was tried on 0.10.1 still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](history/RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
 

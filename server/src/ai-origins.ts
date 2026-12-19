@@ -1,4 +1,4 @@
-// Operator gate for bring-your-own-model AI assist (0.7, docs/ROADMAP_0.7.md).
+// Operator gate for bring-your-own-model AI assist (0.7, docs/history/ROADMAP_0.7.md).
 //
 // The person's browser calls the model directly, so the page's
 // Content-Security-Policy must allow that origin in `connect-src`. The server

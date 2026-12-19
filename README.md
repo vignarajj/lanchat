@@ -255,7 +255,7 @@ server allows a model address with `AI_ORIGINS` (see `docs/OPERATOR_RUNBOOK.md`)
   LAN address, start Ollama with `OLLAMA_ORIGINS=https://<lan-ip>:<port>`.
   On a phone `localhost` is the phone, so use a cloud model there.
 
-Scope and design: `docs/ROADMAP_0.7.md`.
+Scope and design: `docs/history/ROADMAP_0.7.md`.
 
 "Explain" reads a code block or text you pick, which may be someone else's, and
 asks only a model on this device: a cloud model, or an Ollama model that is

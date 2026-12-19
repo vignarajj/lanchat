@@ -1,13 +1,13 @@
 # Release readiness: earlier releases
 
 What was checked for 0.4.0 to 0.8.0, kept as it was written. The current assessment is in
-[RELEASE_READINESS.md](RELEASE_READINESS.md).
+[RELEASE_READINESS.md](../RELEASE_READINESS.md).
 
 # 0.8.0 (2026-12-11)
 
 ## 0.8.0 assessment
 
-0.8.0 adds developer tools (`docs/ROADMAP_0.8.md`), formatted messages, file
+0.8.0 adds developer tools (`docs/history/ROADMAP_0.8.md`), formatted messages, file
 sharing to several people with a Files list, deleting a room, and a black and
 white redesign. `RELEASE_NOTES.md` lists them. No new dependency and no
 storage-schema change (new fields on messages and files only). The protocol
@@ -68,7 +68,7 @@ required.** This is not a production-readiness claim.
 ## 0.7.0 assessment
 
 0.7.0 adds the first slice of bring-your-own-model AI assist
-(`docs/ROADMAP_0.7.md`): "Improve my draft", off unless the operator sets
+(`docs/history/ROADMAP_0.7.md`): "Improve my draft", off unless the operator sets
 `AI_ORIGINS`. Four phases on `feature/0.7`, plus the release-prep commit.
 `RELEASE_NOTES.md` lists them. No storage-schema, protocol or dependency
 change (the lockfile is untouched; `package.json` files change only their
@@ -129,7 +129,7 @@ version).
 
 ## 0.6.0 assessment
 
-0.6.0 adds nearby rooms (`docs/ROADMAP_0.6.md`): owners can list a room,
+0.6.0 adds nearby rooms (`docs/history/ROADMAP_0.6.md`): owners can list a room,
 the landing screen shows the list, and anyone in a room can let a person in.
 Five phases, one commit each, from `8b01d3f` to `5031375`, plus the
 release-prep commit. `RELEASE_NOTES.md` lists them. No storage-schema or
@@ -174,7 +174,7 @@ dependency change (`package.json` and the lockfile are untouched).
 
 ## 0.5.0 assessment
 
-0.5.0 adds the eight features in `docs/ROADMAP_0.5.md`, one commit each,
+0.5.0 adds the eight features in `docs/history/ROADMAP_0.5.md`, one commit each,
 from `bcd2b9a` to `63b4a56`. `RELEASE_NOTES.md` lists them.
 
 - **Automated checks:** 296 tests, server typecheck and svelte-check pass
@@ -230,12 +230,12 @@ group-file relay flow control and a fix for direct file offers.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| Phase 0 LAN feasibility | PASS (WAN-off cell documented exception) | `docs/PHASE_0_REPORT.md` |
-| Phase 1 rooms/transport | PASS on Mac + Pixel 3 | `docs/PHASE_1_REPORT.md`, `results/phase1-acceptance.json` |
-| Phase 2 direct chat/history | PASS on Mac + Pixel 3 | `docs/PHASE_2_REPORT.md`, `results/phase2-device-acceptance.json` |
-| Phase 3 direct files | PASS on Mac + Pixel 3; p95 112/63 ms | `docs/PHASE_3_REPORT.md`, `results/phase3-device-perf.json` |
-| Phase 4 groups | PASS with 5 peers; p95 192 ms | `docs/PHASE_4_REPORT.md`, `results/phase4-device-acceptance.json` |
-| Phase 5 statuses | PASS on Mac + Pixel + late joiner | `docs/PHASE_5_REPORT.md`, `results/phase5-device-acceptance.json` |
+| Phase 0 LAN feasibility | PASS (WAN-off cell documented exception) | `docs/history/PHASE_0_REPORT.md` |
+| Phase 1 rooms/transport | PASS on Mac + Pixel 3 | `docs/history/PHASE_1_REPORT.md`, `results/phase1-acceptance.json` |
+| Phase 2 direct chat/history | PASS on Mac + Pixel 3 | `docs/history/PHASE_2_REPORT.md`, `results/phase2-device-acceptance.json` |
+| Phase 3 direct files | PASS on Mac + Pixel 3; p95 112/63 ms | `docs/history/PHASE_3_REPORT.md`, `results/phase3-device-perf.json` |
+| Phase 4 groups | PASS with 5 peers; p95 192 ms | `docs/history/PHASE_4_REPORT.md`, `results/phase4-device-acceptance.json` |
+| Phase 5 statuses | PASS on Mac + Pixel + late joiner | `docs/history/PHASE_5_REPORT.md`, `results/phase5-device-acceptance.json` |
 | Automated suite | 114 tests at `e8dc8a3`; 156 at `4a68574`. Typecheck, svelte-check 0/0, build | CI-equivalent local commands; CI on every push to main |
 | Static bundle | health 200, SPA fallback, asset MIME, traversal 404 | `server/test/static.test.ts`, packaged smoke |
 | Responsive/a11y | PASS at 360/390/768/1280; keyboard, focus return, contrast 15.89:1 | `results/phase6-responsive-a11y.json` |
