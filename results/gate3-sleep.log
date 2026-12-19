@@ -6,12 +6,12 @@ post (466ms) TEXT FLOW AFTER SLEEP: [{"sent":100,"total":100,"acked":100,"dupes"
 VERDICT: SURVIVED — DataChannel alive and passing traffic after 5-min screen-off
 post phone state: {"selfId":"p14","room":"G23482","nick":"op63","peers":[{"nick":"opM0","dc":"open","firstMs":0,"pairType":"host ↔ prflx"},{"nick":"opM1","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM2","dc":"null","firstMs":null,"pairType":"(pending)"},{"nick":"opM3","dc":"null","firstMs":null,"pairType":"(pending)"}]}
 phone btnText fired; waiting for Mac acks…
-file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:18
+file://./.gate3-phoneflow.mjs:18
 const until = async (fn, timeout, label) => { const end = Date.now() + timeout; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch {} await new Promise(r => setTimeout(r, 400)); } throw new Error(`timeout ${label}: ${JSON.stringify(last)}`); };
                                                                                                                                                                                                                                     ^
 
 Error: timeout phone-sent acks: null
-    at until (file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:18:229)
-    at async file:///Users/vignaraj/PersonalSpace/repos/lanchat/.gate3-phoneflow.mjs:24:14
+    at until (file://./.gate3-phoneflow.mjs:18:229)
+    at async file://./.gate3-phoneflow.mjs:24:14
 
 Node.js v26.7.0

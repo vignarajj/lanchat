@@ -1,6 +1,6 @@
 # Phase 0 report — LAN feasibility spike
 
-Date: 3 Dec 2026. Plan: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx`.
+Date: 3 Dec 2026. Plan: the original MVP plan (a Word document, no longer in the repository).
 Verdict: **PASS** — no plan stop condition triggered. One §0.3/§0.4 cell
 (WAN-disconnected round) is NOT RUN because the operator could not cut the
 router uplink; its risk is structurally mitigated (see §6). Every gate's raw

@@ -1,6 +1,6 @@
 # Phase 1 report — app/server foundation
 
-Scope source: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` §9 (1.1–1.3).
+Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (1.1–1.3).
 Status: **Complete — device acceptance PASS.** Evidence:
 `results/phase1-acceptance.json`. Tracker: `docs/PLAN_STATUS.md`.
 
@@ -58,7 +58,7 @@ Notes recorded honestly:
   redefined as "all members gone or host loss", not "restart".
 - The app renders `self#id@room` through reconnecting/dead; `self` clears only
   via Leave, which returns the JoinCard for manual retry.
-- Acceptance driver: `.accept1.mjs` (modes join/probe/leave/watch/rejoin);
+- Acceptance driver: `docs/history/drivers/accept1.mjs` (modes join/probe/leave/watch/rejoin);
   kill must use LISTEN-only `lsof` (a plain `:8443` match kills Chrome's own
   connections and force-reloads pages).
 

@@ -1,6 +1,6 @@
 # Phase 6 report — qualify, package and pilot candidate
 
-Scope source: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` §9 (6.1–6.4).
+Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (6.1–6.4).
 Status: **Pilot candidate — release authorization required.** Evidence:
 `results/phase6-responsive-a11y.json`, `results/phase6-soak.json`,
 `docs/OPERATOR_RUNBOOK.md`, `docs/RELEASE_READINESS.md`,

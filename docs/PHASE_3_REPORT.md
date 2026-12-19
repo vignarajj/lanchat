@@ -1,6 +1,6 @@
 # Phase 3 report — bounded direct file transfer
 
-Scope source: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` §9 (3.1–3.3).
+Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (3.1–3.3).
 Status: **Complete — real-device acceptance PASS** (Mac + Pixel 3,
 2026-12-04), including the 20-probe latency gate. Evidence:
 `results/phase3-device-acceptance.json`, `results/phase3-device-perf.json`,

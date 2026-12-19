@@ -1,6 +1,6 @@
 # Phase 2 report — durable direct messaging and core UI
 
-Scope source: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` §9 (2.1–2.3).
+Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (2.1–2.3).
 Status: **Complete — real-device acceptance PASS** (Mac + Pixel 3,
 2026-12-04). Evidence: `results/phase2-device-acceptance.json`,
 `results/phase2-phase3-checks.json`, `docs/payload-events.md`. Tracker:

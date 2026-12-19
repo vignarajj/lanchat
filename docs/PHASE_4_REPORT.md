@@ -1,6 +1,6 @@
 # Phase 4 report — small creator-hosted groups
 
-Scope source: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` §9 (4.1–4.4).
+Scope source: the original MVP plan (a Word document, no longer in the repository) §9 (4.1–4.4).
 Status: **Complete — 5-peer acceptance PASS** (Mac + Pixel 3 + three
 additional browser profiles, 2026-12-04). Evidence:
 `results/phase4-device-acceptance.json`, `docs/payload-events.md`. Tracker:

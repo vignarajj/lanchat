@@ -1,6 +1,6 @@
 # LAN Chat — plan status tracker
 
-Source of truth: `lan_chat_package/LAN_Chat_MVP_Plan_Final.docx` (3 Dec 2026).
+Source of truth: the original MVP plan (a Word document, no longer in the repository) (3 Dec 2026).
 This file tracks execution status only; scope changes require a plan revision,
 not an edit here.
 
