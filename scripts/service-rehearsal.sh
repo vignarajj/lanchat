@@ -13,6 +13,8 @@ export SERVICE_NAME=lanchat-rehearsal
 export PORT="${PORT:-$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})')}"
 work="$(mktemp -d)"
 export DATA_DIR="$work/data" CERT_DIR="$work/certs"
+# Look for a due certificate every 3 seconds (a real service looks once a day) and reload within 2.
+export CERT_RENEW_CHECK_SECONDS=3 CERT_CHECK_MS=2000
 cd "$bundle"
 
 pass=0; failed=0
@@ -52,6 +54,19 @@ sleep 1
 wait_healthy || true
 days="$(health_field 'x.certificate.daysLeft' 2>/dev/null || echo 0)"
 [ "${days:-0}" -gt 300 ] && check "an ending certificate is renewed by the restart ($days days left)" ok || check "an ending certificate is renewed by the restart (${days:-?} days left)" no
+
+# The daily check, without a restart: the certificate ends in 4 days again, the same process keeps running,
+# and the check renews it and the server loads it.
+pid_before="$(main_pid)"
+openssl req -new -newkey rsa:2048 -nodes -keyout "$CERT_DIR/key.pem" -out "$work/s2.csr" -subj /CN=x 2>/dev/null
+openssl x509 -req -in "$work/s2.csr" -CA "$CERT_DIR/ca.pem" -CAkey "$CERT_DIR/ca-key.pem" -set_serial 0x78 -out "$CERT_DIR/cert.pem" -days 4 -extfile "$work/e.cnf" 2>/dev/null
+days=0
+for _ in $(seq 1 30); do
+  days="$(health_field 'x.certificate.daysLeft' 2>/dev/null || echo 0)"
+  [ "${days:-0}" -gt 300 ] && break
+  sleep 1
+done
+[ "${days:-0}" -gt 300 ] && [ "$(main_pid)" = "$pid_before" ] && check "the daily check renews an ending certificate while the server keeps running ($days days left)" ok || check "the daily check renews an ending certificate while the server keeps running (${days:-?} days left)" no
 
 bash scripts/service.sh uninstall >/dev/null 2>&1
 sleep 1

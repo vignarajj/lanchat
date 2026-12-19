@@ -1,8 +1,8 @@
 <script lang="ts">
   // Where people join (0.10.4): the addresses of this computer as people type them, whether the
   // certificate names each (a missing one means a browser warning), a copy button and a QR code.
-  // Read-only: renewing the certificate stays a command on the server computer, so the running
-  // server never holds the authority's key.
+  // Read-only: renewing the certificate is not something a web page can start. The service renews it
+  // by itself (scripts/run-server.sh checks daily); by hand it is a command on the server computer.
   import { joinAddressNotes, joinAddressRows, type JoinAddressReport } from "./admin-certificate.ts";
   import { qrPath } from "./invite.ts";
   import Icon from "./Icon.svelte";

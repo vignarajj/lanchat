@@ -6,7 +6,8 @@
 #   bash scripts/service.sh logs        the last lines of its log
 #   bash scripts/service.sh uninstall   stop it and remove the service
 #
-# Settings the server reads (PORT, DATA_DIR, CERT_DIR, LINK_PREVIEWS, ROOM_DISCOVERY, AI_ORIGINS) are
+# Settings the server reads (PORT, DATA_DIR, CERT_DIR, LINK_PREVIEWS, ROOM_DISCOVERY, AI_ORIGINS, and for the
+# certificate check CERT_RENEW_CHECK_SECONDS and CERT_CHECK_MS) are
 # copied into the service from the environment of the `install` command. Run `install` again to change them.
 # SERVICE_NAME names the service (default "lanchat"); give another to run a second copy.
 #
@@ -17,7 +18,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 name="${SERVICE_NAME:-lanchat}"
 port="${PORT:-8443}"
 node_bin="$(command -v node || true)"
-kept_env=(PORT DATA_DIR CERT_DIR LINK_PREVIEWS ROOM_DISCOVERY AI_ORIGINS MAX_SOCKETS_PER_IP ONE_USER_PER_IP LANCHAT_VERSION)
+kept_env=(PORT DATA_DIR CERT_DIR LINK_PREVIEWS ROOM_DISCOVERY AI_ORIGINS MAX_SOCKETS_PER_IP ONE_USER_PER_IP LANCHAT_VERSION CERT_RENEW_CHECK_SECONDS CERT_CHECK_MS)
 
 case "$(uname -s)" in
   Darwin) kind=launchd ;;
