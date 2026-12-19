@@ -50,4 +50,13 @@ describe("typed code", () => {
     expect(openFence("```x```")).toBe(false);
     expect(openFence("plain")).toBe(false);
   });
+
+  it("still finds a fence with a phone keyboard's non-breaking space or Windows line ends", () => {
+    const want = [{ kind: "block", text: "pnpm build", lang: "sh" }];
+    expect(parseCode("```sh\u00a0\npnpm build\n\u00a0```")).toEqual(want);
+    expect(parseCode("```sh\r\npnpm build\r\n```")).toEqual(want);
+    expect(parseCode("```npm i```\u00a0")).toEqual([{ kind: "block", text: "npm i", lang: "" }]);
+    expect(openFence("```sh\r\npnpm build")).toBe(true);
+    expect(openFence("```sh\r\npnpm build\r\n```")).toBe(false);
+  });
 });

@@ -10,9 +10,11 @@ export type Segment =
   | { kind: "inline"; text: string }
   | { kind: "block"; text: string; lang: string };
 
-const FENCE_OPEN = /^ {0,3}```[ \t]*([\w+#.-]{0,20})[ \t]*$/;
-const FENCE_CLOSE = /^ {0,3}```[ \t]*$/;
-const ONE_LINE_FENCE = /^ {0,3}```(.+?)```[ \t]*$/;
+// A phone keyboard can leave a non-breaking space (U+00A0) beside the marks, and some editors end lines with
+// \r\n; neither should stop a fence being a fence.
+const FENCE_OPEN = /^[ \u00a0]{0,3}```[ \t\u00a0]*([\w+#.-]{0,20})[ \t\u00a0]*$/;
+const FENCE_CLOSE = /^[ \u00a0]{0,3}```[ \t\u00a0]*$/;
+const ONE_LINE_FENCE = /^[ \u00a0]{0,3}```(.+?)```[ \t\u00a0]*$/;
 
 /** A backtick pair on one line. Runs of backticks are left as they are. */
 export const INLINE_CODE = /(?<!`)`([^`\n]+)`(?!`)/g;
@@ -29,7 +31,7 @@ function inline(text: string, out: Segment[]): void {
 
 /** Split a message into prose, inline code and fenced blocks. */
 export function parseCode(source: string): Segment[] {
-  const lines = source.split("\n");
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const out: Segment[] = [];
   let prose: string[] = [];
   const flush = () => {
@@ -64,7 +66,7 @@ export function parseCode(source: string): Segment[] {
 /** True while a fence has been opened and not yet closed. */
 export function openFence(source: string): boolean {
   let open = false;
-  for (const line of source.split("\n")) {
+  for (const line of source.replace(/\r\n?/g, "\n").split("\n")) {
     if (open) open = !FENCE_CLOSE.test(line);
     else open = !ONE_LINE_FENCE.test(line) && FENCE_OPEN.test(line);
   }
