@@ -1,7 +1,7 @@
 # Launch week: LAN Chat as an open-source release on Product Hunt
 
 Plan written 19 December 2026 (Saturday). Target: **Saturday 26 December 2026**, which Product Hunt opens at
-00:01 Pacific (13:31 in India). Status: **plan, not started; waiting for the owner's go-ahead.**
+00:01 Pacific (13:31 in India). Status: **Phase 0 done; Phase 1 next.**
 
 ## Goal
 
@@ -112,7 +112,7 @@ Each phase is one or more small commits, with tests and docs with each change, a
 
 | Phase | State |
 | --- | --- |
-| 0 Safety net | Not started |
+| 0 Safety net | **Done 19 Dec.** Six commits pushed to the private repo (`d3a0495`); CI green: verify, e2e, and the service rehearsal on Linux with the new daily certificate check (7 of 7). CI warns that Node 20 actions are deprecated (checkout, setup-node, pnpm/action-setup at v4): a workflow edit, which this token cannot push, so it needs the owner. |
 | 1 Repository fit to be public | Not started |
 | 2 Polish | Not started |
 | 3 Release 0.11.0 and public switch | Not started |
