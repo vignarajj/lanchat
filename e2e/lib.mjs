@@ -358,6 +358,8 @@ export async function setUpAdmin(p, passcode = "246810") {
 
 /** From the admin panel: adds a room with this code. */
 export async function addRoom(p, name, code = "") {
+  // Right after a refresh or sign-in the form may not be drawn yet.
+  await p.until(`!!document.querySelector('[aria-label="New room name"]')`, "the add room form");
   await p.ev(`(() => { for (const [sel, v] of [['[aria-label="New room name"]', ${JSON.stringify(name)}], ['[aria-label="Room code (optional)"]', ${JSON.stringify(code)}]]) { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); } document.querySelector('[aria-label="New room name"]').closest("form").requestSubmit(); })()`);
   if (code) await p.has(code);
 }
