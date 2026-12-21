@@ -1,7 +1,7 @@
 # Launch week: LAN Chat as an open-source release on Product Hunt
 
 Plan written 19 December 2026 (Saturday). Target: **Saturday 26 December 2026**, which Product Hunt opens at
-00:01 Pacific (13:31 in India). Status: **Phases 0 to 2 done; Phase 3 (release 0.11.0) next.**
+00:01 Pacific (13:31 in India). Status: **Phases 0 to 2 done; 0.11.0 released (private); Phase 4 drafted; the public switch and the Product Hunt draft wait for the owner.**
 
 ## Goal
 
@@ -115,8 +115,8 @@ Each phase is one or more small commits, with tests and docs with each change, a
 | 0 Safety net | **Done 19 Dec.** Six commits pushed to the private repo (`d3a0495`); CI green: verify, e2e, and the service rehearsal on Linux with the new daily certificate check (7 of 7). CI warns that Node 20 actions are deprecated (checkout, setup-node, pnpm/action-setup at v4): a workflow edit, which this token cannot push, so it needs the owner. |
 | 1 Repository fit to be public | **Done 19 Dec, pending CI.** Removed the packaged plan (zip, two Word files, 15 generated mock-ups); moved the old test drivers and the old reports and roadmaps under `docs/history/`; added `CONTRIBUTING`, `SECURITY`, `CODE_OF_CONDUCT`, issue and pull request templates; README rewritten for a stranger. History scan of all 1,440 blobs: no private key, token, real email or public address; one local path in an old log (scrubbed in the tree, still in history). Commits carry the author address vignarajj@gmail.com. `spike/` stays because the dev server serves it. |
 | 2 Polish | **Done 19 Dec, pending CI; the real-device smoke (item 4) is left to the owner.** A link whose other side stops answering now shows "Not answering, waiting…" (the iPhone case itself was not reproduced); a code fence survives a non-breaking space or Windows line ends (the phone case was not reproduced either); a first run from a fresh bundle in an empty folder worked, and found one trap, which the README and install guide now cover: a person testing alone with two browsers on one computer is refused by the one-device rule; screenshots retaken, with the admin's screen added, by `e2e/readme-shots.mjs`. |
-| 3 Release 0.11.0 and public switch | Not started |
-| 4 Product Hunt assets | Not started |
+| 3 Release 0.11.0 and public switch | **Release done 19 Dec:** tag `v0.11.0` on `8c671d0`, CI green, GitHub release (Latest) with the bundle and `SHA256SUMS`, built from a clean checkout of the tag. **The public switch is waiting for the owner.** |
+| 4 Product Hunt assets | **Drafted 21 Dec, waiting for the owner's review:** text, answers, launch-day table, six gallery pictures, a demo GIF and video, a thumbnail, in `launch/` (not in git). Nothing is created on Product Hunt. |
 | 5 Freeze and rehearse | Not started |
 | Launch | 26 December 2026, 00:01 Pacific |
 
