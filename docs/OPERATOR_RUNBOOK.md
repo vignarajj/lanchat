@@ -56,7 +56,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.11.1","protocol":3,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.11.2","protocol":3,"rooms":0,"linkPreviews":true,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### Admin

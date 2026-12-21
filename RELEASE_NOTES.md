@@ -9,7 +9,8 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
-| [0.11.1](#0111) | 21 Dec 2026 | Released. Install with npm; a README with a demo and an animated picture |
+| [0.11.2](#0112) | 21 Dec 2026 | Released. Install with npm (package `lanchat-server`); a README with a demo and an animated picture |
+| [0.11.1](#0111) | 21 Dec 2026 | Tagged, never on npm: the package name was refused. Replaced by 0.11.2 |
 | [0.11.0](#0110) | 19 Dec 2026 | Released. The admin sees where people join, the certificate renews itself, the repository is ready to be public |
 | [0.10.3](#0103) | 18 Dec 2026 | Released. One name and one device per room, the admin at /admin, certificate help on the main page |
 | [0.10.2](#0102) | 18 Dec 2026 | Released. One fix to the certificate script |
@@ -22,16 +23,20 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
-## 0.11.1
+## 0.11.2
 
-Built on 0.11.0. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
+Built on 0.11.1, which was tagged and put on GitHub but never published to npm: npm refused the name `lanchat` as too
+close to the existing `lan-chat`, so the package is called `lanchat-server` (the command is still `lanchat`). 0.11.2
+changes only that name and the commands that use it.
+
+Built on 0.11.0 otherwise. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
 dependencies (the package asks for the same `ws`).
 
-- **Install from npm.** `npx lanchat` starts the server and `npm install -g lanchat` then `lanchat service install`
+- **Install from npm.** `npx lanchat-server` starts the server and `npm install -g lanchat-server` then `lanchat service install`
   keeps it running. Data and certificates are kept in `~/.lanchat`, so upgrading the program never touches them.
   The package is built from the release bundle (`pnpm package`, then `pnpm package:npm`). Tried: installed into a
   scratch folder, started, the nine bundle checks passed, and the service rehearsal passed 7 of 7 against the
-  installed package on macOS. Not tried: Linux by hand, `npx` itself (the package was never on the registry),
+  installed package on macOS. Not tried: Linux by hand, `npx` itself from the registry until it is published,
   an upgrade over an older global install.
 - **A README with a demo, an animated picture of how it works and a clickable gallery.**
 

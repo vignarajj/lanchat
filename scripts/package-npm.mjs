@@ -12,7 +12,8 @@ const version = JSON.parse(readFileSync(path.join(root, "app", "package.json"), 
 const bundle = path.join(root, "release", `lanchat-${version}`);
 if (!existsSync(path.join(bundle, "server.mjs"))) throw new Error(`no bundle at ${bundle}; run \`pnpm package\` first`);
 
-const name = process.env.NPM_NAME || "lanchat";
+// npm refuses "lanchat" (too close to the existing "lan-chat"), so the package is lanchat-server.
+const name = process.env.NPM_NAME || "lanchat-server";
 const out = path.join(root, "release", "npm");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
