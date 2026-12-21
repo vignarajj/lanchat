@@ -109,10 +109,10 @@ and a returning member is brought up to date by the others.
 
 ## How far to trust it
 
-**Version 0.11.0 is released and works in everything that was tried, but it is not proven ready for production.**
+**Version 0.11.1 is released and works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
 
-- **Tried:** 793 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
+- **Tried:** 801 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
   time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
   three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
 - **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an
@@ -190,6 +190,9 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+- **0.11.1 (21 Dec 2026):** install with npm: `npx lanchat` to try it, `npm install -g lanchat` and
+  `lanchat service install` to keep it running, with data and certificates in `~/.lanchat`. The README has a demo,
+  an animated picture of how it works and a clickable gallery. Nothing else changed.
 - **0.11.0 (19 Dec 2026):** the admin screen shows where people join: this computer's addresses, whether the
   certificate names each, Copy and a QR code. The service checks its certificate every day and renews it by
   itself, so a changed address no longer leaves people with a warning. A link that stops answering says so, and

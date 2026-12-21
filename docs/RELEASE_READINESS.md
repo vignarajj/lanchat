@@ -1,9 +1,10 @@
-# Release readiness: LAN Chat 0.11.0
+# Release readiness: LAN Chat 0.11.1
 
-Date: 2026-12-19 · Verdict: **released without the real-device pilot. Not proven ready for production.**
+Date: 2026-12-21 · Verdict: **released without the real-device pilot. Not proven ready for production.**
 
 The planned session on several real devices was skipped on the owner's decision. Everything below was run on
-one Mac (plus one Android phone, one iPhone and CI). 0.11.0 adds the admin's list of where people join, makes the service
+one Mac (plus one Android phone, one iPhone and CI). 0.11.1 adds an npm package (`npx lanchat`) and a new README, and
+changes no app, protocol, stored data or dependency. 0.11.0 adds the admin's list of where people join, makes the service
 check its certificate daily, and tidies the repository for open source; it changes no protocol, stored data or
 dependency. 0.10.3 changed who can join a room (one name and one device per room), moved the admin to `/admin`, made
 the main page join-only and added certificate help to it. Those changes were tried with the checks below and with one
@@ -21,12 +22,13 @@ iPhone, one Android phone and a Mac by hand; the rest of what was tried on 0.10.
 
 | Area | What was done | Result |
 | --- | --- | --- |
-| Unit and server tests | `pnpm test` | 793 of 793 |
+| Unit and server tests | `pnpm test` | 801 of 801 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
 | Browser checks (real app, real server) | `pnpm e2e`, several people per run | 20 of 20 in Chrome (headless) |
 | Full pass by hand-written script | ego lite (two people) and headless Chrome (one): chat, groups, files, status, admin, phone sizes, server stop and return, diagnostics | Pass |
 | 0.10.3 changes in ego lite (18 Dec 2026, bundle server on throwaway ports) | Main page is join-only and has the certificate help with a download that holds no key; `/admin` sets a passcode, creates a room and stays signed in after a refresh; a second name from the same computer and a repeated name are refused with their messages; three people in a room, a group made by one, the maker leaves, the other two keep chatting, and the maker gets the missed messages on return | Pass. Not repeated here: files, statuses, phone sizes, server stop and return (covered by the browser checks) |
 | 0.11.0 changes by hand (19 Dec 2026) | The admin's "Where people join" list at desktop and phone width, in light and dark, with a certificate that names the address and with one that does not (warning shown), and its QR code; a release bundle unpacked into an empty folder and started as a new user would (certificates made, admin passcode, a room, two people joined from two addresses of the same computer) | Pass. Not repeated: files, statuses, groups in that pass (covered by the browser checks) |
+| 0.11.1 changes by hand (21 Dec 2026) | The npm package installed with `npm install -g` into a scratch folder, started with `lanchat` (certificates and data made in its own home folder, no key inside the program folder), the nine bundle checks against it, `lanchat admin status`; the service rehearsal against the installed package (7 of 7, macOS) | Pass. Not tried: Linux by hand, `npx` from the registry, an upgrade over an older global install |
 | CI on every push to `main` | tests, types, build, network audit, licences, package, browser checks, service rehearsal | Check the run for the commit to be tagged |
 | Server as a service | macOS launchd; Linux systemd in CI: kill, three kills, certificate renewal at restart, and the daily check renewing an ending certificate while the same server process keeps running | Pass |
 | Certificates | New authority, renewal without touching devices, live switch, warnings; a certificate of your own is left alone, with the macOS and the Homebrew `openssl` | Pass |
@@ -135,10 +137,13 @@ Cosmetic, not fixed: a button keeps its hover highlight after a tap on iOS.
 
 ## Rollback
 
-See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.11.0, 0.10.3, 0.10.2 and 0.10.1 change no stored data
+See `OPERATOR_RUNBOOK.md` §5. Restore matching app and server together. 0.11.1, 0.11.0, 0.10.3, 0.10.2 and 0.10.1 change no stored data
 and no protocol, so going back to 0.10.3 or any of those needs nothing but the older bundle.
 
 ## Release decision
+
+21 December 2026: released as `v0.11.1` on the owner's instruction, to carry the npm install and the new README. The
+app and server code are those of 0.11.0. Not tried: what is listed above.
 
 19 December 2026: released as `v0.11.0` on the owner's instruction, to carry the admin's list of where people join, the
 daily certificate check, the "not answering" status, and a repository ready to be made public. Not tried: the pilot's

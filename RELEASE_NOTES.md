@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.11.1](#0111) | 21 Dec 2026 | Released. Install with npm; a README with a demo and an animated picture |
 | [0.11.0](#0110) | 19 Dec 2026 | Released. The admin sees where people join, the certificate renews itself, the repository is ready to be public |
 | [0.10.3](#0103) | 18 Dec 2026 | Released. One name and one device per room, the admin at /admin, certificate help on the main page |
 | [0.10.2](#0102) | 18 Dec 2026 | Released. One fix to the certificate script |
@@ -21,7 +22,7 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
-## Not yet released
+## 0.11.1
 
 Built on 0.11.0. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
 dependencies (the package asks for the same `ws`).
