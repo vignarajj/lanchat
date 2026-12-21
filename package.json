@@ -20,6 +20,8 @@
     "start": "tsx server/serve.ts",
     "admin": "tsx server/serve.ts admin",
     "package": "node scripts/package.mjs",
+    "package:npm": "node scripts/package-npm.mjs",
+    "npm:rehearse": "bash scripts/npm-rehearsal.sh",
     "licenses:report": "node scripts/licenses.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs",
     "network:audit": "node scripts/network-audit.mjs",
