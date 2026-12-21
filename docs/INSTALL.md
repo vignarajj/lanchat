@@ -11,6 +11,23 @@ One computer runs the server; everyone else only needs a browser. No `sudo` is n
 
 ## 1. Get it running
 
+**The short way, from npm.** One command starts the server; your data and certificates are kept in `~/.lanchat`
+(`lanchat where` shows the folders), so upgrading never touches them:
+
+```sh
+npx lanchat                      # try it: runs until you press Ctrl+C
+npm install -g lanchat           # or install it once ...
+lanchat service install          # ... and keep it running (starts at login, comes back by itself)
+```
+
+`lanchat service status`, `lanchat service logs` and `lanchat service uninstall` do what they say, and
+`lanchat admin status` / `lanchat admin set-passcode` manage the admin passcode from the terminal. A service needs a
+global install (`npx` unpacks into a cache that is cleaned up). After `npm install -g lanchat@latest`, run
+`lanchat service install` again so the service picks up the new version. Then go to "2. Set it up"; the steps below in this section are
+for a release file or the source, where you choose the folders yourself.
+
+**From a release file or the source:**
+
 From a release file (`lanchat-<version>.tar.gz`; check it first with `shasum -a 256 -c SHA256SUMS`):
 
 ```sh

@@ -1,8 +1,16 @@
 # LAN Chat
 
+[![Latest release](https://img.shields.io/github/v/release/vignarajj/lanchat?label=release)](https://github.com/vignarajj/lanchat/releases/latest)
+[![CI](https://github.com/vignarajj/lanchat/actions/workflows/ci.yml/badge.svg)](https://github.com/vignarajj/lanchat/actions/workflows/ci.yml)
+[![MIT licence](https://img.shields.io/github/license/vignarajj/lanchat)](LICENSE)
+![Node 26 or newer](https://img.shields.io/badge/node-%E2%89%A5%2026-339933)
+![macOS and Linux](https://img.shields.io/badge/server-macOS%20%7C%20Linux-lightgrey)
+
 **Private chat for the people on your Wi-Fi. A browser, one small server, no cloud, no accounts.**
 
-![A chat with a code block that has Wrap and Copy buttons](docs/screenshots/chat-desktop.png)
+![A twenty second demo: a group's creator closes her laptop, the others keep chatting, and she catches up when she returns](docs/media/demo.gif)
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [A look at it](#a-look-at-it) · [How far to trust it](#how-far-to-trust-it) · [User guide](docs/USER_GUIDE.md) · [Contributing](CONTRIBUTING.md)
 
 LAN Chat is for a home, a classroom, a workshop or an office where everyone is on the same network and nobody
 wants their messages on someone else's computer. Run the server on one computer, make a room, and everyone else
@@ -10,33 +18,94 @@ opens a web address. Rooms hold up to 100 people. There are direct messages, gro
 person who made them leaves, files, 24-hour photo statuses and formatted messages with code blocks. History stays
 in each person's own browser.
 
-**How it works.** The server only introduces browsers to each other (who is in which room). Messages and files then
-go **straight from device to device** (WebRTC), so the server never sees them and people already connected keep
-chatting if it stops. There is no cloud, no STUN or TURN server and no account: you join with a name and a room
-code, and the admin makes the rooms with one 6-digit passcode.
-
 **It is for you if** everyone can reach one computer on the same network, you trust the people in your rooms, and you
 want chat and file sharing that stays in the room. **It is not for you if** you need chat across the internet,
 end-to-end proof of who wrote what, or phone notifications while the browser is closed.
 
-## Try it in five minutes
+## Quick start
 
-You need one computer that stays on (macOS or Linux, with Node.js 26 or newer), and a release file from the
-[releases page](https://github.com/vignarajj/lanchat/releases).
+You need one computer that stays on (macOS or Linux) with [Node.js](https://nodejs.org) 26 or newer (`node -v`) and
+`bash`, `openssl` and `curl`, which macOS and most Linux systems already have.
+
+```sh
+npx lanchat
+```
+
+That starts the server and makes its certificates in `~/.lanchat`. Open `https://localhost:8443/admin` on that computer,
+choose a passcode and make a room. The admin screen lists the addresses to give people, each with a Copy button and a
+QR code. Stop the server with Ctrl+C.
+
+**To keep it running** (it then starts when you log in and comes back by itself if it stops), install it once and let it
+look after itself:
+
+```sh
+npm install -g lanchat
+lanchat service install
+```
+
+<details>
+<summary><strong>On every other device, once: install the certificate</strong></summary>
+
+Browsers only allow the features a chat needs on secure (HTTPS) pages. The server makes its own small certificate
+authority; each device installs it once (it does not need to again when the certificate renews).
+
+1. On the device, open `https://<the server's address>:8443/` (the browser warns "Not secure": that is expected until the next step).
+2. Open **Install the certificate** on that page and follow the steps for your device: Mac, Windows, iPhone and iPad,
+   Android or Firefox. The download is `https://<address>:8443/lanchat.crt`.
+3. Open the address again and join with a name and the room code. The browser no longer warns.
+
+</details>
+
+<details>
+<summary><strong>Trying it alone, with two browsers on one computer</strong></summary>
+
+The server allows one name per device by default, so a second name from the same computer is refused. Start it with
+the check off:
+
+```sh
+ONE_USER_PER_IP=off npx lanchat
+```
+
+</details>
+
+<details>
+<summary><strong>Other ways: a release file, or the source</strong></summary>
+
+From a release file on the [releases page](https://github.com/vignarajj/lanchat/releases) (check it first with
+`shasum -a 256 -c SHA256SUMS`):
 
 ```sh
 tar -xzf lanchat-<version>.tar.gz && cd lanchat-<version>
 bash scripts/service.sh install      # makes the certificates, starts the server, keeps it running
 ```
 
-Then open `https://localhost:8443/admin` on that computer, choose a passcode and make a room. The admin screen lists
-the addresses to give people, with a QR code. On every other device, once, install the certificate
-(`https://<address>:8443/lanchat.crt`; the main page has steps for Mac, Windows, iPhone and Android), then open the
-address and join with the room code. **Trying it alone with two browsers on one computer?** The server allows one name per
-device by default, so a second name from the same computer is refused. Start it with `ONE_USER_PER_IP=off` in front of
-the install command to allow it. To keep your data and certificates through updates, set `DATA_DIR` and `CERT_DIR`
-before installing; the full steps, and the things to check, are in [docs/INSTALL.md](docs/INSTALL.md). If something does
-not work, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+From the source, see [Building from source and developing](#building-from-source-and-developing).
+
+</details>
+
+<details>
+<summary><strong>Where things are, and settings</strong></summary>
+
+`lanchat where` shows the folders. Your data and certificates are in `~/.lanchat` (set `LANCHAT_HOME` for another
+folder, or `DATA_DIR` and `CERT_DIR` separately), so upgrading the program never touches them. Other settings are
+environment variables: `PORT`, `ONE_USER_PER_IP`, `LINK_PREVIEWS`, `ROOM_DISCOVERY`, `AI_ORIGINS`.
+`lanchat admin status` and `lanchat admin set-passcode` manage the admin passcode from the terminal.
+The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md); if something does not work, see
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+</details>
+
+## How it works
+
+<p align="center">
+  <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
+</p>
+
+The server only introduces browsers to each other (who is in which room). Messages and files then go **straight from
+device to device** (WebRTC), so the server never sees them and people already connected keep chatting if it stops.
+There is no cloud, no STUN or TURN server and no account: you join with a name and a room code, and the admin makes
+the rooms with one 6-digit passcode. Groups have no host, so they carry on when the person who made them is away,
+and a returning member is brought up to date by the others.
 
 ## How far to trust it
 
@@ -91,19 +160,31 @@ joining and chatting, with screenshots.
 
 ## A look at it
 
-Made-up people and messages, taken from the current build.
+Made-up people and messages, taken from the current build. Click a picture for the full size.
 
-![A chat with a code block that has Wrap and Copy buttons](docs/screenshots/chat-desktop.png)
-
-![A group of three people in the dark theme](docs/screenshots/group-desktop-dark.png)
-
-![The People screen: everyone connected, the room code, and the admin's room controls](docs/screenshots/people-desktop.png)
-
-![The admin's screen: where people join, with the certificate's verdict for each address, and the rooms](docs/screenshots/admin-desktop.png)
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/chat-desktop.png"><img src="docs/screenshots/chat-desktop.png" alt="A chat with a code block that has Wrap and Copy buttons"></a><br><sub><b>A direct chat</b> with a code block that has Wrap, Copy and Explain.</sub></td>
+    <td width="50%"><a href="docs/screenshots/group-desktop-dark.png"><img src="docs/screenshots/group-desktop-dark.png" alt="A group of three people in the dark theme"></a><br><sub><b>A group</b> of three, in the dark theme. Nobody hosts it.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/people-desktop.png"><img src="docs/screenshots/people-desktop.png" alt="The People screen: everyone connected, the room code, and the admin's room controls"></a><br><sub><b>People:</b> who is connected to whom, the room code and the admin's controls.</sub></td>
+    <td width="50%"><a href="docs/screenshots/admin-desktop.png"><img src="docs/screenshots/admin-desktop.png" alt="The admin's screen: where people join, with the certificate's verdict for each address, and the rooms"></a><br><sub><b>The admin's screen:</b> where people join, whether the certificate covers each address, and the rooms.</sub></td>
+  </tr>
+</table>
 
 On a phone: the start screen, its certificate help opened, and a group in the dark theme.
 
-<img src="docs/screenshots/join-phone.png" alt="The start screen on a phone: a name, a room code and Join room, with nothing else to choose" width="200">&nbsp;&nbsp;<img src="docs/screenshots/join-phone-certificate.png" alt="The same screen with the certificate help open: a download button and steps for Mac, Windows, iPhone and Android" width="200">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="A group on a phone, in the dark theme" width="200">
+<p>
+  <img src="docs/screenshots/join-phone.png" alt="The start screen on a phone: a name, a room code and Join room, with nothing else to choose" width="200">&nbsp;&nbsp;<img src="docs/screenshots/join-phone-certificate.png" alt="The same screen with the certificate help open: a download button and steps for Mac, Windows, iPhone and Android" width="200">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="A group on a phone, in the dark theme" width="200">
+</p>
+
+<details>
+<summary><strong>More pictures</strong></summary>
+
+<img src="docs/media/groups.png" alt="Groups: the creator goes away, the others carry on, and she catches up when she comes back">
+
+</details>
 
 ## What's new
 
