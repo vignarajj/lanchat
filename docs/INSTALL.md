@@ -15,14 +15,14 @@ One computer runs the server; everyone else only needs a browser. No `sudo` is n
 (`lanchat where` shows the folders), so upgrading never touches them:
 
 ```sh
-npx lanchat-server               # try it: runs until you press Ctrl+C
-npm install -g lanchat-server    # or install it once; the command is then `lanchat` ...
+npx lanchat-wifi                 # try it: runs until you press Ctrl+C
+npm install -g lanchat-wifi      # or install it once; the command is then `lanchat` ...
 lanchat service install          # ... and keep it running (starts at login, comes back by itself)
 ```
 
 `lanchat service status`, `lanchat service logs` and `lanchat service uninstall` do what they say, and
 `lanchat admin status` / `lanchat admin set-passcode` manage the admin passcode from the terminal. A service needs a
-global install (`npx` unpacks into a cache that is cleaned up). After `npm install -g lanchat-server@latest`, run
+global install (`npx` unpacks into a cache that is cleaned up). After `npm install -g lanchat-wifi@latest`, run
 `lanchat service install` again so the service picks up the new version. Then go to "2. Set it up"; the steps below in this section are
 for a release file or the source, where you choose the folders yourself.
 

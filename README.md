@@ -28,7 +28,7 @@ You need one computer that stays on (macOS or Linux) with [Node.js](https://node
 `bash`, `openssl` and `curl`, which macOS and most Linux systems already have.
 
 ```sh
-npx lanchat-server
+npx lanchat-wifi
 ```
 
 That starts the server and makes its certificates in `~/.lanchat`. Open `https://localhost:8443/admin` on that computer,
@@ -39,7 +39,7 @@ QR code. Stop the server with Ctrl+C.
 look after itself:
 
 ```sh
-npm install -g lanchat-server
+npm install -g lanchat-wifi
 lanchat service install
 ```
 
@@ -63,7 +63,7 @@ The server allows one name per device by default, so a second name from the same
 the check off:
 
 ```sh
-ONE_USER_PER_IP=off npx lanchat-server
+ONE_USER_PER_IP=off npx lanchat-wifi
 ```
 
 </details>
@@ -109,7 +109,7 @@ and a returning member is brought up to date by the others.
 
 ## How far to trust it
 
-**Version 0.11.2 is released and works in everything that was tried, but it is not proven ready for production.**
+**Version 0.11.3 is released and works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
 
 - **Tried:** 801 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
@@ -190,10 +190,10 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **0.11.2 (21 Dec 2026):** install with npm: `npx lanchat-server` to try it, `npm install -g lanchat-server` and
+- **0.11.3 (21 Dec 2026):** install with npm: `npx lanchat-wifi` to try it, `npm install -g lanchat-wifi` and
   `lanchat service install` to keep it running, with data and certificates in `~/.lanchat`. The README has a demo,
-  an animated picture of how it works and a clickable gallery. Nothing else changed. (0.11.1 carried the same, but
-  npm refused its package name, so it was never published there.)
+  an animated picture of how it works and a clickable gallery. Nothing else changed. (0.11.1 and 0.11.2 carried the same, but
+  npm refused their package names, so they were never published there.)
 - **0.11.0 (19 Dec 2026):** the admin screen shows where people join: this computer's addresses, whether the
   certificate names each, Copy and a QR code. The service checks its certificate every day and renews it by
   itself, so a changed address no longer leaves people with a warning. A link that stops answering says so, and

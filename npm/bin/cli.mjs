@@ -104,7 +104,7 @@ export function plan(argv, env, ctx) {
       return {
         kind: "error",
         code: 1,
-        message: "A service needs a program that stays where it is. Install it once with `npm install -g lanchat-server`, then run `lanchat service install`.",
+        message: "A service needs a program that stays where it is. Install it once with `npm install -g lanchat-wifi`, then run `lanchat service install`.",
       };
     }
     return {
