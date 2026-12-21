@@ -99,6 +99,11 @@ slowly; past 5,000 messages is not measured.
 Three fixes (the link timeout, the storage notice and the file state, below) came after those two runs.
 A further 8-minute run on the final package is in `results/soak-final.json`.
 
+On 21 December 2026 a 30-minute run was made on the bundle downloaded from the 0.11.3 GitHub release: 240 of 240
+messages to the group of ten and 120 of 120 to the group of five held by every member, 15 of 15 long messages whole,
+no failed send, three server kills, seven reloads, 90 of 90 link ends open at the end, page heap 5.8 to 10.1 MiB
+(`results/soak-0.11.3-public.json`).
+
 Not in the soak: files, direct messages, pictures, real network drops, or more than ten people.
 
 ## What the runs and the walkthrough found
