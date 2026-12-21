@@ -21,6 +21,19 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
+## Not yet released
+
+Built on 0.11.0. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
+dependencies (the package asks for the same `ws`).
+
+- **Install from npm.** `npx lanchat` starts the server and `npm install -g lanchat` then `lanchat service install`
+  keeps it running. Data and certificates are kept in `~/.lanchat`, so upgrading the program never touches them.
+  The package is built from the release bundle (`pnpm package`, then `pnpm package:npm`). Tried: installed into a
+  scratch folder, started, the nine bundle checks passed, and the service rehearsal passed 7 of 7 against the
+  installed package on macOS. Not tried: Linux by hand, `npx` itself (the package was never on the registry),
+  an upgrade over an older global install.
+- **A README with a demo, an animated picture of how it works and a clickable gallery.**
+
 ## 0.11.0
 
 Built on 0.10.3. No change to the signaling protocol (still version 3), the stored data (still schema 6) or the
