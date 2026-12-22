@@ -1,11 +1,11 @@
-# Release readiness: LAN Chat 0.12.0
+# Release readiness: LAN Chat 0.13.0
 
 Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 
-0.12.0 adds tic-tac-toe and connect four, polls in groups, private notes and pinned chats. No change to the
-signaling protocol (3), the chat data (schema 6) or the dependencies; notes are in a database of their own.
-The new features were run on one Mac only: **none of them has been tried on a real phone.** The real-device
-results further down are from 0.11.0 and earlier. Earlier releases:
+0.13.0 adds reply with a quote, emoji reactions, search in notes, and dice and coin. Not released yet: not
+pushed, tagged or published. No change to the signaling protocol (3), the chat data (schema 6) or the
+dependencies. The new features of 0.13.0 and 0.12.0 were run on one Mac only: **none of them has been tried on a
+real phone.** The real-device results further down are from 0.11.0 and earlier. Earlier releases:
 [RELEASE_READINESS_HISTORY.md](history/RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
@@ -20,9 +20,12 @@ results further down are from 0.11.0 and earlier. Earlier releases:
 
 | Area | What was done | Result |
 | --- | --- | --- |
-| Unit and server tests | `pnpm test` | 832 of 832 |
+| Unit and server tests | `pnpm test` | 842 of 842 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
-| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 23 of 23 in Chrome (headless) |
+| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 26 of 26 in Chrome (headless) |
+| 0.13.0 in ego lite (22 Dec 2026) | Server from the source checkout on a spare port, three people, over browser data left by 0.12.0: direct chat (reply, reaction, die, coin), a group of three (reply, reactions from two people, coin, reload), a 390 px screen in light theme, notes search, page errors | Pass. Older chats, files and games still shown. Games, polls and file transfer were not repeated by hand (browser checks cover them) |
+| 0.13.0 upgrade and rollback (22 Dec 2026) | `e2e/rehearsal-upgrade.mjs` from built 0.12.0 and back, over stored browser data | Nothing lost. It does not look at reactions after a rollback |
+| 0.13.0 npm package (22 Dec 2026) | `pnpm npm:rehearse`, `pnpm network:audit`, `pnpm backup:verify` | Pass (macOS only) |
 | 0.12.0 by hand in ego lite (22 Dec 2026) | Release bundle server on a spare port, three people: admin and room, direct and group chat, code blocks, long message, both games (win, decline, resign, rematch, watching, reload part way), a poll (change a vote, close), pin, notes (save from a message and a code block, edit, reload, search, Clear all history), a 2.9 MiB file, a 390 px screen, light theme, server stopped and started again | Pass after four fixes, each with a check: a message arriving closed the poll or game form and took the cursor; the chat list still said "Your turn" after one's own winning move or resignation; it showed an invite's text meant for old versions |
 | 0.12.0 upgrade and rollback (22 Dec 2026) | `e2e/rehearsal-upgrade.mjs` from built 0.11.3 and back, over stored browser data | Nothing lost |
 | 0.12.0 npm package (22 Dec 2026) | Built from a clean copy of the release branch, `pnpm npm:rehearse`; `pnpm network:audit`; `pnpm backup:verify` | Pass (macOS only) |
@@ -48,7 +51,7 @@ results further down are from 0.11.0 and earlier. Earlier releases:
 
 ## What has not been tried
 
-- **0.12.0 on real devices:** the game boards by touch, polls and notes on a phone, the six-tab bar on a small
+- **0.13.0 and 0.12.0 on real devices:** replies, reactions, the game boards by touch, polls and notes on a phone, the six-tab bar on a small
   phone, browsers other than Chrome, Linux by hand, CI (not pushed yet).
 - **The whole real-device pilot.** The Android phone's steps were run by script and a real iPhone ran steps 1 to 8
   by hand (above). Not run: the iPhone's steps 9 and 10, a second computer, joining by QR code, a photo picked on
