@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { eraseNotes, kindOf, newNote, saveNote } from "./lib/notes-db.ts";
   import { byListOrder, PINS_MAX } from "./lib/pins.ts";
   import type { AppPayload } from "./lib/app-message.ts";
   import { onMount, untrack } from "svelte";
@@ -98,7 +99,7 @@
   /** Direct conversations whose person is connected, for the list's dots. */
   let onlineChats = $state<ReadonlySet<string>>(new Set());
   let typing = $state(false);
-  let tab = $state<"chats" | "groups" | "people" | "files" | "settings">("chats");
+  let tab = $state<"chats" | "groups" | "people" | "files" | "notes" | "settings">("chats");
   let copied = $state(false);
   let activeId = $state<string | null>(null);
   let filter = $state("");
@@ -319,12 +320,13 @@
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
 
-  type Tab = "chats" | "groups" | "people" | "files" | "settings";
+  type Tab = "chats" | "groups" | "people" | "files" | "notes" | "settings";
   const NAV: { id: Tab; label: string; icon: IconName }[] = [
     { id: "chats", label: "Chats", icon: "chats" },
     { id: "groups", label: "Groups", icon: "groups" },
     { id: "people", label: "People", icon: "people" },
     { id: "files", label: "Files", icon: "file" },
+    { id: "notes", label: "Notes", icon: "note" },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
 
@@ -755,6 +757,17 @@
     sync();
   }
 
+  /** Save text or a code block to your own notes. */
+  async function keepNote(body: string, code?: { lang: string }): Promise<void> {
+    try {
+      const kind = code && kindOf(body) !== "json" ? "code" : kindOf(body);
+      await saveNote(newNote(body, { kind, lang: code?.lang ?? "" }));
+      notice = "Saved to notes.";
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   /** A step of a game or poll, sent like a message. */
   async function sendApp(app: AppPayload, text: string): Promise<void> {
     if (!activeId) return;
@@ -985,10 +998,13 @@
   function askClearAll(): void {
     confirm = {
       title: "Clear all local history?",
-      body: "Removes every conversation, message, draft and stored file from this browser, and forgets earlier rooms. Profile and theme are kept. Other people keep their copies.",
+      body: "Removes every conversation, message, draft, note and stored file from this browser, and forgets earlier rooms. Profile and theme are kept. Other people keep their copies.",
       label: "Clear everything",
       action: async () => {
         await session.controls?.clearAll();
+        await eraseNotes().catch(() => {
+          notice = "Your notes could not be removed. Try again.";
+        });
         clearRecentRooms();
         clearKnownPeople();
         rememberedAs = "";
@@ -1407,6 +1423,7 @@
                     ontimer={setTimer}
                     onapp={sendApp}
                     onpin={togglePin}
+                    onsavenote={keepNote}
                     isPinned={chatList.some((c) => c.id === activeId && c.pinnedAt !== undefined)}
                   />
                 {:catch}
@@ -1466,6 +1483,17 @@
             {:catch}
               <LoadFailed />
             {/await}
+          </div>
+        {:else if tab === "notes"}
+          <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
+            {@render pageHeader("Notes", "Only on this device. Nothing here is ever sent.")}
+            <div class="mt-5">
+              {#await screens.notes() then m}
+                <m.default />
+              {:catch}
+                <LoadFailed />
+              {/await}
+            </div>
           </div>
         {:else if tab === "people"}
           <div class="mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-8">
@@ -1528,7 +1556,7 @@
       <!-- Mobile tab bar -->
       {#if !(tab === "chats" && mobileChat)}
         <nav
-          class="grid grid-cols-5 border-t border-line bg-surface-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+          class="grid grid-cols-6 border-t border-line bg-surface-1 pb-[env(safe-area-inset-bottom)] md:hidden"
           aria-label="Main"
         >
           {#each NAV as item (item.id)}

@@ -12,6 +12,7 @@ export const screens = {
   emojiPicker: () => import("./EmojiPicker.svelte"),
   sendSheet: () => import("./SendSheet.svelte"),
   files: () => import("./FilesPanel.svelte"),
+  notes: () => import("./NotesPanel.svelte"),
   fileViewer: () => import("./FileViewer.svelte"),
   improveDraft: () => import("./ImproveDraft.svelte"),
   devTools: () => import("./DevTools.svelte"),

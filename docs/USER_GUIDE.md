@@ -145,6 +145,10 @@ other person online.
 
 ## 5. Other things you can do
 
+- **Notes:** the **Notes** tab keeps your own text, code and JSON. Press the note
+  mark on a message, or **Save** on a code block, to keep it there. Notes stay in
+  this browser, are never sent, and are not part of **Export all chats**: use
+  **Export notes**. **Clear all history** removes them too.
 - **Pin a chat:** press the pin at the top of a chat or group to keep it at the
   top of your list; press it again to unpin. You can pin five.
 - **Ask the group (a poll):** in a group, press the poll button under the message

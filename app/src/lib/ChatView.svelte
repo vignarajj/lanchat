@@ -71,6 +71,7 @@
     ontimer,
     onapp,
     onpin,
+    onsavenote,
     isPinned = false,
     ai,
     onaisettings,
@@ -128,6 +129,8 @@
     onapp: (app: AppPayload, text: string) => void;
     /** Pin this chat to the top of the list, or unpin it. */
     onpin: () => void;
+    /** Keep text or a code block in your own notes. */
+    onsavenote: (body: string, code?: { lang: string }) => void;
     isPinned?: boolean;
   } = $props();
 
@@ -228,7 +231,8 @@
     explaining = { text: value };
   }
 
-  const codeContent = (html: string) => ({ html, ...(explainable ? { explain } : {}) });
+  const saveCode = (code: string, lang: string) => onsavenote(code, { lang });
+  const codeContent = (html: string) => ({ html, save: saveCode, ...(explainable ? { explain } : {}) });
 
   function useImproved(value: string): void {
     composer?.setContent(value);
@@ -850,7 +854,7 @@
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
           {@const block = (message.rich ?? typedCode(message.text))?.includes("<pre")}
-          <div data-mid={message.id} class="flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
+          <div data-mid={message.id} class="group/msg flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
             <div
               class="min-w-0 {block ? 'max-w-[94%] md:max-w-[84%]' : 'max-w-[82%] md:max-w-[68%]'} {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
                 ? 'text-ink'
@@ -890,6 +894,17 @@
                 {/if}
               {/if}
               <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+                {#if !message.sticker && message.text}
+                  <button
+                    type="button"
+                    class="mr-auto -my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    title="Save to notes"
+                    aria-label="Save to notes"
+                    onclick={() => onsavenote(message.text)}
+                  >
+                    <Icon name="note" size={13} />
+                  </button>
+                {/if}
                 {#if message.ttl}
                   <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
                     <Icon name="timer" size={11} stroke={2.2} />

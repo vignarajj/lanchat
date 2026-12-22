@@ -177,7 +177,7 @@ Check the tracker. If Phases 1 to 5 are green, Phase 6 may ship. If not, drop **
 | 2 | Game framework and tic-tac-toe | | Done | Yes | Yes | Yes | The button sits with the composer tools, under the box. Board checked at 390 px in headless Chrome, not on a real phone |
 | 3 | Polls in groups | | Done | Yes | Yes | Yes | |
 | 4 | Pin chat | | Done | Yes | Yes | Yes | The pin button is in the chat header; the list shows a pin mark |
-| 5 | Notes (separate database) | | Not Started | | | | |
+| 5 | Notes (separate database) | | Done | Yes | Yes | Yes | |
 | 6 | Connect four | | Not Started | | | | |
 | 7 | Release 0.12.0 | | Not Started | | | | |
 

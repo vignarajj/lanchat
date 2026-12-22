@@ -6,7 +6,7 @@
 
 export const RESUME_KEY = "lanchat.resume.v1";
 
-export const RESUME_TABS = ["chats", "groups", "people", "files", "settings"] as const;
+export const RESUME_TABS = ["chats", "groups", "people", "files", "notes", "settings"] as const;
 export type ResumeTab = (typeof RESUME_TABS)[number];
 
 export interface Resume {
