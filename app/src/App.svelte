@@ -420,12 +420,13 @@
       return known ? [{ profileId: known.profileId, nick: known.nick, avatar: known.avatar }] : [];
     });
     const { members, removed } = view.roomState;
-    const key = JSON.stringify([view.room, others.map((p) => p.nick), online, members, removed]);
+    const key = JSON.stringify([view.room, self.nick, others.map((p) => p.nick), online, members, removed]);
     if (key === notedPeople) return;
     notedPeople = key;
     const known = rememberPeople(view.room, { online, members, removed, selfId: session.profile.id });
     // The roster names people before their profile arrives.
-    offline = offlinePeople(known, [...online, ...others]);
+    // My own name too: an older entry under it is me from another browser or before my data was cleared.
+    offline = offlinePeople(known, [...online, ...others, self]);
   }
 
   async function messageOffline(person: KnownPerson): Promise<void> {
