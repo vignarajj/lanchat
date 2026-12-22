@@ -145,6 +145,11 @@ other person online.
 
 ## 5. Other things you can do
 
+- **Play a game:** in a chat or group, press the game button under the message box,
+  pick the person (in a group) and the game. They press **Accept**, and whoever
+  invited moves first. Others in the group can watch. You can leave and come back:
+  the board is still there. It is friendly play, not a referee. Games are not
+  offered while disappearing messages are on.
 - **Status:** press **Add status** under **Chats** to share a photo with the room
   for 24 hours.
 - **Invite someone:** press the QR button at the top.

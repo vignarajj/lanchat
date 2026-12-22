@@ -39,6 +39,7 @@ import {
   type GroupFrame,
 } from "./wire.ts";
 import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
+import { stepNotice } from "./games.ts";
 
 export interface GroupTransport {
   isOpen(peerId: string): boolean;
@@ -446,6 +447,7 @@ export class GroupManager {
     const group = this.groups.get(groupId);
     if (!group || group.state === "left") throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
+    if (app?.t === "game-invite" && !this.isMember(group, app.to)) throw new Error("They are not in this group.");
     if (sticker !== undefined) {
       const clean = parseSticker(sticker);
       if (!clean) throw new Error("invalid sticker");
@@ -704,6 +706,12 @@ export class GroupManager {
     // A counter every member moves forward, so what a person writes next is after what they saw.
     group.relaySeq = Math.max(group.relaySeq, frame.relaySeq);
     const silent = isSilent(message);
+    const notice = silent ? stepNotice(this.messages.get(group.id) ?? [], message, this.profile.id) : null;
+    if (notice) {
+      group.lastMessageAt = Math.max(group.lastMessageAt, ts);
+      group.lastPreview = notice;
+      group.unread = this.active === group.id ? 0 : Math.max(group.unread, 1);
+    }
     if (!silent) {
       if (ts >= group.lastMessageAt) {
         group.lastMessageAt = ts;

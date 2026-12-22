@@ -46,6 +46,7 @@ import {
   type MessageFrame,
 } from "./wire.ts";
 import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
+import { stepNotice } from "./games.ts";
 
 export interface MessageTransport {
   isOpen(peerId: string): boolean;
@@ -842,6 +843,10 @@ export class Messenger {
       ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
       ...(frame.app ? { app: frame.app } : {}),
     };
+    const notice = silent ? stepNotice(list, message, this.profile.id) : null;
+    if (notice) {
+      Object.assign(conversation, { updatedAt: now, lastMessageAt: now, lastPreview: notice, unread: active ? 0 : Math.max(conversation.unread, 1) });
+    }
     try {
       // Durable write first; acknowledgment only after it succeeds.
       await this.storage.saveIncoming(message, conversation);

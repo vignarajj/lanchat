@@ -174,7 +174,7 @@ Check the tracker. If Phases 1 to 5 are green, Phase 6 may ship. If not, drop **
 |---|---|---|---|---|---|---|---|
 | 0 | Baseline | | Done | Yes | Yes | Yes | 22 Dec: 801 of 801 tests, typecheck, app check (0 errors), build and 20 of 20 browser checks passed on `69fb76d` |
 | 1 | App-message carrier | | Done | Yes | Yes | Yes | The cap on `app` is 4 KiB, not 2: a full poll in a wide script does not fit in 2 |
-| 2 | Game framework and tic-tac-toe | | Not Started | | | | |
+| 2 | Game framework and tic-tac-toe | | Done | Yes | Yes | Yes | The button sits with the composer tools, under the box. Board checked at 390 px in headless Chrome, not on a real phone |
 | 3 | Polls in groups | | Not Started | | | | |
 | 4 | Pin chat | | Not Started | | | | |
 | 5 | Notes (separate database) | | Not Started | | | | |

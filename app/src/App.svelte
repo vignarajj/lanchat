@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AppPayload } from "./lib/app-message.ts";
   import { onMount, untrack } from "svelte";
   import {
     LanChatSession,
@@ -737,6 +738,18 @@
     sync();
   }
 
+  /** A step of a game or poll, sent like a message. */
+  async function sendApp(app: AppPayload, text: string): Promise<void> {
+    if (!activeId) return;
+    try {
+      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text, { app });
+      else await session.messenger?.sendText(activeId, text, { app });
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+    sync();
+  }
+
   async function sendSticker(sticker: Sticker): Promise<void> {
     if (!activeId) return;
     try {
@@ -1375,6 +1388,7 @@
                     onaddsticker={addSticker}
                     ondeletesticker={deleteSticker}
                     ontimer={setTimer}
+                    onapp={sendApp}
                   />
                 {:catch}
                   <LoadFailed />

@@ -4,7 +4,9 @@
 </script>
 
 <script lang="ts">
-  import { isSilent } from "./app-message.ts";
+  import { isSilent, type AppPayload } from "./app-message.ts";
+  import GameCard from "./GameCard.svelte";
+  import GamePanel from "./GamePanel.svelte";
   import { onDestroy, tick as rendered, untrack } from "svelte";
   import { earlier, reveal, windowStart } from "./history-window.ts";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
@@ -65,6 +67,7 @@
     onaddsticker,
     ondeletesticker,
     ontimer,
+    onapp,
     ai,
     onaisettings,
     jumpTo = null,
@@ -117,7 +120,15 @@
     ondeletesticker: (id: string) => void;
     /** Set the direct chat's disappearing-message timer in ms (0 = off). */
     ontimer?: (after: number) => void;
+    /** Send a step of a game or poll. */
+    onapp: (app: AppPayload, text: string) => void;
   } = $props();
+
+  let playOpen = $state(false);
+  $effect(() => {
+    void conversation.id;
+    playOpen = false;
+  });
 
   let groupInfoOpen = $state(false);
   const timer = $derived(group ? 0 : (conversation.disappearAfter ?? 0));
@@ -280,6 +291,9 @@
       return { item, showDate, joinPrev: !showDate && sameAs(prev), joinNext: sameAs(next) };
     }),
   );
+
+  const gameName = (id: string) =>
+    group ? (group.members.find((m) => m.profileId === id)?.nick ?? "Someone") : conversation.nick;
 
   function fileIcon(file: FileRecord): IconName {
     if (file.type.startsWith("image/")) return "image";
@@ -806,6 +820,10 @@
           </p>
         {:else if message.system}
           <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
+        {:else if message.app?.t === "game-invite"}
+          <div data-mid={message.id} class="mt-3 flex animate-fade justify-center">
+            <GameCard invite={message} {messages} me={selfProfileId} nameOf={gameName} disabled={!canWrite} {onapp} />
+          </div>
         {:else}
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
@@ -1046,6 +1064,16 @@
         {/await}
       {/key}
     {/if}
+    {#if playOpen}
+      <GamePanel
+        opponents={group
+          ? group.members.filter((m) => m.profileId !== selfProfileId && !m.left).map((m) => ({ id: m.profileId, nick: m.nick }))
+          : [{ id: conversation.peerId, nick: conversation.nick }]}
+        timerOn={timer > 0}
+        {onapp}
+        onclose={() => (playOpen = false)}
+      />
+    {/if}
     {#if longPaste !== null}
       <div class="card mb-2 space-y-2 bg-surface-1 p-3" role="group" aria-label="Long paste">
         <p class="text-sm">That is a long paste: <span class="font-semibold">{pasteSize}</span>.</p>
@@ -1129,6 +1157,16 @@
           }}
         >
           <Icon name="braces" size={20} />
+        </button>
+        <button
+          class="icon-btn size-10 rounded-full max-sm:size-11"
+          disabled={!canWrite}
+          title="Play a game"
+          aria-label="Play a game"
+          aria-expanded={playOpen}
+          onclick={() => (playOpen = !playOpen)}
+        >
+          <Icon name="game" size={20} />
         </button>
         {#if aiOffered}
           <button
