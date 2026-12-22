@@ -50,6 +50,15 @@ export function listNotes(): Promise<Note[]> {
   return withNotes(async (db) => (await db.getAll("notes")).sort((a, b) => b.updatedAt - a.updatedAt));
 }
 
+/** Notes holding every word typed, in their title, body or language. */
+export function searchNotes(notes: readonly Note[], query: string): Note[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return notes.filter((note) => {
+    const text = `${note.title}\n${note.body}\n${note.lang}`.toLocaleLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
 /** A title from the first line that has words. */
 export function titleFrom(body: string): string {
   const line = body.split("\n").map((l) => l.replace(/^```.*$|`/g, "").trim()).find((l) => l !== "") ?? "";

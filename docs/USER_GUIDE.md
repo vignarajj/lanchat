@@ -146,7 +146,8 @@ other person online.
 
 ## 5. Other things you can do
 
-- **Notes:** the **Notes** tab keeps your own text, code and JSON. Press the note
+- **Notes:** the **Notes** tab keeps your own text, code and JSON, and
+  **Search notes** finds one by its words. Press the note
   mark on a message, or **Save** on a code block, to keep it there. Notes stay in
   this browser, are never sent, and are not part of **Export all chats**: use
   **Export notes**. **Clear all history** removes them too.

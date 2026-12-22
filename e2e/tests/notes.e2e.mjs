@@ -35,6 +35,12 @@ await run("notes", async () => {
   await ana.press("Notes");
   check("notes are still there after a reload", (await ana.gets("Config")) && (await ana.gets("otter")));
 
+  await ana.setByLabel("Search notes", "OTTER wifi");
+  check("search finds a note by its words", (await ana.gets("the wifi word is otter")) && (await ana.ev(`!document.body.innerText.includes("Config")`)));
+  await ana.setByLabel("Search notes", "nothing like this");
+  check("search says when nothing matches", await ana.gets("No note has those words."));
+  await ana.setByLabel("Search notes", "");
+
   await ana.view(390, 800);
   check("the phone bar holds six tabs without scrolling", await ana.ev(`[...document.querySelectorAll('nav[aria-label="Main"] button')].filter((b) => b.offsetParent).every((b) => b.getBoundingClientRect().right <= 390)`));
   await ana.shot("notes-phone");

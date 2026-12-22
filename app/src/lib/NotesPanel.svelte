@@ -5,7 +5,7 @@
   import { downloadJSON } from "./data-controls.ts";
   import { runTool } from "./devtools.ts";
   import Icon from "./Icon.svelte";
-  import { deleteNote, listNotes, newNote, NOTE_TITLE_MAX, saveNote, type Note, type NoteKind } from "./notes-db.ts";
+  import { deleteNote, listNotes, newNote, NOTE_TITLE_MAX, saveNote, searchNotes, type Note, type NoteKind } from "./notes-db.ts";
   import { listStamp } from "./time.ts";
   import { now } from "./today.svelte.ts";
 
@@ -14,6 +14,8 @@
   let status = $state("");
   let problem = $state("");
   let confirming = $state(false);
+  let query = $state("");
+  const found = $derived(searchNotes(notes, query));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsaved: Note | null = null;
 
@@ -162,8 +164,11 @@
       <button type="button" class="btn btn-secondary" onclick={exportNotes}>Export notes</button>
     {/if}
   </div>
+  {#if notes.length > 0}
+    <input type="search" class="field mt-3 w-full" aria-label="Search notes" placeholder="Search notes" bind:value={query} />
+  {/if}
   <ul class="mt-4 space-y-1">
-    {#each notes as note (note.id)}
+    {#each found as note (note.id)}
       <li>
         <button type="button" class="card w-full bg-surface-1 px-3 py-2.5 text-left hover:bg-surface-2" onclick={() => ((open = { ...note }), (status = ""))}>
           <span class="flex items-baseline justify-between gap-2">
@@ -174,7 +179,7 @@
         </button>
       </li>
     {:else}
-      <li class="py-10 text-center text-sm text-ink-dim">No notes yet. Write one, or save a message from a chat.</li>
+      <li class="py-10 text-center text-sm text-ink-dim">{notes.length > 0 ? "No note has those words." : "No notes yet. Write one, or save a message from a chat."}</li>
     {/each}
   </ul>
 {/if}

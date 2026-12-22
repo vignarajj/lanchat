@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { deleteNote, eraseNotes, kindOf, listNotes, newNote, NOTE_BODY_MAX_BYTES, NOTES_MAX, saveNote, titleFrom } from "./notes-db.ts";
+import { deleteNote, eraseNotes, kindOf, listNotes, newNote, NOTE_BODY_MAX_BYTES, NOTES_MAX, saveNote, searchNotes, titleFrom } from "./notes-db.ts";
 
 beforeEach(() => eraseNotes());
 
@@ -32,5 +32,15 @@ describe("notes", () => {
     expect(kindOf(' {"a": 1}')).toBe("json");
     expect(kindOf("{not json")).toBe("text");
     expect(kindOf("42")).toBe("text");
+  });
+});
+
+describe("searching notes", () => {
+  const notes = [newNote("Wifi word is Otter"), newNote("const a = 1;", { kind: "code", lang: "js" })];
+  it("needs every word, in any case, and looks at the language", () => {
+    expect(searchNotes(notes, "otter WIFI")).toEqual([notes[0]]);
+    expect(searchNotes(notes, "js")).toEqual([notes[1]]);
+    expect(searchNotes(notes, "otter js")).toEqual([]);
+    expect(searchNotes(notes, "  ")).toEqual(notes);
   });
 });
