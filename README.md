@@ -110,10 +110,10 @@ and a returning member is brought up to date by the others.
 
 ## How far to trust it
 
-**Version 0.12.0 works in everything that was tried, but it is not proven ready for production.**
+**Version 0.13.0 works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
 
-- **Tried:** 832 automated tests; 23 browser checks (the real app and server, headless Chrome, several people at a
+- **Tried:** 842 automated tests; 26 browser checks (the real app and server, headless Chrome, several people at a
   time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
   three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
 - **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an

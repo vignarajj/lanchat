@@ -9,7 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
-| [0.13.0](#0130) | 22 Dec 2026 | Prepared, not published. Reply, reactions, notes search, dice and coin |
+| [0.13.0](#0130) | 22 Dec 2026 | Released on GitHub; npm to come. Reply, reactions, notes search, dice and coin |
 | [0.12.0](#0120) | 22 Dec 2026 | Released, on GitHub and npm. Games, polls, notes and pinned chats |
 | [0.11.3](#0113) | 21 Dec 2026 | Released. Install with npm (package `lanchat-wifi`); a README with a demo and an animated picture |
 | [0.11.2](#0112) | 21 Dec 2026 | Tagged, never on npm: the package name was refused. Same code as 0.11.3 |

@@ -2,8 +2,7 @@
 
 Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 
-0.13.0 adds reply with a quote, emoji reactions, search in notes, and dice and coin. Not released yet: not
-pushed, tagged or published. No change to the signaling protocol (3), the chat data (schema 6) or the
+0.13.0 adds reply with a quote, emoji reactions, search in notes, and dice and coin. No change to the signaling protocol (3), the chat data (schema 6) or the
 dependencies. The new features of 0.13.0 and 0.12.0 were run on one Mac only: **none of them has been tried on a
 real phone.** The real-device results further down are from 0.11.0 and earlier. Earlier releases:
 [RELEASE_READINESS_HISTORY.md](history/RELEASE_READINESS_HISTORY.md).
@@ -44,6 +43,7 @@ real phone.** The real-device results further down are from 0.11.0 and earlier. 
 | Size | 90 fully linked; one device linked to 99, including a Pixel 3 ([MEASUREMENTS.md](MEASUREMENTS.md)) | Pass; 100 everyone-to-everyone not reached |
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
 | Soak on the public 0.11.3 release (21 Dec 2026) | The bundle downloaded from the GitHub release (checksum checked) and unpacked, 30 minutes, ten people, two groups, three server kills, seven reloads (`results/soak-0.11.3-public.json`) | 360 of 360 messages held by every member, 15 of 15 long messages whole, no failed send, all 90 link ends open, none left over, page memory 5.8 to 10.1 MiB. Not tried: files, real network drops, more than ten people |
+| Soak on the 0.13.0 bundle (22 Dec 2026) | The bundle built from the release branch, 30 minutes, ten people, two groups, three server kills, reloads (`results/soak-0.13.0.json`) | 360 of 360 messages held by every member, long messages whole, no failed send, all 90 link ends open, none left over, page memory 6.3 to 12.1 MiB. Not tried: files, games, polls or reactions during the soak |
 | Soak on the 0.12.0 bundle (22 Dec 2026) | The bundle built from the release commit, 30 minutes, ten people, two groups, three server kills, reloads (`results/soak-0.12.0.json`). Built before the last commit, which changes the chat screen and chat-list wording, not delivery | 360 of 360 messages held by every member, long messages whole, no failed send, all 90 link ends open, none left over, page memory 5.9 to 10.7 MiB. Not tried: files, games or polls during the soak |
 | Pilot script rehearsed with stand-ins, 17 December (**not** the real-device pilot) | iPhone 17e Simulator (Safari) as the phone, two headless Chrome people, a throwaway server on one Mac. Joined by typed code; "close the tab" was done by clearing its session storage; diagnostics were offered for download and read with Safari's View | Steps 1 to 7, 9 and 10 pass; 500 MB saved byte for byte. Step 8 (Wi-Fi off) and QR scanning not run |
 | Pilot steps with a real Android phone, 17 December (`pnpm pilot:android`), run after the release | Pixel 3 (Android 15, Chrome 159) over Wi-Fi as the phone; two headless Chrome people and a throwaway server on one Mac. Diagnostics from all three read: nothing waiting or undelivered, every file complete, the phone's page never reloaded. An earlier run failed from step 5 when the Mac's `adb` server restarted; the script now reconnects | All 10 steps pass; caught up 4 s after the phone's Wi-Fi returned. Not covered: joining by QR code; the 500 MB file went between the two people on the Mac; step 6 opened the file chooser but the page never went to the background, and the script supplied the picture |
@@ -52,7 +52,7 @@ real phone.** The real-device results further down are from 0.11.0 and earlier. 
 ## What has not been tried
 
 - **0.13.0 and 0.12.0 on real devices:** replies, reactions, the game boards by touch, polls and notes on a phone, the six-tab bar on a small
-  phone, browsers other than Chrome, Linux by hand, CI (not pushed yet).
+  phone, browsers other than Chrome, Linux by hand.
 - **The whole real-device pilot.** The Android phone's steps were run by script and a real iPhone ran steps 1 to 8
   by hand (above). Not run: the iPhone's steps 9 and 10, a second computer, joining by QR code, a photo picked on
   the phone, and several real devices together on one Wi-Fi.
