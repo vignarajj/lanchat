@@ -1186,6 +1186,7 @@
           : [{ id: conversation.peerId, nick: conversation.nick }]}
         timerOn={timer > 0}
         {onapp}
+        {onsend}
         onclose={() => (playOpen = false)}
       />
     {/if}
