@@ -1387,6 +1387,7 @@
                     {files}
                     group={activeGroup}
                     selfProfileId={session.profile.id}
+                    selfNick={session.profile.nick}
                     selfId={view.self.id}
                     {online}
                     {typing}

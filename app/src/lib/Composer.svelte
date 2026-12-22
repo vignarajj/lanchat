@@ -50,6 +50,20 @@
     refresh();
   }
 
+  /** Put a quote and the draft in the box, with the cursor after what was typed. */
+  export function setReply(html: string): void {
+    setContent("", html);
+    if (!editor) return;
+    const range = editor.ownerDocument.createRange();
+    const line = editor.lastElementChild;
+    range.selectNodeContents(line?.tagName === "DIV" ? line : editor);
+    // An empty line holds only its <br>; the cursor goes before it.
+    range.collapse(line?.textContent === "");
+    caret = range;
+    editor.focus({ preventScroll: true });
+    select(range);
+  }
+
   /** Type something where the cursor was, without taking focus. */
   export function insertText(value: string): void {
     if (!editor) return;

@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { isSilent, type AppPayload } from "./app-message.ts";
+  import { quoteLine, withQuote } from "./reply.ts";
   import GameCard from "./GameCard.svelte";
   import GamePanel from "./GamePanel.svelte";
   import PollCard from "./PollCard.svelte";
@@ -43,6 +44,7 @@
     files,
     group = null,
     selfProfileId,
+    selfNick,
     selfId,
     online,
     typing,
@@ -90,6 +92,7 @@
     files: FileRecord[];
     group?: GroupRecord | null;
     selfProfileId: string;
+    selfNick: string;
     selfId: string;
     online: boolean;
     typing: boolean;
@@ -306,6 +309,14 @@
       return { item, showDate, joinPrev: !showDate && sameAs(prev), joinNext: sameAs(next) };
     }),
   );
+
+  /** Quote a message above what is being written. */
+  function reply(message: MessageRecord): void {
+    const who = message.direction === "out" ? selfNick : group ? memberNick(message.authorId ?? message.senderId) : conversation.nick;
+    const next = withQuote(quoteLine(who, message.text), text, html);
+    composer?.setReply(next.html);
+    draftChanged(next.text, next.html);
+  }
 
   const gameName = (id: string) =>
     group ? (group.members.find((m) => m.profileId === id)?.nick ?? "Someone") : conversation.nick;
@@ -899,14 +910,26 @@
                 {#if !message.sticker && message.text}
                   <button
                     type="button"
-                    class="mr-auto -my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
                     title="Save to notes"
                     aria-label="Save to notes"
                     onclick={() => onsavenote(message.text)}
                   >
                     <Icon name="note" size={13} />
                   </button>
+                  {#if canWrite}
+                    <button
+                      type="button"
+                      class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                      title="Reply"
+                      aria-label="Reply"
+                      onclick={() => reply(message)}
+                    >
+                      <Icon name="reply" size={13} />
+                    </button>
+                  {/if}
                 {/if}
+                <span class="mr-auto"></span>
                 {#if message.ttl}
                   <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
                     <Icon name="timer" size={11} stroke={2.2} />

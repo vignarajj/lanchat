@@ -17,6 +17,8 @@
       '<path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/>',
     pin:
       '<path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/>',
+    reply:
+      '<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5v1"/>',
     note:
       '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8.5 13h7M8.5 17h5"/>',
     braces:
