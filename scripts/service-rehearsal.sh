@@ -3,7 +3,7 @@
 # release bundle, kill the server hard, and watch it come back; then let it renew an ending
 # certificate by itself; then remove it. Uses its own name and port, so a real service is untouched.
 #
-#   pnpm package && bash scripts/service-rehearsal.sh release/lanchat-0.12.0
+#   pnpm package && bash scripts/service-rehearsal.sh release/lanchat-0.13.0
 #
 # Needs a user session that can run services (a logged-in Mac, or Linux with systemd --user).
 

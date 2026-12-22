@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.13.0](#0130) | 22 Dec 2026 | Prepared, not published. Reply, reactions, notes search, dice and coin |
 | [0.12.0](#0120) | 22 Dec 2026 | Released, on GitHub and npm. Games, polls, notes and pinned chats |
 | [0.11.3](#0113) | 21 Dec 2026 | Released. Install with npm (package `lanchat-wifi`); a README with a demo and an animated picture |
 | [0.11.2](#0112) | 21 Dec 2026 | Tagged, never on npm: the package name was refused. Same code as 0.11.3 |
@@ -24,6 +25,23 @@ commit renames that heading to the version. The published downloads are on
 | [0.6.0](#060) | 9 Dec 2026 | Tagged |
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
+
+## 0.13.0
+
+No change to the signaling protocol (still version 3), the chat data (still schema 6) or the dependencies.
+
+- **Reply with a quote:** the first line of the message is quoted above your answer.
+- **Emoji reactions:** six to choose from, one per person on a message, in chats and groups. Not offered where a
+  disappearing timer is on.
+- **Search in notes:** by the words in a note's title, text or language.
+- **Dice and coin:** **Roll a die** and **Toss a coin** beside the games. The result is an ordinary message, so it
+  could also be typed by hand: for who goes first, not for anything that matters.
+
+**Upgrading:** replace the program and restart. Nothing stored is converted. People on 0.12.0 (or after a rollback
+to it) see a reaction as a short text message such as "Reacted 👍 to: Lunch?". Replies, dice and coins look the
+same to them.
+
+**Not tried:** any of this on real phones, browsers other than Chrome.
 
 ## 0.12.0
 
