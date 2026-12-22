@@ -1,8 +1,10 @@
-// The optional `app` field on a chat message (0.12): games and polls.
+// The optional `app` field on a chat message (0.12): games and polls; reactions since 0.13.
 //
 // It rides inside `msg` and `group-msg`, so it is queued, acknowledged and
 // caught up like any message. Older versions drop the field and show the
 // message's text. Everything here comes from another device and is checked.
+
+import { REACTIONS } from "./reaction-set.ts";
 
 /** Most bytes an `app` field may take in a frame. */
 export const APP_MAX_BYTES = 4 * 1024;
@@ -23,7 +25,9 @@ export type AppPayload =
   /** The message id is the poll's id. */
   | { t: "poll"; q: string; o: string[] }
   | { t: "vote"; p: string; c: number }
-  | { t: "poll-close"; p: string };
+  | { t: "poll-close"; p: string }
+  /** `m` is the message reacted to; an empty `e` takes the reaction back. */
+  | { t: "react"; m: string; e: string };
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max;
@@ -72,6 +76,10 @@ export function parseApp(value: unknown): AppPayload | null {
       if (!isText(o.p, 64)) return null;
       app = { t: o.t, p: o.p };
       break;
+    case "react":
+      if (!isText(o.m, 64) || (o.e !== "" && !(REACTIONS as readonly unknown[]).includes(o.e))) return null;
+      app = { t: o.t, m: o.m, e: o.e as string };
+      break;
     default:
       return null;
   }
@@ -79,7 +87,7 @@ export function parseApp(value: unknown): AppPayload | null {
 }
 
 /**
- * A step in a game or poll, not something said: no line in the chat, no preview,
+ * A step in a game or poll, or a reaction, not something said: no line in the chat, no preview,
  * no unread, no sound, not searched. Invites and polls are ordinary messages.
  */
 export function isSilent(message: { app?: AppPayload }): boolean {

@@ -6,6 +6,7 @@
 <script lang="ts">
   import { isSilent, type AppPayload } from "./app-message.ts";
   import { quoteLine, withQuote } from "./reply.ts";
+  import { REACTIONS, reactionsByMessage } from "./reactions.ts";
   import GameCard from "./GameCard.svelte";
   import GamePanel from "./GamePanel.svelte";
   import PollCard from "./PollCard.svelte";
@@ -316,6 +317,20 @@
     const next = withQuote(quoteLine(who, message.text), text, html);
     composer?.setReply(next.html);
     draftChanged(next.text, next.html);
+  }
+
+  const reactions = $derived(reactionsByMessage(messages));
+  /** The message whose row of emoji is open. */
+  let reactingTo = $state<string | null>(null);
+
+  /** Put my reaction on a message, change it, or take it back by pressing it again. */
+  function react(message: MessageRecord, emoji: string): void {
+    reactingTo = null;
+    const mine = reactions.get(message.id)?.find((r) => r.who.includes(selfProfileId))?.emoji;
+    const e = mine === emoji ? "" : emoji;
+    const about = quoteLine("", message.text || "a sticker").slice(4);
+    // The words are only seen by versions that cannot show reactions.
+    onapp({ t: "react", m: message.id, e }, e ? `Reacted ${e} to: ${about}` : `Removed a reaction from: ${about}`);
   }
 
   const gameName = (id: string) =>
@@ -929,6 +944,18 @@
                     </button>
                   {/if}
                 {/if}
+                {#if canWrite && timer === 0}
+                  <button
+                    type="button"
+                    class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    title="React"
+                    aria-label="React"
+                    aria-expanded={reactingTo === message.id}
+                    onclick={() => (reactingTo = reactingTo === message.id ? null : message.id)}
+                  >
+                    <Icon name="smile" size={13} />
+                  </button>
+                {/if}
                 <span class="mr-auto"></span>
                 {#if message.ttl}
                   <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
@@ -944,6 +971,29 @@
               </div>
             </div>
           </div>
+          {#if reactingTo === message.id}
+            <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}" role="group" aria-label="Pick a reaction">
+              {#each REACTIONS as emoji (emoji)}
+                <button type="button" class="grid size-9 place-items-center rounded-full bg-surface-2 text-lg hover:bg-surface-3 max-sm:size-11" aria-label="React {emoji}" onclick={() => react(message, emoji)}>{emoji}</button>
+              {/each}
+            </div>
+          {/if}
+          {#if reactions.has(message.id)}
+            <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}">
+              {#each reactions.get(message.id)! as reaction (reaction.emoji)}
+                {@const mine = reaction.who.includes(selfProfileId)}
+                {@const names = reaction.who.map((id) => (id === selfProfileId ? "You" : gameName(id))).join(", ")}
+                <button
+                  type="button"
+                  class="reaction rounded-full border bg-surface-1 px-2 py-0.5 text-xs tabular-nums {mine ? 'border-ink font-bold' : 'border-line-strong'}"
+                  title={names}
+                  aria-label="{reaction.emoji} {names}"
+                  aria-pressed={mine}
+                  disabled={!canWrite || timer > 0}
+                  onclick={() => react(message, reaction.emoji)}>{reaction.emoji} {reaction.who.length}</button>
+              {/each}
+            </div>
+          {/if}
           {#if out && message.state === "queued"}
             <div class="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-ink-dim">
               <Icon name="clock" size={12} stroke={2.2} /> Waiting for {conversation.nick}

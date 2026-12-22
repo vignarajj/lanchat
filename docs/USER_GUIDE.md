@@ -135,6 +135,7 @@ that text and shows an answer only to you. It is not offered with a cloud model.
 | Find a file again | Open **Files**: everything sent and received, newest first, with **Save** and **Remove**. Remove deletes it from this browser only. |
 | Open or keep a received file | **Open** shows pictures, PDFs and Markdown. **Save** downloads it. |
 | Answer one message | Press the arrow under it. Its first line is quoted above what you type; send as usual. |
+| React to a message | Press the smiley under it and pick one. Press the same one again to take it back. Not offered while a disappearing timer is on. Someone on version 0.12 sees a short message instead. |
 | Send emoji or a sticker | Press the smiley, then **Stickers**: faces, notes and a work pack. Under **Notes**, **Write** makes a note with your own words (up to 40 characters). Under **Mine**, make a sticker from your own photo. |
 | Make messages disappear | Press the timer: 5 minutes to 7 days. One-to-one chats only. |
 | Save a copy of a chat | Press the export button at the top. Files are listed, not included. |

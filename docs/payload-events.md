@@ -193,7 +193,7 @@ only attributes are `href` (`http`, `https` or `mailto`) and `data-align`
 ## Games and polls (`app`)
 
 `app` is optional on `msg` and `group-msg` (0.12): a game invite, reply, move or
-end, or a poll, vote or poll close (shapes in `app/src/lib/app-message.ts`), at
+end, a poll, vote or poll close, or (0.13) a reaction `{t:"react", m, e}` (shapes in `app/src/lib/app-message.ts`), at
 most 4 KiB. It is queued, acknowledged and caught up like any message; apps that
 do not know it show `text`. A bad `app` is dropped and the message kept. It never
 travels on a sticker, a timer notice or a long message in pieces, and carries no
