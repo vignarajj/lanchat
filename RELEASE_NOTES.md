@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.12.0](#0120) | 22 Dec 2026 | Prepared, not yet published. Games, polls, notes and pinned chats |
 | [0.11.3](#0113) | 21 Dec 2026 | Released. Install with npm (package `lanchat-wifi`); a README with a demo and an animated picture |
 | [0.11.2](#0112) | 21 Dec 2026 | Tagged, never on npm: the package name was refused. Same code as 0.11.3 |
 | [0.11.1](#0111) | 21 Dec 2026 | Tagged, never on npm: the package name was refused. Same code as 0.11.3 |
@@ -23,6 +24,24 @@ commit renames that heading to the version. The published downloads are on
 | [0.6.0](#060) | 9 Dec 2026 | Tagged |
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
+
+## 0.12.0
+
+No change to the signaling protocol (still version 3), the chat data (still schema 6) or the dependencies.
+
+- **Games for two:** tic-tac-toe and connect four, from a chat or group. Invite one person; others in a group can
+  watch; a game is still there after you leave and come back. Friendly play: a changed browser could cheat.
+- **Polls in groups:** 2 to 6 choices, one vote each that can be changed, closed by whoever asked.
+- **Notes:** your own text, code and JSON, saved from a message or a code block. They stay in the browser, in
+  their own database; **Export notes** saves them and **Clear all history** removes them.
+- **Pin a chat or group** to the top of the list (up to five).
+- Games and polls are not offered where a disappearing timer is on.
+
+**Upgrading:** replace the program and restart. Nothing stored is converted. People on an older version (or after
+a rollback to 0.11.3) see game moves, invites and votes as short text messages; notes stay where they are, unseen
+by the older version.
+
+**Not tried:** the boards by touch on real phones, Linux by hand, browsers other than Chrome.
 
 ## 0.11.3
 

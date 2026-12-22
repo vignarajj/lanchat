@@ -15,7 +15,8 @@
 LAN Chat is for a home, a classroom, a workshop or an office where everyone is on the same network and nobody
 wants their messages on someone else's computer. Run the server on one computer, make a room, and everyone else
 opens a web address. Rooms hold up to 100 people. There are direct messages, groups that keep working when the
-person who made them leaves, files, 24-hour photo statuses and formatted messages with code blocks. History stays
+person who made them leaves, files, 24-hour photo statuses, formatted messages with code blocks, two-player
+games, group polls and private notes. History stays
 in each person's own browser.
 
 **It is for you if** everyone can reach one computer on the same network, you trust the people in your rooms, and you
@@ -109,10 +110,10 @@ and a returning member is brought up to date by the others.
 
 ## How far to trust it
 
-**Version 0.11.3 is released and works in everything that was tried, but it is not proven ready for production.**
+**Version 0.12.0 works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
 
-- **Tried:** 801 automated tests; 20 browser checks (the real app and server, headless Chrome, several people at a
+- **Tried:** 830 automated tests; 23 browser checks (the real app and server, headless Chrome, several people at a
   time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
   three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
 - **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an
@@ -190,6 +191,8 @@ On a phone: the start screen, its certificate help opened, and a group in the da
 
 The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+- **0.12.0:** play tic-tac-toe or connect four in a chat, ask a group with a poll, keep your own text, code and
+  JSON in **Notes**, and pin chats to the top. Games and polls go browser to browser like messages.
 - **0.11.3 (21 Dec 2026):** install with npm: `npx lanchat-wifi` to try it, `npm install -g lanchat-wifi` and
   `lanchat service install` to keep it running, with data and certificates in `~/.lanchat`. The README has a demo,
   an animated picture of how it works and a clickable gallery. Nothing else changed. (0.11.1 and 0.11.2 carried the same, but
