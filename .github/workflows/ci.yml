@@ -24,6 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:certs
       - run: pnpm test
+      - run: pnpm test:ui
       - run: pnpm backup:verify
       - run: pnpm typecheck
       - run: pnpm --filter @lanchat/app check

@@ -554,7 +554,13 @@
     if (token === fileRefresh && activeId === conversationId) files = list;
   }
 
+  let previewsEnabled = $state(false);
   onMount(() => {
+    // Only the serving origin can make previews. Fail closed on older or offline servers.
+    void fetch("/health", { cache: "no-store" })
+      .then((res) => res.ok ? res.json() : null)
+      .then((status) => { previewsEnabled = status?.linkPreviews === true; })
+      .catch(() => { previewsEnabled = false; });
     applyTheme(themePref);
     preloadScreens();
     void ai.init();
@@ -748,16 +754,25 @@
     }
   }
 
-  async function send(text: string, link?: LinkCard, rich?: string): Promise<void> {
-    if (!activeId) return;
+  async function send(text: string, link?: LinkCard, rich?: string): Promise<boolean> {
+    const id = activeId;
+    if (!id) return false;
     const options = { ...(link ? { link } : {}), ...(rich ? { rich } : {}) };
     try {
-      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text, options);
-      else await session.messenger?.sendText(activeId, text, options);
+      const sent = id.startsWith("grp:")
+        ? await session.groupManager?.sendText(id, text, options)
+        : await session.messenger?.sendText(id, text, options);
+      if (!sent || sent.error === "storage") {
+        notice = sent ? "Couldn’t save the message. Check device storage and try again." : "Chat unavailable. Try again in a moment.";
+        return false;
+      }
+      return true;
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
+      return false;
+    } finally {
+      sync();
     }
-    sync();
   }
 
   /** Save text or a code block to your own notes. */
@@ -1344,10 +1359,10 @@
       {:else if view.storageNotice}
         <div class="banner banner-info mx-3 mt-3 flex-wrap md:mx-6" role="status">
           <span class="banner-icon"><Icon name="database" size={18} /></span>
-          <span class="min-w-0 flex-1 basis-56">This browser may clear your chats if it runs low on space. Keep a copy now and then.</span>
+          <span class="min-w-0 flex-1 basis-56">This browser may clear your chats when space runs low. Export a backup.</span>
           <span class="ml-auto flex shrink-0 gap-2">
-            <button type="button" class="btn btn-primary" onclick={() => void exportAll()}>Export all chats</button>
-            <button type="button" class="btn" onclick={() => session.dismissStorageNotice()}>Not now</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick={() => void exportAll()}>Export all chats</button>
+            <button type="button" class="btn btn-sm" onclick={() => session.dismissStorageNotice()}>Not now</button>
           </span>
         </div>
       {/if}
@@ -1398,6 +1413,8 @@
                       session.groupFiles?.activeOutgoingId !== null && session.groupFiles?.activeOutgoingId !== undefined}
                     onback={() => (mobileChat = false)}
                     onsend={send}
+                    {previewsEnabled}
+                    visible={onScreen === activeId}
                     onlinkpreview={(url, signal) => fetchLinkCard(url, { signal })}
                     onretry={retry}
                     oncancelqueued={cancelQueued}

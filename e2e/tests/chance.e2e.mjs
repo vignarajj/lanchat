@@ -1,5 +1,5 @@
 // Dice and coin: the result reaches the other person, what was being typed is kept, and it works in a group
-// and with a disappearing timer on.
+// and on a narrow phone.
 import { run, check, roomWith, directChat, createGroup, openGroup } from "../lib.mjs";
 
 await run("chance", async () => {
@@ -24,7 +24,17 @@ await run("chance", async () => {
   await ana.press("Roll a die");
   await ben.until(`/Rolled a [1-6]/.test(document.querySelector("section")?.innerText ?? "")`, "the roll in the group");
   check("it works in a group", true);
-  await ana.view(390, 760);
+  for (const width of [320, 360, 375, 390]) {
+    await ana.view(width, 760);
+    await ana.press("More actions");
+    const fit = await ana.ev(`["Attach file", "Send message", "More actions", "Play a game", "Start a poll"].every((name) => {
+      const el = document.querySelector('button[aria-label="' + name + '"]');
+      const box = el?.getBoundingClientRect();
+      return box && box.width >= 40 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+    })`);
+    check("group controls fit at " + width + "px", fit);
+    if (width !== 390) await ana.press("More actions");
+  }
   await ana.press("Play a game");
   check("the buttons fit a phone", await ana.ev(`document.documentElement.scrollWidth <= 390`));
 });

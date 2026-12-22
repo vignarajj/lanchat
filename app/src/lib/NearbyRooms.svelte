@@ -135,9 +135,9 @@
         {#each rooms as room (room.id)}
           {@const mine = asked?.listing === room.id}
           <li class="card flex items-center gap-3 px-3.5 py-2.5">
-            <span class="chip size-9"><Icon name="people" size={18} /></span>
+            <span class="chip size-9 max-sm:hidden"><Icon name="people" size={18} /></span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold">{room.name}</span>
+              <span class="block break-words text-sm font-semibold">{room.name}</span>
               <span class="block text-xs text-ink-dim">
                 {room.count} of {room.capacity} people
                 {#if room.state === "full"}

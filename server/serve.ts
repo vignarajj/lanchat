@@ -1,7 +1,6 @@
 // Production entrypoint: one HTTPS origin serves the built Svelte app and
 // the WSS signaling endpoint. No cloud, no CDN. The only outbound requests
-// are link previews (server/src/link-preview.ts), which LINK_PREVIEWS=off
-// switches off.
+// are link previews, explicitly enabled with LINK_PREVIEWS=on.
 
 import { readFileSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
@@ -85,7 +84,7 @@ const certificate = (): CertificateStatus | undefined => {
   }
 };
 
-const linkPreviews = (process.env.LINK_PREVIEWS ?? "on").toLowerCase() !== "off";
+const linkPreviews = process.env.LINK_PREVIEWS?.toLowerCase() === "on";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
 // One device, one user: a second person joining from an address already in the room is refused.
 const onePerDevice = (process.env.ONE_USER_PER_IP ?? "on").toLowerCase() !== "off";

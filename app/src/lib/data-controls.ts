@@ -2,7 +2,7 @@
 // Clearing cancels in-flight transfers first, then removes local records.
 // Profile and theme live outside IndexedDB and are deliberately preserved.
 
-import { isSilent } from "./app-message.ts";
+import { isSilent, reactionText } from "./app-message.ts";
 import type { FileTransferManager } from "./files.ts";
 import type { GroupFileManager } from "./group-files.ts";
 import type { GroupManager } from "./groups.ts";
@@ -31,7 +31,12 @@ export class DataControls {
       const message = last.get(conversation.id);
       return { ...conversation, lastPreview: message ? previewOf(message) : "" };
     });
-    return { ...data, conversations };
+    // Releases through 0.13 copied part of the original into the reaction fallback.
+    // The original may already be gone, so never rely on finding it here.
+    const messages = data.messages.map((m) =>
+      m.app?.t === "react" ? { ...m, text: reactionText(m.app.e) } : m,
+    );
+    return { ...data, conversations, messages };
   }
 
   async exportJSON(

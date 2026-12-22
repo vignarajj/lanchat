@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { isSilent, type AppPayload } from "./app-message.ts";
+  import { isSilent, reactionText, type AppPayload } from "./app-message.ts";
   import { quoteLine, withQuote } from "./reply.ts";
   import { REACTIONS, reactionsByMessage } from "./reactions.ts";
   import GameCard from "./GameCard.svelte";
@@ -53,6 +53,8 @@
     onback,
     onsend,
     onlinkpreview,
+    previewsEnabled = false,
+    visible = true,
     onretry,
     oncancelqueued,
     ontyping,
@@ -100,7 +102,9 @@
     attachDisabled: boolean;
     onback: () => void;
     /** Send text, with the link card for its first link when there is one. */
-    onsend: (text: string, link?: LinkCard, rich?: string) => void;
+    onsend: (text: string, link?: LinkCard, rich?: string) => Promise<boolean> | boolean;
+    previewsEnabled?: boolean;
+    visible?: boolean;
     /** Ask this server for a link preview; resolves to a plain card when it can't. */
     onlinkpreview: (url: string, signal: AbortSignal) => Promise<LinkCard>;
     onretry: (messageId: string) => void;
@@ -170,6 +174,11 @@
   }
 
   function timerKey(event: KeyboardEvent): void {
+    if (moreOpen && event.key === "Escape") {
+      moreOpen = false;
+      moreButton?.focus();
+      return;
+    }
     if (!timerOpen) return;
     if (event.key === "Escape") {
       event.preventDefault();
@@ -185,6 +194,8 @@
   }
 
   function outsideTimer(event: MouseEvent): void {
+    if (moreOpen && event.target instanceof Element && !moreButton?.contains(event.target) &&
+        !event.target.closest("#composer-actions")) moreOpen = false;
     if (!timerOpen) return;
     const target = event.target as Node;
     if (timerMenu?.contains(target) || timerButton?.contains(target)) return;
@@ -238,7 +249,11 @@
   }
 
   const saveCode = (code: string, lang: string) => onsavenote(code, { lang });
-  const codeContent = (html: string) => ({ html, save: saveCode, ...(explainable ? { explain } : {}) });
+  const codeContent = (html: string, message: MessageRecord) => ({
+    html,
+    ...(message.ttl ? {} : { save: saveCode }),
+    ...(explainable ? { explain } : {}),
+  });
 
   function useImproved(value: string): void {
     composer?.setContent(value);
@@ -313,6 +328,7 @@
 
   /** Quote a message above what is being written. */
   function reply(message: MessageRecord): void {
+    if (message.ttl || message.expired) return;
     const who = message.direction === "out" ? selfNick : group ? memberNick(message.authorId ?? message.senderId) : conversation.nick;
     const next = withQuote(quoteLine(who, message.text), text, html);
     composer?.setReply(next.html);
@@ -326,11 +342,10 @@
   /** Put my reaction on a message, change it, or take it back by pressing it again. */
   function react(message: MessageRecord, emoji: string): void {
     reactingTo = null;
+    if (message.ttl || message.expired || timer || !canWrite) return;
     const mine = reactions.get(message.id)?.find((r) => r.who.includes(selfProfileId))?.emoji;
     const e = mine === emoji ? "" : emoji;
-    const about = quoteLine("", message.text || "a sticker").slice(4);
-    // The words are only seen by versions that cannot show reactions.
-    onapp({ t: "react", m: message.id, e }, e ? `Reacted ${e} to: ${about}` : `Removed a reaction from: ${about}`);
+    onapp({ t: "react", m: message.id, e }, reactionText(e));
   }
 
   const gameName = (id: string) =>
@@ -389,6 +404,11 @@
       currentConversation = conversation.id;
       readingFrom = null;
       improveOpen = false;
+      moreOpen = false;
+      reactingTo = null;
+      timerOpen = false;
+      draftRevision++;
+      sending = false;
       tooLong = false;
       longPaste = null;
       toolsOpen = false;
@@ -444,39 +464,40 @@
   });
   onDestroy(() => clearTimeout(holdTimer));
 
-  // Link preview for the first link in the draft. The person can remove
-  // it; sending before the preview arrives attaches the plain card.
-  let draftLink = $state<string | null>(null);
+  // Reading or restoring a draft must never cause an outbound preview request.
+  const draftLink = $derived(firstLink(text));
   let draftCard = $state<LinkCard | null>(null);
   let removedLink = $state<string | null>(null);
-  let linkTimer: ReturnType<typeof setTimeout> | undefined;
-  let linkFetch: AbortController | null = null;
+  let linkFetch = $state.raw<AbortController | null>(null);
 
   function stopLinkFetch(): void {
-    clearTimeout(linkTimer);
     linkFetch?.abort();
     linkFetch = null;
   }
 
-  function followDraftLink(link: string | null): void {
-    if (link === draftLink) return;
-    stopLinkFetch();
-    draftLink = link;
-    draftCard = null;
-    if (!link || link === removedLink) return;
-    linkTimer = setTimeout(() => {
-      const controller = new AbortController();
-      linkFetch = controller;
-      void onlinkpreview(link, controller.signal).then((card) => {
-        if (!controller.signal.aborted && draftLink === link) draftCard = card;
-      });
-    }, 500);
-  }
-
   $effect(() => {
-    const link = firstLink(text);
-    untrack(() => followDraftLink(link));
+    void chatId;
+    void draftLink;
+    void visible;
+    void previewsEnabled;
+    void timer;
+    draftCard = null;
+    removedLink = null;
+    return stopLinkFetch;
   });
+
+  async function requestPreview(): Promise<void> {
+    const link = draftLink;
+    if (!link || !visible || !previewsEnabled || linkFetch || timer) return;
+    const controller = new AbortController();
+    linkFetch = controller;
+    try {
+      const card = await onlinkpreview(link, controller.signal);
+      if (!controller.signal.aborted && draftLink === link) draftCard = card;
+    } finally {
+      if (linkFetch === controller) linkFetch = null;
+    }
+  }
 
   function removeDraftLink(): void {
     removedLink = draftLink;
@@ -508,7 +529,13 @@
   let html = $state<string | null>(untrack(() => formattedFor(conversation.id, conversation.draft ?? "")));
   let tooLong = $state(false);
 
+  let sending = $state(false);
+  let draftRevision = 0;
+  let moreOpen = $state(false);
+  let moreButton = $state<HTMLButtonElement | null>(null);
+
   function draftChanged(value: string, formatted: string | null): void {
+    draftRevision++;
     text = value;
     html = formatted;
     tooLong = false;
@@ -559,9 +586,10 @@
     if (text !== null) composer?.insertText(text);
   }
 
-  function submit(): void {
+  async function submit(): Promise<void> {
+    composer?.flushInput();
     const value = text;
-    if (value.trim().length === 0 || !canWrite) return;
+    if (sending || value.trim().length === 0 || !canWrite) return;
     // Formatting on a very long message is left off rather than refusing the message.
     const formatted = html !== null && validRich(html) ? html : undefined;
     // Checked here so that what was typed is not lost to a refusal.
@@ -569,19 +597,29 @@
       tooLong = true;
       return;
     }
-    const link = firstLink(value);
-    let card: LinkCard | undefined;
-    if (link && link !== removedLink) card = draftLink === link && draftCard ? draftCard : plainCard(link);
-    stopLinkFetch();
-    removedLink = null;
-    improveOpen = false;
-    composer?.setContent("");
-    draftChanged("", null);
-    onsend(value, card, formatted);
+    const revision = draftRevision;
+    const id = chatId;
+    const card = draftLink && draftLink !== removedLink ? draftCard ?? plainCard(draftLink) : undefined;
+    sending = true;
+    try {
+      const accepted = await onsend(value, card, formatted);
+      // A refusal leaves both the visible editor and the stored draft intact.
+      if (!accepted || id !== chatId) return;
+      composer?.flushInput();
+      if (revision !== draftRevision) return;
+      stopLinkFetch();
+      improveOpen = false;
+      composer?.setContent("");
+      draftChanged("", null);
+      onflushdraft();
+    } finally {
+      if (id === chatId) sending = false;
+    }
   }
 
   /** Tapping the message box on a phone swaps the picker for the keyboard. */
   function typeWithKeyboard(event: PointerEvent): void {
+    moreOpen = false;
     if (pickerOpen && event.pointerType === "touch") pickerOpen = false;
   }
 
@@ -727,7 +765,7 @@
       <p class="flex items-center gap-2 font-semibold"><Icon name="paperclip" size={18} /> Drop to send to {conversation.nick}</p>
     </div>
   {/if}
-  <header class="chat-head flex items-center gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
+  <header class="chat-head flex items-center gap-1 sm:gap-3 border-b border-line px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:px-5 md:pt-3 md:pb-3">
     <button
       class="icon-btn lg:hidden"
       onclick={onback}
@@ -737,7 +775,7 @@
     </button>
     <svelte:element
       this={group ? "button" : "div"}
-      class="flex min-w-0 flex-1 items-center gap-3 text-left"
+      class="flex min-w-0 flex-1 items-center gap-1.5 text-left sm:gap-3"
       {...group ? { type: "button", onclick: () => (groupInfoOpen = true), "aria-label": `Group info: ${conversation.nick}` } : {}}
     >
     <Avatar
@@ -872,7 +910,7 @@
           <p class="my-3 text-center text-xs text-ink-faint">{message.text}</p>
         {:else if message.app?.t === "game-invite"}
           <div data-mid={message.id} class="mt-3 flex animate-fade justify-center">
-            <GameCard invite={message} {messages} me={selfProfileId} nameOf={gameName} disabled={!canWrite} {onapp} />
+            <GameCard invite={message} {messages} me={selfProfileId} nameOf={gameName} disabled={!canWrite || timer > 0} {onapp} />
           </div>
         {:else if message.app?.t === "poll" && group}
           <div data-mid={message.id} class="mt-3 flex animate-fade justify-center">
@@ -902,9 +940,9 @@
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
                 {#if message.rich}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(formattedHtml(message.rich))}></div>
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(formattedHtml(message.rich), message)}></div>
                 {:else if typedCode(message.text) !== null}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(typedCode(message.text)!)}></div>
+                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(typedCode(message.text)!, message)}></div>
                 {:else}
                 <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a
@@ -921,11 +959,11 @@
                   </div>
                 {/if}
               {/if}
-              <div class="mt-0.5 flex items-center justify-end gap-1 text-[10px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
-                {#if !message.sticker && message.text}
+              <div class="mt-0.5 flex flex-wrap items-center justify-end gap-1 text-[11px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+                {#if !message.ttl && !message.sticker && message.text}
                   <button
                     type="button"
-                    class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
                     title="Save to notes"
                     aria-label="Save to notes"
                     onclick={() => onsavenote(message.text)}
@@ -935,7 +973,7 @@
                   {#if canWrite}
                     <button
                       type="button"
-                      class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                      class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
                       title="Reply"
                       aria-label="Reply"
                       onclick={() => reply(message)}
@@ -944,10 +982,10 @@
                     </button>
                   {/if}
                 {/if}
-                {#if canWrite && timer === 0}
+                {#if canWrite && timer === 0 && !message.ttl}
                   <button
                     type="button"
-                    class="-my-1 rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
                     title="React"
                     aria-label="React"
                     aria-expanded={reactingTo === message.id}
@@ -971,14 +1009,14 @@
               </div>
             </div>
           </div>
-          {#if reactingTo === message.id}
+          {#if canWrite && timer === 0 && !message.ttl && reactingTo === message.id}
             <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}" role="group" aria-label="Pick a reaction">
               {#each REACTIONS as emoji (emoji)}
                 <button type="button" class="grid size-9 place-items-center rounded-full bg-surface-2 text-lg hover:bg-surface-3 max-sm:size-11" aria-label="React {emoji}" onclick={() => react(message, emoji)}>{emoji}</button>
               {/each}
             </div>
           {/if}
-          {#if reactions.has(message.id)}
+          {#if !message.ttl && reactions.has(message.id)}
             <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}">
               {#each reactions.get(message.id)! as reaction (reaction.emoji)}
                 {@const mine = reaction.who.includes(selfProfileId)}
@@ -1043,7 +1081,9 @@
               <FilePreview blob={file.blob} name={file.name} {kind} onopen={() => openViewer(file)} onload={mediaLoaded} />
             {/if}
             {#if active.has(file.state)}
-              <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
+              <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3"
+                role="progressbar" aria-label={file.name}
+                aria-valuenow={Math.min(100, Math.round(file.progress * 100 / Math.max(1, file.size)))}>
                 <div
                   class="h-full rounded-full bg-ink transition-[width] duration-200"
                   style={`width:${Math.round((file.progress / Math.max(1, file.size)) * 100)}%`}
@@ -1111,14 +1151,19 @@
         {/if}
       </p>
     {/if}
-    {#if draftLink && draftLink !== removedLink}
+    {#if draftLink && draftLink !== removedLink && previewsEnabled && !timer}
       <div class="mb-2 flex items-start gap-2" aria-live="polite">
         <div class="min-w-0 flex-1">
           {#if draftCard}
             <LinkCardView card={draftCard} compact />
+          {:else if linkFetch}
+            <p class="break-all text-xs text-ink-dim">Getting a preview of {plainCard(draftLink).site}…</p>
           {:else}
-            <div class="flex items-center gap-2 rounded-control border border-dashed border-line-strong px-3 py-2 text-xs text-ink-dim">
-              <Icon name="link" size={14} /> Getting a preview of {plainCard(draftLink).site}…
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="btn btn-secondary btn-sm" aria-label="Get link preview" onclick={requestPreview}>Get link preview</button>
+              <span class="min-w-0 flex-1 basis-44 text-xs text-ink-dim">
+                Shares the URL, including query parameters, with the server and website.
+              </span>
             </div>
           {/if}
         </div>
@@ -1261,66 +1306,87 @@
           <Icon name="format" size={20} />
         </button>
         <button
-          class="icon-btn size-10 rounded-full max-sm:size-11"
-          disabled={!canWrite}
-          title="Developer tools"
-          aria-label="Developer tools"
-          aria-expanded={toolsOpen}
-          onclick={() => {
-            toolsOpen = !toolsOpen;
-            improveOpen = false;
-            explaining = null;
-          }}
+          bind:this={moreButton}
+          type="button"
+          class="icon-btn size-11 rounded-full md:hidden"
+          aria-label="More actions"
+          aria-controls="composer-actions"
+          aria-expanded={moreOpen}
+          onclick={() => (moreOpen = !moreOpen)}
         >
-          <Icon name="braces" size={20} />
+          <Icon name="plus" size={20} />
         </button>
-        <button
-          class="icon-btn size-10 rounded-full max-sm:size-11"
-          disabled={!canWrite}
-          title="Play a game"
-          aria-label="Play a game"
-          aria-expanded={playOpen}
-          onclick={() => {
-            playOpen = !playOpen;
-            pollOpen = false;
-          }}
-        >
-          <Icon name="game" size={20} />
-        </button>
-        {#if group}
+        <div id="composer-actions" class="composer-actions" class:expanded={moreOpen}>
           <button
             class="icon-btn size-10 rounded-full max-sm:size-11"
             disabled={!canWrite}
-            title="Start a poll"
-            aria-label="Start a poll"
-            aria-expanded={pollOpen}
+            title="Developer tools"
+            aria-label="Developer tools"
+            aria-expanded={toolsOpen}
             onclick={() => {
-              pollOpen = !pollOpen;
-              playOpen = false;
-            }}
-          >
-            <Icon name="poll" size={20} />
-          </button>
-        {/if}
-        {#if aiOffered}
-          <button
-            class="icon-btn size-10 rounded-full max-sm:size-11"
-            disabled={!canWrite || (text.trim() === "" && !improveOpen)}
-            title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
-            aria-label="Improve my draft"
-            aria-expanded={improveOpen}
-            onclick={() => {
-              improveOpen = !improveOpen;
-              toolsOpen = false;
+              moreOpen = false;
+              toolsOpen = !toolsOpen;
+              improveOpen = false;
               explaining = null;
             }}
           >
-            <Icon name="sparkles" size={20} />
+            <Icon name="braces" size={20} />
+              <span class="text-xs md:hidden">Tools</span>
           </button>
-        {/if}
+          <button
+            class="icon-btn size-10 rounded-full max-sm:size-11"
+            disabled={!canWrite}
+            title="Play a game"
+            aria-label="Play a game"
+            aria-expanded={playOpen}
+            onclick={() => {
+              moreOpen = false;
+              playOpen = !playOpen;
+              pollOpen = false;
+            }}
+          >
+            <Icon name="game" size={20} />
+              <span class="text-xs md:hidden">Games</span>
+          </button>
+          {#if group}
+            <button
+              class="icon-btn size-10 rounded-full max-sm:size-11"
+              disabled={!canWrite}
+              title="Start a poll"
+              aria-label="Start a poll"
+              aria-expanded={pollOpen}
+              onclick={() => {
+                moreOpen = false;
+                pollOpen = !pollOpen;
+                playOpen = false;
+              }}
+            >
+              <Icon name="poll" size={20} />
+              <span class="text-xs md:hidden">Poll</span>
+            </button>
+          {/if}
+          {#if aiOffered}
+            <button
+              class="icon-btn size-10 rounded-full max-sm:size-11"
+              disabled={!canWrite || (text.trim() === "" && !improveOpen)}
+              title={text.trim() === "" ? "Type a message first" : "Improve my draft"}
+              aria-label="Improve my draft"
+              aria-expanded={improveOpen}
+              onclick={() => {
+                moreOpen = false;
+                improveOpen = !improveOpen;
+                toolsOpen = false;
+                explaining = null;
+              }}
+            >
+              <Icon name="sparkles" size={20} />
+              <span class="text-xs md:hidden">Improve</span>
+            </button>
+          {/if}
+        </div>
         <button
           class="ml-auto grid size-10 shrink-0 place-items-center rounded-full max-sm:size-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
-          disabled={!canWrite || text.trim().length === 0}
+          disabled={sending || !canWrite || text.trim().length === 0}
           onmousedown={(event) => event.preventDefault()}
           onclick={submit}
           aria-label="Send message"
@@ -1359,3 +1425,51 @@
 {#if groupInfoOpen && group && ongroupinfo}
   <GroupInfo {group} {selfProfileId} onsave={ongroupinfo} onclose={() => (groupInfoOpen = false)} />
 {/if}
+
+
+<style>
+  .composer-actions {
+    display: contents;
+  }
+  .message-action {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+  @media (pointer: coarse) {
+    .message-action {
+      min-width: 2.25rem;
+      min-height: 2.25rem;
+      opacity: 0.85;
+    }
+  }
+  @media (width < 48rem) {
+    .composer-actions {
+      display: none;
+    }
+    .composer-actions.expanded {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      position: absolute;
+      inset: auto 0 calc(100% + 0.5rem);
+      z-index: 10;
+      gap: 0.25rem;
+      padding: 0.5rem;
+      background: var(--color-surface-1);
+      border: 1px solid var(--color-line-strong);
+      border-radius: 1rem;
+      box-shadow: 0 6px 22px #0002;
+    }
+    .composer-actions .icon-btn {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      width: 100%;
+      height: 3.5rem;
+      gap: 0.25rem;
+      border-radius: 0.75rem;
+    }
+  }
+</style>

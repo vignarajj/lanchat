@@ -1,7 +1,7 @@
 <script lang="ts">
   // The admin's room list (0.9): make rooms, and change who finds and enters
   // them, without being inside.
-  import { PASSCODE_MIN, ROOM_NAME_MAX, validPasscode } from "@protocol";
+  import { PASSCODE_MIN, ROOM_NAME_MAX, validRoomCode, validPasscode } from "@protocol";
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
   import { certificateNotice, type CertificateReport, type JoinAddressReport } from "./admin-certificate.ts";
@@ -28,6 +28,8 @@
   let confirmDelete = $state("");
   let newName = $state("");
   let newCode = $state("");
+  const cleanCode = $derived(newCode.trim().toUpperCase());
+  const invalidCode = $derived(cleanCode !== "" && (/[^a-zA-Z0-9]/.test(newCode.trim()) || !validRoomCode(cleanCode)));
   let renaming = $state("");
   let passcode = $state("");
   let copied = $state("");
@@ -71,7 +73,8 @@
 
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (await send("/admin/rooms", { name: newName, code: newCode })) newName = newCode = "";
+    if (busy || invalidCode) return;
+    if (await send("/admin/rooms", { name: newName, code: cleanCode })) newName = newCode = "";
   }
 
   function toggle(room: AdminRoom): void {
@@ -126,13 +129,15 @@
       maxlength="6"
       autocomplete="off"
       spellcheck="false"
+      aria-invalid={invalidCode}
+      aria-describedby="room-code-help"
       bind:value={newCode}
     />
-    <button type="submit" class="btn btn-primary max-sm:w-full" disabled={busy || (newCode.trim().length > 0 && newCode.trim().length !== 6)}>
+    <button type="submit" class="btn btn-primary max-sm:w-full" disabled={busy || invalidCode}>
       <Icon name="plus" size={16} /> Add
     </button>
   </form>
-  <p class="text-xs text-ink-dim">Leave the code empty for a new one, or enter one people already use.</p>
+  <p id="room-code-help" class="text-xs {invalidCode ? 'text-bad' : 'text-ink-dim'}">Leave the code empty to generate one, or enter six letters (A–Z) or digits (0–9).</p>
 
   {#if error}
     <p class="flex items-start gap-2 text-sm text-bad" role="alert"><Icon name="alert" size={18} /> {error}</p>

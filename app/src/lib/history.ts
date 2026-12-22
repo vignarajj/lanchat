@@ -13,6 +13,7 @@
 // imported profile instead: that is what moving to a new device means.
 
 import type { Profile } from "./profile.ts";
+import { parseApp, reactionText } from "./app-message.ts";
 import { safeAvatar, validNick } from "./profile.ts";
 import type {
   Conversation,
@@ -108,6 +109,7 @@ function cleanConversation(o: unknown): Conversation | null {
     lastPreview: o.lastPreview,
     unread: o.unread,
     draft: o.draft,
+    ...(time(o.pinnedAt) ? { pinnedAt: o.pinnedAt } : {}),
   };
   if (validTimer(o.disappearAfter) && count(o.timerVersion) && id(o.timerBy)) {
     conversation.disappearAfter = o.disappearAfter;
@@ -152,6 +154,7 @@ function cleanGroup(o: unknown): GroupRecord | null {
     lastPreview: o.lastPreview,
     unread: o.unread,
     draft: o.draft,
+    ...(time(o.pinnedAt) ? { pinnedAt: o.pinnedAt } : {}),
   };
 }
 
@@ -198,6 +201,11 @@ function cleanMessage(o: unknown): MessageRecord | null {
     if (!validTimer(o.timer) || !count(o.timerVersion)) return null;
     message.timer = o.timer;
     message.timerVersion = o.timerVersion;
+  }
+  if (!message.system && !message.sticker && !message.link && !message.rich && message.timer === undefined) {
+    const app = parseApp(o.app);
+    if (app) message.app = app;
+    if (app?.t === "react") message.text = reactionText(app.e);
   }
   return message;
 }

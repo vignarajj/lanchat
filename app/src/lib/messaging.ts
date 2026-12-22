@@ -45,7 +45,7 @@ import {
   type HelloFrame,
   type MessageFrame,
 } from "./wire.ts";
-import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
+import { isSilent, parseApp, reactionText, type AppPayload } from "./app-message.ts";
 import { invitePreview, ownStepPreview, stepNotice } from "./games.ts";
 
 export interface MessageTransport {
@@ -322,6 +322,11 @@ export class Messenger {
     }
 
     const now = this.now();
+    if (app?.t === "react") {
+      const target = this.messages.get(conversationId)?.find((m) => m.id === app.m);
+      if (target?.ttl || target?.expired) throw new Error("Disappearing messages cannot be reacted to.");
+      text = reactionText(app.e);
+    }
     const ttl = validTtl(conversation.disappearAfter) ? conversation.disappearAfter : undefined;
     if (app && ttl) throw new Error("Turn off disappearing messages to play or poll here.");
     const message: MessageRecord = {
@@ -455,7 +460,7 @@ export class Messenger {
       id: message.id,
       ts: message.ts,
       seq: message.seq,
-      text: message.text,
+      text: message.app?.t === "react" ? reactionText(message.app.e) : message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
       ...(message.rich ? { rich: message.rich } : {}),
@@ -842,7 +847,7 @@ export class Messenger {
       senderId: peer.profileId,
       seq: frame.seq,
       ts: now,
-      text: frame.text,
+      text: frame.app?.t === "react" ? reactionText(frame.app.e) : frame.text,
       state: "delivered",
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
