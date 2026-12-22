@@ -1,14 +1,12 @@
-# Release readiness: LAN Chat 0.11.3
+# Release readiness: LAN Chat 0.12.0
 
-Date: 2026-12-21 · Verdict: **released without the real-device pilot. Not proven ready for production.**
+Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 
-The planned session on several real devices was skipped on the owner's decision. Everything below was run on
-one Mac (plus one Android phone, one iPhone and CI). 0.11.3 adds an npm package (`npx lanchat-wifi`; 0.11.1 and 0.11.2 had the same but npm refused their names) and a new README, and
-changes no app, protocol, stored data or dependency. 0.11.0 adds the admin's list of where people join, makes the service
-check its certificate daily, and tidies the repository for open source; it changes no protocol, stored data or
-dependency. 0.10.3 changed who can join a room (one name and one device per room), moved the admin to `/admin`, made
-the main page join-only and added certificate help to it. Those changes were tried with the checks below and with one
-iPhone, one Android phone and a Mac by hand; the rest of what was tried on 0.10.1 still stands. Earlier releases: [RELEASE_READINESS_HISTORY.md](history/RELEASE_READINESS_HISTORY.md).
+0.12.0 adds tic-tac-toe and connect four, polls in groups, private notes and pinned chats. No change to the
+signaling protocol (3), the chat data (schema 6) or the dependencies; notes are in a database of their own.
+The new features were run on one Mac only: **none of them has been tried on a real phone.** The real-device
+results further down are from 0.11.0 and earlier. Earlier releases:
+[RELEASE_READINESS_HISTORY.md](history/RELEASE_READINESS_HISTORY.md).
 
 ## What changes the verdict
 
@@ -22,9 +20,12 @@ iPhone, one Android phone and a Mac by hand; the rest of what was tried on 0.10.
 
 | Area | What was done | Result |
 | --- | --- | --- |
-| Unit and server tests | `pnpm test` | 801 of 801 |
+| Unit and server tests | `pnpm test` | 832 of 832 |
 | Types | `pnpm typecheck`, app `svelte-check` | No errors, no warnings |
-| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 20 of 20 in Chrome (headless) |
+| Browser checks (real app, real server) | `pnpm e2e`, several people per run | 23 of 23 in Chrome (headless) |
+| 0.12.0 by hand in ego lite (22 Dec 2026) | Release bundle server on a spare port, three people: admin and room, direct and group chat, code blocks, long message, both games (win, decline, resign, rematch, watching, reload part way), a poll (change a vote, close), pin, notes (save from a message and a code block, edit, reload, search, Clear all history), a 2.9 MiB file, a 390 px screen, light theme, server stopped and started again | Pass after four fixes, each with a check: a message arriving closed the poll or game form and took the cursor; the chat list still said "Your turn" after one's own winning move or resignation; it showed an invite's text meant for old versions |
+| 0.12.0 upgrade and rollback (22 Dec 2026) | `e2e/rehearsal-upgrade.mjs` from built 0.11.3 and back, over stored browser data | Nothing lost |
+| 0.12.0 npm package (22 Dec 2026) | Built from a clean copy of the release branch, `pnpm npm:rehearse`; `pnpm network:audit`; `pnpm backup:verify` | Pass (macOS only) |
 | Full pass by hand-written script | ego lite (two people) and headless Chrome (one): chat, groups, files, status, admin, phone sizes, server stop and return, diagnostics | Pass |
 | 0.10.3 changes in ego lite (18 Dec 2026, bundle server on throwaway ports) | Main page is join-only and has the certificate help with a download that holds no key; `/admin` sets a passcode, creates a room and stays signed in after a refresh; a second name from the same computer and a repeated name are refused with their messages; three people in a room, a group made by one, the maker leaves, the other two keep chatting, and the maker gets the missed messages on return | Pass. Not repeated here: files, statuses, phone sizes, server stop and return (covered by the browser checks) |
 | 0.11.0 changes by hand (19 Dec 2026) | The admin's "Where people join" list at desktop and phone width, in light and dark, with a certificate that names the address and with one that does not (warning shown), and its QR code; a release bundle unpacked into an empty folder and started as a new user would (certificates made, admin passcode, a room, two people joined from two addresses of the same computer) | Pass. Not repeated: files, statuses, groups in that pass (covered by the browser checks) |
@@ -40,12 +41,15 @@ iPhone, one Android phone and a Mac by hand; the rest of what was tried on 0.10.
 | Size | 90 fully linked; one device linked to 99, including a Pixel 3 ([MEASUREMENTS.md](MEASUREMENTS.md)) | Pass; 100 everyone-to-everyone not reached |
 | Soak | 32 minutes, ten people, three server restarts | No message lost |
 | Soak on the public 0.11.3 release (21 Dec 2026) | The bundle downloaded from the GitHub release (checksum checked) and unpacked, 30 minutes, ten people, two groups, three server kills, seven reloads (`results/soak-0.11.3-public.json`) | 360 of 360 messages held by every member, 15 of 15 long messages whole, no failed send, all 90 link ends open, none left over, page memory 5.8 to 10.1 MiB. Not tried: files, real network drops, more than ten people |
+| Soak on the 0.12.0 bundle (22 Dec 2026) | The bundle built from the release commit, 30 minutes, ten people, two groups, three server kills, reloads (`results/soak-0.12.0.json`). Built before the last commit, which changes the chat screen and chat-list wording, not delivery | 360 of 360 messages held by every member, long messages whole, no failed send, all 90 link ends open, none left over, page memory 5.9 to 10.7 MiB. Not tried: files, games or polls during the soak |
 | Pilot script rehearsed with stand-ins, 17 December (**not** the real-device pilot) | iPhone 17e Simulator (Safari) as the phone, two headless Chrome people, a throwaway server on one Mac. Joined by typed code; "close the tab" was done by clearing its session storage; diagnostics were offered for download and read with Safari's View | Steps 1 to 7, 9 and 10 pass; 500 MB saved byte for byte. Step 8 (Wi-Fi off) and QR scanning not run |
 | Pilot steps with a real Android phone, 17 December (`pnpm pilot:android`), run after the release | Pixel 3 (Android 15, Chrome 159) over Wi-Fi as the phone; two headless Chrome people and a throwaway server on one Mac. Diagnostics from all three read: nothing waiting or undelivered, every file complete, the phone's page never reloaded. An earlier run failed from step 5 when the Mac's `adb` server restarted; the script now reconnects | All 10 steps pass; caught up 4 s after the phone's Wi-Fi returned. Not covered: joining by QR code; the 500 MB file went between the two people on the Mac; step 6 opened the file chooser but the page never went to the background, and the script supplied the picture |
 | Pilot steps with a real iPhone, 18 December | iPhone XR (iOS 18.7, Safari) on Wi-Fi as the phone; the other two people were two browser pages (ego lite) on one Mac, and a throwaway server on port 8556. Joined by a typed code | Steps 1 to 8 pass: messages in order both ways, a 2-minute screen lock and 2 minutes on the home screen caught up within 30 s, a group, a screen recording (1.7 MiB) offered and accepted, a 500 MB file and a 200 KB file between the Mac pages byte for byte, and three group messages sent while the phone's Wi-Fi was off arrived by themselves. Seen, not fixed: the Mac page showed the phone "Connected" for over a minute after its Wi-Fi went off; a code block typed on the phone arrived as plain text (not investigated). Not done: steps 9 and 10, the phone's diagnostics file, QR join, a real photo (the picker gave a screen recording), the 30-second slow pick |
 
 ## What has not been tried
 
+- **0.12.0 on real devices:** the game boards by touch, polls and notes on a phone, the six-tab bar on a small
+  phone, browsers other than Chrome, Linux by hand, CI (not pushed yet).
 - **The whole real-device pilot.** The Android phone's steps were run by script and a real iPhone ran steps 1 to 8
   by hand (above). Not run: the iPhone's steps 9 and 10, a second computer, joining by QR code, a photo picked on
   the phone, and several real devices together on one Wi-Fi.
