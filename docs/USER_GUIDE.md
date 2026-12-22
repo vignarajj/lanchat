@@ -145,6 +145,8 @@ other person online.
 
 ## 5. Other things you can do
 
+- **Pin a chat:** press the pin at the top of a chat or group to keep it at the
+  top of your list; press it again to unpin. You can pin five.
 - **Ask the group (a poll):** in a group, press the poll button under the message
   box, write a question and 2 to 6 choices. Each member has one vote and can
   change it until whoever asked closes the poll. Everyone sees who voted for what.

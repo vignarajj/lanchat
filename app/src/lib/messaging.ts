@@ -252,6 +252,14 @@ export class Messenger {
     }
   }
 
+  async setPinned(conversationId: string, pinnedAt: number | undefined): Promise<void> {
+    const conversation = this.conversations.get(conversationId);
+    if (!conversation) return;
+    this.conversations.set(conversationId, { ...conversation, pinnedAt });
+    this.emitChange();
+    await this.storage.patchConversation(conversationId, { pinnedAt });
+  }
+
   async setDraft(conversationId: string, draft: string): Promise<void> {
     const conversation = this.conversations.get(conversationId);
     if (!conversation) return;

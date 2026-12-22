@@ -860,6 +860,14 @@ export class GroupManager {
     }
   }
 
+  async setPinned(groupId: string, pinnedAt: number | undefined): Promise<void> {
+    const group = this.groups.get(groupId);
+    if (!group) return;
+    group.pinnedAt = pinnedAt;
+    this.emitChange();
+    await this.storage.patchGroup(groupId, { pinnedAt });
+  }
+
   async setDraft(groupId: string, draft: string): Promise<void> {
     const group = this.groups.get(groupId);
     if (!group) return;

@@ -25,6 +25,8 @@ export interface Conversation {
   lastPreview: string;
   unread: number;
   draft: string;
+  /** When it was pinned to the top of the list; absent when it is not (0.12). */
+  pinnedAt?: number;
   /** Disappearing-message timer for new messages, in ms; 0 or absent = off (0.5). */
   disappearAfter?: number;
   /** Version of the timer setting (see the `timer` notice on messages). */
@@ -117,6 +119,8 @@ export interface GroupRecord {
   lastPreview: string;
   unread: number;
   draft: string;
+  /** When it was pinned to the top of the list; absent when it is not (0.12). */
+  pinnedAt?: number;
 }
 
 export interface StatusRecord {

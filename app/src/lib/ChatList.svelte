@@ -70,7 +70,12 @@
         </span>
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline justify-between gap-2">
-            <span class="truncate font-semibold">{conversation.nick}</span>
+            <span class="flex min-w-0 items-center gap-1">
+              <span class="truncate font-semibold">{conversation.nick}</span>
+              {#if conversation.pinnedAt !== undefined}
+                <span class="shrink-0 text-ink-faint" role="img" aria-label="Pinned"><Icon name="pin" size={12} /></span>
+              {/if}
+            </span>
             <span class="shrink-0 text-[11px] tabular-nums {conversation.unread > 0 ? 'font-bold text-ink' : 'text-ink-dim'}">
               {listStamp(conversation.lastMessageAt, now())}
             </span>

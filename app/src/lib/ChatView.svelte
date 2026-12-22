@@ -70,6 +70,8 @@
     ondeletesticker,
     ontimer,
     onapp,
+    onpin,
+    isPinned = false,
     ai,
     onaisettings,
     jumpTo = null,
@@ -124,6 +126,9 @@
     ontimer?: (after: number) => void;
     /** Send a step of a game or poll. */
     onapp: (app: AppPayload, text: string) => void;
+    /** Pin this chat to the top of the list, or unpin it. */
+    onpin: () => void;
+    isPinned?: boolean;
   } = $props();
 
   let playOpen = $state(false);
@@ -774,6 +779,15 @@
         {/if}
       </div>
     {/if}
+    <button
+      class="icon-btn {isPinned ? 'bg-surface-3 text-ink' : ''}"
+      onclick={onpin}
+      title={isPinned ? "Unpin chat" : "Pin chat"}
+      aria-label={isPinned ? "Unpin chat" : "Pin chat"}
+      aria-pressed={isPinned}
+    >
+      <Icon name="pin" size={18} />
+    </button>
     <button
       class="icon-btn"
       onclick={onexport}

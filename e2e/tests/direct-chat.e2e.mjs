@@ -12,6 +12,14 @@ await run("direct-chat", async () => {
   await ben.say("hello Ana");
   check("and the reply comes back", await ana.gets("hello Ana"));
 
+  await ana.press("Pin chat");
+  await ana.until(`!!document.querySelector('[aria-label="Pinned"]')`, "the pin in the list");
+  await ana.reload();
+  await ana.has("Invite with QR code", 40000);
+  await ana.until(`!!document.querySelector('[aria-label="Pinned"]')`, "the pin after a reload", 30000);
+  check("a pinned chat stays pinned after a reload", true);
+  await directChat(ana, "Ben");
+
   // No length wording and no cut: 2,500 lines go as one message.
   const long = Array.from({ length: 2500 }, (_, i) => `row ${i} 😀 é`).join("\n");
   await ana.insert(long);

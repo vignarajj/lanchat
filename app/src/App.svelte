@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { byListOrder, PINS_MAX } from "./lib/pins.ts";
   import type { AppPayload } from "./lib/app-message.ts";
   import { onMount, untrack } from "svelte";
   import {
@@ -227,10 +228,25 @@
     void session.messenger?.setActive(group ? null : id);
   });
   const chatList = $derived(
-    [...conversations, ...groups.map(groupAsConversation)].sort(
-      (a, b) => b.lastMessageAt - a.lastMessageAt || b.updatedAt - a.updatedAt,
-    ),
+    [...conversations, ...groups.map(groupAsConversation)].sort(byListOrder),
   );
+
+  async function togglePin(): Promise<void> {
+    const chat = chatList.find((c) => c.id === activeId);
+    if (!chat) return;
+    if (chat.pinnedAt === undefined && chatList.filter((c) => c.pinnedAt !== undefined).length >= PINS_MAX) {
+      notice = `You can pin ${PINS_MAX} chats. Unpin one first.`;
+      return;
+    }
+    const pinnedAt = chat.pinnedAt === undefined ? Date.now() : undefined;
+    try {
+      if (chat.id.startsWith("grp:")) await session.groupManager?.setPinned(chat.id, pinnedAt);
+      else await session.messenger?.setPinned(chat.id, pinnedAt);
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+    sync();
+  }
   const hits = $derived.by(() => {
     if (filter.trim() === "") return [];
     return searchMessages(
@@ -332,6 +348,7 @@
       lastPreview: group.lastPreview,
       unread: group.unread,
       draft: group.draft,
+      pinnedAt: group.pinnedAt,
     };
   }
 
@@ -1389,6 +1406,8 @@
                     ondeletesticker={deleteSticker}
                     ontimer={setTimer}
                     onapp={sendApp}
+                    onpin={togglePin}
+                    isPinned={chatList.some((c) => c.id === activeId && c.pinnedAt !== undefined)}
                   />
                 {:catch}
                   <LoadFailed />

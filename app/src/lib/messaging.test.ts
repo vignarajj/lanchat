@@ -398,3 +398,16 @@ describe("app messages in a direct chat", () => {
     await expect(h.a.sendText(h.convA, "Poll", { app: { t: "poll-close", p: "x" } })).rejects.toThrow("disappearing");
   });
 });
+
+describe("a pinned chat", () => {
+  it("stays pinned after new messages and in storage, until unpinned", async () => {
+    const h = await harness();
+    await h.b.setPinned(h.convB, 5);
+    await h.a.sendText(h.convA, "hi");
+    await waitFor(() => h.b.getMessages(h.convB).length === 1);
+    const stored = async () => (await h.sb.listConversations()).find((c) => c.id === h.convB);
+    expect((await stored())?.pinnedAt).toBe(5);
+    await h.b.setPinned(h.convB, undefined);
+    expect((await stored())?.pinnedAt).toBeUndefined();
+  });
+});
