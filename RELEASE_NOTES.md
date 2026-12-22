@@ -28,6 +28,12 @@ commit renames that heading to the version. The published downloads are on
 
 ## Not yet released
 
+- Link previews now require the host to set `LINK_PREVIEWS=on` and the sender to request a preview. Reload all clients after upgrading.
+- Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.
+- Failed sends retain drafts. Import restores chat pins and valid games, polls and reactions.
+- Join and admin forms check room codes locally. Narrow screens expose extra chat actions under **+**.
+- See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for the candidate checks and real-device pilot.
+
 - **Help when someone cannot be reached.** If a direct link has not opened after 20 seconds, People now says who it
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.

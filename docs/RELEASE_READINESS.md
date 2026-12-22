@@ -1,5 +1,7 @@
 # Release readiness: LAN Chat 0.13.0
 
+> For the next release, use the [launch checklist](LAUNCH_CHECKLIST.md). This record covers 0.13.0 only.
+
 Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 
 0.13.0 adds reply with a quote, emoji reactions, search in notes, and dice and coin. No change to the signaling protocol (3), the chat data (schema 6) or the

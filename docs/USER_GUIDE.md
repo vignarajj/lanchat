@@ -2,7 +2,16 @@
 
 LAN Chat runs in your browser. There is nothing to install and no account to
 create. Your phone or computer must be on the **same network** as the computer
-running LAN Chat.
+running LAN Chat. Only join trusted rooms. Names are not verified. Confirm the recipient before sending a file.
+
+**In the next release**, narrow screens put games, polls, developer tools and draft improvement under **+ (More actions)** when available.
+A refused send keeps your draft. If the waiting list is full, reconnect before sending again.
+
+Link cards show the site locally. If your host enables rich previews, **Get link preview** shares the web address and query
+with the host and website. Skip this for private links. Receivers can see the full link you send, including its fragment.
+
+Timed messages cannot be saved to notes, quoted or reacted to, even after turning the timer off. Someone can still make
+a manual copy. Existing notes, downloads and older backups remain on their devices.
 
 ## 1. Open the app
 

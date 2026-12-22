@@ -7,6 +7,13 @@ await run("admin-page", async () => {
   const first = await open("Ana");
   await sleep(500);
   const home = await first.body();
+  check("the server defaults to local link cards", await first.ev('fetch("/health").then(r => r.json()).then(h => h.linkPreviews === false)'));
+  await first.view(320, 568);
+  await first.set("code", "ABC!23");
+  check("invalid room codes stay local", await first.ev(`document.querySelector("#code").getAttribute("aria-invalid") === "true" && (${BTN("Join room")}).disabled`));
+  await first.set("code", "abc234");
+  check("a valid code enables Join within the first phone screen", await first.ev(`!(${BTN("Join room")}).disabled && (${BTN("Join room")}).getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth`));
+  await first.view(1280, 800);
   check("the main page offers Join room, no Create and no Admin", home.includes("Join room") && !/Create a room|Create room/.test(home) && !(await first.can("Admin")));
   check("and says the server has no rooms yet", home.includes("no rooms yet"));
   const hint = await first.ev(`(() => { const d = document.querySelector("[data-certificate-help]"); const a = d?.querySelector("a[href='/lanchat.crt']"); return { there: !!d, link: !!a, download: a?.getAttribute("download"), open: d?.open }; })()`);
@@ -42,6 +49,8 @@ await run("admin-page", async () => {
   }
 
   // Rooms are made there; Close goes back to the main page, which still only joins.
+  await first.setByLabel("Room code (optional)", "XYZ!23");
+  check("admin cannot create an invalid code", await first.ev(`document.querySelector('[aria-label="Room code (optional)"]').closest("form").querySelector("button[type=submit]").disabled`));
   await addRoom(first, "Test room", "ADM234");
   await first.press("Close");
   check("Close goes back to the main page", await first.ev(`location.pathname === "/" && !!document.getElementById("nick")`));

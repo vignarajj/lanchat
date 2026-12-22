@@ -32,6 +32,18 @@ jobs:
       - run: pnpm network:audit
       - run: pnpm licenses:report
       - run: pnpm package
+      - run: pnpm package:npm
+      - run: pnpm npm:rehearse
+      - uses: actions/checkout@v4
+        with:
+          ref: e161c35b693c3c94fe92d975cf1b97276074126e # v0.13.0
+          path: .previous-release
+          persist-credentials: false
+      - run: pnpm install --frozen-lockfile && pnpm --filter @lanchat/app build
+        working-directory: .previous-release
+      - name: Check upgrade and rollback with three browsers
+        run: E2E_OLD_ROOT=.previous-release node e2e/release-roundtrip.mjs
+        timeout-minutes: 6
       - uses: actions/upload-artifact@v4
         with:
           name: lanchat-${{ github.sha }}

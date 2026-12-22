@@ -6,7 +6,7 @@
 ![Node 26 or newer](https://img.shields.io/badge/node-%E2%89%A5%2026-339933)
 ![macOS and Linux](https://img.shields.io/badge/server-macOS%20%7C%20Linux-lightgrey)
 
-**Private chat for the people on your Wi-Fi. A browser, one small server, no cloud, no accounts.**
+**Chat and share files on trusted Wi-Fi. One small server, no accounts or cloud service required.**
 
 ![A twenty second demo: a group's creator closes her laptop, the others keep chatting, and she catches up when she returns](docs/media/demo.gif)
 
@@ -14,7 +14,7 @@
 
 LAN Chat is for a home, a classroom, a workshop or an office where everyone is on the same network and nobody
 wants their messages on someone else's computer. Run the server on one computer, make a room, and everyone else
-opens a web address. Rooms hold up to 100 people. There are direct messages, groups that keep working when the
+opens a web address. The room limit is 100 people. A full room on real devices remains untested. There are direct messages, groups that keep working when the
 person who made them leaves, files, 24-hour photo statuses, formatted messages with code blocks, two-player
 games, group polls, replies and reactions, and private notes. History stays
 in each person's own browser.
@@ -102,13 +102,16 @@ The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md)
   <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
 </p>
 
-The server only introduces browsers to each other (who is in which room). Messages and files then go **straight from
-device to device** (WebRTC), so the server never sees them and people already connected keep chatting if it stops.
+The server manages rooms and introduces browsers. Messages and files travel **device to device** over WebRTC.
+Connected people can keep chatting if the server stops. Optional link previews share the requested URL with the server
+and website. Optional AI tools send selected content to the configured model.
 There is no cloud, no STUN or TURN server and no account: you join with a name and a room code, and the admin makes
 the rooms with one 6-digit passcode. Groups have no host, so they carry on when the person who made them is away,
 and a returning member is brought up to date by the others.
 
 ## How far to trust it
+
+The [launch checklist](docs/LAUNCH_CHECKLIST.md) covers the unreleased changes. The evidence below is historical.
 
 **Version 0.13.0 works in everything that was tried, but it is not proven ready for production.**
 The planned test on several real devices was not completed. In short:
@@ -347,11 +350,10 @@ upgrade/rollback and known limits.
   numbers. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
-- Link previews: the first link in a message gets a card (title,
-  description, site, small picture). When the server can reach the internet
-  it fetches the page for the sender; otherwise the card shows just the site
-  and link. Receivers never fetch anything, and links in messages open in a
-  new tab. `LINK_PREVIEWS=off` stops the server making any outside request.
+- The first link gets a local card. Rich previews default to off in the next release.
+  If the host sets `LINK_PREVIEWS=on`, the sender can press **Get link preview** to share
+  the URL, including its query, with the server and site. Receiving a card makes no site request.
+  On v0.13.0 set `LINK_PREVIEWS=off` to disable automatic website fetching.
 - Disappearing messages (direct chats): off, 5 minutes, 1 hour, 24 hours or
   7 days, set per chat from the timer button. Both people see a notice when
   it changes. Messages and files are deleted that long after delivery on
@@ -380,8 +382,7 @@ upgrade/rollback and known limits.
 more formal) with a model you choose. It is off until the person who runs the
 server allows a model address with `AI_ORIGINS` (see `docs/OPERATOR_RUNBOOK.md`).
 
-- Your browser calls the model directly; the LAN Chat server never sees a draft,
-  an API key or an answer. Nothing is read until you press the button, and the
+- Your browser calls the model directly. AI requests bypass the LAN Chat server. Nothing is read until you press the button, and the
   result only fills the message box: you decide whether to send it.
 - Settings → AI assist: choose Ollama (on this device) or a cloud model with an
   OpenAI-style API, press Test connection, pick a model. A **Local** or
