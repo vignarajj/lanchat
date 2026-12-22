@@ -7,6 +7,8 @@
   import { isSilent, type AppPayload } from "./app-message.ts";
   import GameCard from "./GameCard.svelte";
   import GamePanel from "./GamePanel.svelte";
+  import PollCard from "./PollCard.svelte";
+  import PollPanel from "./PollPanel.svelte";
   import { onDestroy, tick as rendered, untrack } from "svelte";
   import { earlier, reveal, windowStart } from "./history-window.ts";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
@@ -125,9 +127,11 @@
   } = $props();
 
   let playOpen = $state(false);
+  let pollOpen = $state(false);
   $effect(() => {
     void conversation.id;
     playOpen = false;
+    pollOpen = false;
   });
 
   let groupInfoOpen = $state(false);
@@ -824,6 +828,10 @@
           <div data-mid={message.id} class="mt-3 flex animate-fade justify-center">
             <GameCard invite={message} {messages} me={selfProfileId} nameOf={gameName} disabled={!canWrite} {onapp} />
           </div>
+        {:else if message.app?.t === "poll" && group}
+          <div data-mid={message.id} class="mt-3 flex animate-fade justify-center">
+            <PollCard poll={message} {messages} members={group.members.map((m) => m.profileId)} me={selfProfileId} nameOf={gameName} disabled={!canWrite} {onapp} />
+          </div>
         {:else}
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
           {@const plain = message.sticker !== undefined || bigEmoji > 0}
@@ -1064,6 +1072,9 @@
         {/await}
       {/key}
     {/if}
+    {#if pollOpen && group}
+      <PollPanel {onapp} onclose={() => (pollOpen = false)} />
+    {/if}
     {#if playOpen}
       <GamePanel
         opponents={group
@@ -1164,10 +1175,28 @@
           title="Play a game"
           aria-label="Play a game"
           aria-expanded={playOpen}
-          onclick={() => (playOpen = !playOpen)}
+          onclick={() => {
+            playOpen = !playOpen;
+            pollOpen = false;
+          }}
         >
           <Icon name="game" size={20} />
         </button>
+        {#if group}
+          <button
+            class="icon-btn size-10 rounded-full max-sm:size-11"
+            disabled={!canWrite}
+            title="Start a poll"
+            aria-label="Start a poll"
+            aria-expanded={pollOpen}
+            onclick={() => {
+              pollOpen = !pollOpen;
+              playOpen = false;
+            }}
+          >
+            <Icon name="poll" size={20} />
+          </button>
+        {/if}
         {#if aiOffered}
           <button
             class="icon-btn size-10 rounded-full max-sm:size-11"

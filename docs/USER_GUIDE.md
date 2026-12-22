@@ -145,6 +145,9 @@ other person online.
 
 ## 5. Other things you can do
 
+- **Ask the group (a poll):** in a group, press the poll button under the message
+  box, write a question and 2 to 6 choices. Each member has one vote and can
+  change it until whoever asked closes the poll. Everyone sees who voted for what.
 - **Play a game:** in a chat or group, press the game button under the message box,
   pick the person (in a group) and the game. They press **Accept**, and whoever
   invited moves first. Others in the group can watch. You can leave and come back:
