@@ -70,6 +70,19 @@ function lineGame(name: string, columns: number, rows: number, need: number, pla
 
 export const GAMES: Partial<Record<GameKind, Rules>> = {
   ttt: lineGame("Tic-tac-toe", 3, 3, 3, (board, move) => (move < 9 && board[move] === null ? move : -1), (cell) => cell),
+  // A move is a column; the disc falls to the lowest free place in it.
+  c4: lineGame(
+    "Connect four",
+    7,
+    6,
+    4,
+    (board, column) => {
+      if (column >= 7) return -1;
+      for (let row = 5; row >= 0; row--) if (board[row * 7 + column] === null) return row * 7 + column;
+      return -1;
+    },
+    (cell) => cell % 7,
+  ),
 };
 
 export type GameStatus = "waiting" | "declined" | "cancelled" | "playing" | "won" | "draw" | "resigned";

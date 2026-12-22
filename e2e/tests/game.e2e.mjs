@@ -48,4 +48,20 @@ await run("game", async () => {
   );
   await ben.shot("game-phone");
   check("moves are not lines in the chat", !/Tic-tac-toe move|Tic-tac-toe: accepted/.test(await ana.body()));
+
+  // One move of connect four: the disc falls to the bottom, on the phone-sized page.
+  await ana.press("Play a game");
+  await ana.ev(`(() => { const s = document.querySelector("select"); s.value = [...s.options].find((o) => o.textContent === "Ben").value; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await ana.press("Connect four");
+  await ben.has("Ana invites you");
+  await ben.press("Accept");
+  await ana.until(`[...document.querySelectorAll('[aria-label="Connect four game"] .grid button')].some((b) => !b.disabled)`, "Ana to move");
+  await ana.ev(`document.querySelectorAll('[aria-label="Connect four game"] .grid button')[3].click()`);
+  await ben.until(`document.querySelectorAll('[aria-label="Connect four game"] .grid button')[38]?.getAttribute("aria-label").endsWith("blue")`, "the disc at the bottom");
+  check("a connect four disc falls to the bottom row", true);
+  check(
+    "its columns are big enough to tap on a phone",
+    await ben.ev(`[...document.querySelectorAll('[aria-label="Connect four game"] .grid button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.width >= 44; })`),
+  );
+  await ben.shot("connect-four-phone");
 });

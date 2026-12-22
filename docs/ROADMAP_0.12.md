@@ -178,7 +178,7 @@ Check the tracker. If Phases 1 to 5 are green, Phase 6 may ship. If not, drop **
 | 3 | Polls in groups | | Done | Yes | Yes | Yes | |
 | 4 | Pin chat | | Done | Yes | Yes | Yes | The pin button is in the chat header; the list shows a pin mark |
 | 5 | Notes (separate database) | | Done | Yes | Yes | Yes | |
-| 6 | Connect four | | Not Started | | | | |
+| 6 | Connect four | | Done | Yes | Yes | Yes | |
 | 7 | Release 0.12.0 | | Not Started | | | | |
 
 ## 10. Definition of done

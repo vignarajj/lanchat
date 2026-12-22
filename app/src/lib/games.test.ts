@@ -36,6 +36,31 @@ describe("tic-tac-toe rules", () => {
   });
 });
 
+describe("connect four rules", () => {
+  const c4 = GAMES.c4!;
+  it("drops to the bottom and wins across, up and both diagonals", () => {
+    expect(c4.replay([3])!.board[5 * 7 + 3]).toBe(0);
+    expect(c4.replay([0, 0, 1, 1, 2, 2, 3])!.winner).toBe(0);
+    expect(c4.replay([0, 1, 0, 1, 0, 1, 0])!.winner).toBe(0);
+    expect(c4.replay([0, 1, 1, 2, 2, 3, 2, 3, 3, 6, 3])!.winner).toBe(0);
+    expect(c4.replay([6, 5, 5, 4, 4, 3, 4, 3, 3, 0, 3])!.winner).toBe(0);
+  });
+  it("refuses a full column, a column off the board and a move after a win", () => {
+    expect(c4.replay([0, 0, 0, 0, 0, 0, 0])).toBeNull();
+    expect(c4.replay([7])).toBeNull();
+    expect(c4.replay([0, 1, 0, 1, 0, 1, 0, 1])).toBeNull();
+  });
+  it("draws when the board is full", () => {
+    // Columns filled in an order that never makes four.
+    const order = [0, 1, 2, 3, 4, 5, 6];
+    const moves: number[] = [];
+    for (const [first, second] of [[0, 2], [1, 3], [4, 6]] as const) for (let i = 0; i < 3; i++) moves.push(order[first]!, order[second]!, order[second]!, order[first]!);
+    for (let i = 0; i < 6; i++) moves.push(5);
+    const play = c4.replay(moves);
+    expect(play?.winner).toBe("draw");
+  });
+});
+
 describe("a game in a chat", () => {
   it("waits, is accepted and is won", () => {
     expect(state().status).toBe("waiting");

@@ -58,16 +58,18 @@
     onapp({ t: "game-invite", game: game.kind, to: game.players[1 - seat]! }, `${game.rules.name} invite (update LAN Chat to play)`);
   }
 
-  const mark = (player: 0 | 1 | null) => (player === null ? "" : player === 0 ? "✕" : "◯");
+  const discs = $derived(game?.kind === "c4");
+  const marks = $derived(discs ? (["blue", "red"] as const) : (["✕", "◯"] as const));
+  const mark = (player: 0 | 1 | null) => (player === null ? "" : marks[player]);
 </script>
 
 {#if game}
-  <div class="card w-72 max-w-full bg-surface-1 p-3" role="group" aria-label="{game.rules.name} game">
+  <div class="card max-w-full bg-surface-1 {discs ? 'w-[22rem] p-2' : 'w-72 p-3'}" role="group" aria-label="{game.rules.name} game">
     <p class="text-sm font-semibold">{game.rules.name}</p>
-    <p class="text-xs text-ink-dim">{who(game.players[0])} (✕) and {who(game.players[1])} (◯)</p>
+    <p class="text-xs text-ink-dim">{who(game.players[0])} ({marks[0]}) and {who(game.players[1])} ({marks[1]})</p>
     <p class="mt-1 text-sm {myTurn ? 'font-bold' : ''}" role="status">{status}</p>
     {#if game.status !== "waiting" && game.status !== "declined" && game.status !== "cancelled"}
-      <div class="mt-2 grid gap-1" style="grid-template-columns: repeat({game.rules.columns}, minmax(0, 1fr))">
+      <div class="mt-2 grid {discs ? 'gap-0.5' : 'gap-1'}" style="grid-template-columns: repeat({game.rules.columns}, minmax(0, 1fr))">
         {#each game.play.board as player, cell (cell)}
           <button
             type="button"
@@ -75,7 +77,7 @@
             disabled={!myTurn || disabled || player !== null}
             aria-label="Row {Math.floor(cell / game.rules.columns) + 1}, column {(cell % game.rules.columns) + 1}{player === null ? '' : `, ${mark(player)}`}"
             onclick={() => move(cell)}
-          >{mark(player)}</button>
+          >{#if !discs}{mark(player)}{:else if player !== null}<span class="size-3/4 rounded-full {player === 0 ? 'bg-info' : 'bg-bad'}"></span>{/if}</button>
         {/each}
       </div>
     {/if}
