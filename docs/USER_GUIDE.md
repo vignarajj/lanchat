@@ -219,6 +219,7 @@ room**. Everyone else sees who the admin is.
 | "There is no room with that code" | Check the code. The admin may have deleted the room. |
 | The room is full or closed | The room has no space left, or the admin locked it. |
 | "Can't reach the room server" | People already connected carry on chatting. The app keeps trying and joins again by itself when the server is back; **Try now** tries at once. |
+| "Cannot connect to …" or "No direct link from this device is opening" | Quit the browser completely and open it again. Check it may use the local network (Mac, iPhone, iPad: **Privacy & Security > Local Network**; Windows: allow it through the firewall on private networks). Turn off any VPN and use the same Wi-Fi. |
 | A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |
 
 ### Send a diagnostics file

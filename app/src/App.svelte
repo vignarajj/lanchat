@@ -68,6 +68,7 @@
     room: string;
     peers: PeerInfo[];
     channelStates: Record<string, ChannelState>;
+    stuckLinks: Record<string, true>;
     error: { code: string; message: string } | null;
     taken: string;
     storageWarning: string;
@@ -362,6 +363,7 @@
       room: session.room,
       peers: session.peers,
       channelStates: session.channelStates,
+      stuckLinks: session.stuckLinks,
       error: session.error,
       taken: session.taken,
       storageWarning: session.storageWarning,
@@ -1506,6 +1508,7 @@
                 selfAvatar={profile.avatar}
                 room={view.room}
                 channelStates={view.channelStates}
+                stuckLinks={view.stuckLinks}
                 {profiles}
                 {offline}
                 onmessageoffline={messageOffline}

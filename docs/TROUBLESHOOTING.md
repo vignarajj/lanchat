@@ -29,7 +29,8 @@ show `"ok":true`. Then find what you see below.
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
-| People listed but never connected | Devices cannot reach each other: "client isolation" on the Wi-Fi, a guest network, a VPN, or two separate networks | Turn client isolation off, put everyone on one network, turn VPNs off. Messages go device to device, not through the server. |
+| People listed but never connected, on every device | Devices cannot reach each other: "client isolation" on the Wi-Fi, a guest network, a VPN, or two separate networks | Turn client isolation off, put everyone on one network, turn VPNs off. Messages go device to device, not through the server. |
+| One device connects to nobody while the others connect to each other | That browser is kept off the local network, or has stopped working with it after running for a long time | Quit the browser completely and open it again. Check it under **Privacy & Security > Local Network** (Mac, iPhone, iPad) or allow it through the firewall (Windows). If it still fails, restart the computer. |
 | "Can't reach the room server" banner | Server stopped or the network blinked | People already connected keep chatting. It clears by itself; **Try now** tries at once. |
 | "Waiting for …" under a message | That person is away | Nothing: it goes when they are back. |
 | "Not delivered" to someone on an iPhone | Safari was asleep in the background | Ask them to open the app; send again if it stays. |

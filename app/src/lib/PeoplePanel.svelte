@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { linkTrouble } from "./link-trouble.ts";
   import { PASSCODE_MAX, PASSCODE_MIN, ROOM_NAME_MAX, validPasscode, validRoomName, type PeerInfo } from "@protocol";
   import { untrack } from "svelte";
   import type { ChannelState } from "./peer.ts";
@@ -19,6 +20,7 @@
     selfAvatar = "",
     room,
     channelStates,
+    stuckLinks,
     profiles,
     offline,
     onmessageoffline,
@@ -45,6 +47,7 @@
     selfAvatar?: string;
     room: string;
     channelStates: Record<string, ChannelState>;
+    stuckLinks: Record<string, true>;
     profiles: Record<string, RemotePeer>;
     /** People who have joined this room and are not connected now. */
     offline: KnownPerson[];
@@ -71,6 +74,12 @@
 
   const others = $derived(peers.filter((p) => p.id !== selfId));
   const onlineCount = $derived(others.filter((p) => channelStates[p.id] === "open").length);
+  const trouble = $derived(linkTrouble(others.map((p) => p.id), channelStates, stuckLinks));
+  const troubleNames = $derived(
+    new Intl.ListFormat("en").format(
+      (trouble?.ids ?? []).map((id) => profiles[id]?.nick ?? others.find((p) => p.id === id)?.nick ?? "someone"),
+    ),
+  );
   const isOwner = $derived(roomState.owner !== null && roomState.owner === selfId);
   // On a server with an admin, the room's owner is the admin.
   const ownerWord = $derived(admin.config?.admin ? "Admin" : "Room owner");
@@ -199,6 +208,30 @@
     </span>
   </div>
 
+  {#if trouble}
+    <div class="card mt-5 bg-surface-1 p-4 text-sm" role="status">
+      <p class="font-semibold text-warn">
+        {trouble.side === "here" ? "No direct link from this device is opening" : `Cannot connect to ${troubleNames}`}
+      </p>
+      <p class="mt-1 text-ink-dim">
+        {trouble.side === "here"
+          ? "The cause is most likely on this device. Try these here:"
+          : trouble.side === "there"
+            ? "Your other links work, so the cause is most likely on their side. Ask them to try these:"
+            : "The cause could be on this device or theirs. Try these on both:"}
+      </p>
+      <ol class="mt-2 list-decimal space-y-1 pl-5">
+        <li>Quit the browser completely, then open it again.</li>
+        <li>
+          Let the browser use the local network. On a Mac, iPhone or iPad: Privacy &amp; Security, then Local Network. On
+          Windows: allow it through the firewall on private networks.
+        </li>
+        <li>Turn off any VPN and use the same Wi-Fi. Guest Wi-Fi often keeps devices apart.</li>
+      </ol>
+      <p class="mt-2 text-xs text-ink-dim">LAN Chat keeps trying by itself.</p>
+    </div>
+  {/if}
+
   <ul class="card mt-5 divide-y divide-line overflow-hidden bg-surface-1">
     <li class="flex items-center gap-3 px-4 py-3">
       <span class="relative">
@@ -220,6 +253,7 @@
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}
       {@const ready = !!profile && state === "open"}
+      {@const stuck = !!trouble?.ids.includes(peer.id)}
       <li
         class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3 {dropOn === peer.id ? 'bg-surface-2' : ''}"
         ondragover={(event) => dragOver(event, peer.id, ready)}
@@ -243,8 +277,8 @@
               <span class="shrink-0 text-ink-dim" title={ownerWord} aria-label={ownerWord}><Icon name="crown" size={14} /></span>
             {/if}
           </span>
-          <span class="block text-xs {state === 'open' ? 'text-good' : state === 'failed' ? 'text-bad' : state === 'unstable' ? 'text-warn' : 'text-ink-dim'}">
-            {state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
+          <span class="block text-xs {state === 'open' ? 'text-good' : stuck || state === 'unstable' ? 'text-warn' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
+            {state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : stuck ? "Cannot connect yet, still trying" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
         </span>
         <button

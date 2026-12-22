@@ -3,6 +3,7 @@
 // rules stay in the headless modules.
 
 import { checkPersistence, dismissNotice, shouldShowNotice } from "./storage-persistence.ts";
+import { LINK_STUCK_MS } from "./link-trouble.ts";
 import { SignalingClient, type SignalingState } from "./signaling.ts";
 import { didCreate } from "./recent-rooms.ts";
 import {
@@ -168,6 +169,9 @@ export class LanChatSession {
   /** Pending re-creation of pairs whose connection failed, by peer id. */
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly restartAttempts = new Map<string, number>();
+  private readonly stuckTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** People whose direct link has not opened for a while, so the screen can say what to try. */
+  stuckLinks: Record<string, true> = {};
   private readonly pcFactory: ((config: RTCConfiguration) => RTCPeerConnection) | undefined;
   private readonly events: SessionEvents;
   private readonly openDbOptions: OpenDbOptions;
@@ -367,6 +371,7 @@ export class LanChatSession {
       // keep talking to a tab that is no longer there.
       for (const [id, pair] of [...this.pairs]) this.dropPair(id, pair);
       this.channelStates = {};
+      for (const id of [...this.stuckTimers.keys(), ...Object.keys(this.stuckLinks)]) this.clearStuck(id);
       this.phase = "dead";
       this.stateDetail = message;
       this.emit();
@@ -776,6 +781,9 @@ export class LanChatSession {
     for (const id of [...this.restartTimers.keys()]) {
       if (!roster.some((p) => p.id === id)) this.clearRestart(id);
     }
+    for (const id of [...this.stuckTimers.keys(), ...Object.keys(this.stuckLinks)]) {
+      if (!roster.some((p) => p.id === id)) this.clearStuck(id);
+    }
     for (const peer of roster) {
       if (peer.id === this.self.id || this.pairs.has(peer.id)) continue;
       // The higher id offers; the lower id answers (see politeSide).
@@ -868,6 +876,7 @@ export class LanChatSession {
         onOpen: (id, channel) => {
           if (this.pairs.get(id) !== pair) return;
           this.restartAttempts.delete(id);
+          this.clearStuck(id);
           channel.bufferedAmountLowThreshold = 256 * 1024;
           this.messenger?.announce(id);
           this.moveReceiver?.handlePeerOpen(id);
@@ -917,7 +926,35 @@ export class LanChatSession {
       pair.offer();
       this.watchOpening(peerId, pair);
     }
+    this.watchStuck(peerId);
     return pair;
+  }
+
+  /** Counts from the first attempt: rebuilding the pair does not start the wait again. */
+  private watchStuck(peerId: string): void {
+    if (this.stuckTimers.has(peerId) || this.stuckLinks[peerId]) return;
+    this.stuckTimers.set(
+      peerId,
+      setTimeout(() => {
+        this.stuckTimers.delete(peerId);
+        const state = this.channelStates[peerId];
+        if (state === "open" || state === "unstable" || !this.peers.some((p) => p.id === peerId)) return;
+        // While the server is away the banner says so; look again when it is back.
+        if (this.phase !== "online") return this.watchStuck(peerId);
+        note("link:stuck");
+        this.stuckLinks = { ...this.stuckLinks, [peerId]: true };
+        this.emit();
+      }, LINK_STUCK_MS),
+    );
+  }
+
+  private clearStuck(peerId: string): void {
+    const timer = this.stuckTimers.get(peerId);
+    if (timer) clearTimeout(timer);
+    this.stuckTimers.delete(peerId);
+    if (!this.stuckLinks[peerId]) return;
+    const { [peerId]: _gone, ...rest } = this.stuckLinks;
+    this.stuckLinks = rest;
   }
 
   /**
@@ -1061,6 +1098,7 @@ export class LanChatSession {
     this.joinRequests = [];
     this.peers = [];
     this.channelStates = {};
+    for (const id of [...this.stuckTimers.keys(), ...Object.keys(this.stuckLinks)]) this.clearStuck(id);
     this.sigOf = new Map();
     this.keyOf = new Map();
     this.ownerSig = null;

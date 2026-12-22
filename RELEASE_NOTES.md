@@ -26,6 +26,15 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
+## Not yet released
+
+- **Help when someone cannot be reached.** If a direct link has not opened after 20 seconds, People now says who it
+  is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
+  network, turn off a VPN. Before, it said "Connecting…" with no end.
+- Your own name is no longer listed as an offline person after you join from another browser.
+
+Not tried: the advice on Windows and Android.
+
 ## 0.13.0
 
 No change to the signaling protocol (still version 3), the chat data (still schema 6) or the dependencies.
