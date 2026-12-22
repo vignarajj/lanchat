@@ -190,6 +190,17 @@ paragraph breaks, lists, quotes, code, one heading size and links survive; the
 only attributes are `href` (`http`, `https` or `mailto`) and `data-align`
 (`center` or `right`). No images, styles, classes or scripts.
 
+## Games and polls (`app`)
+
+`app` is optional on `msg` and `group-msg` (0.12): a game invite, reply, move or
+end, or a poll, vote or poll close (shapes in `app/src/lib/app-message.ts`), at
+most 4 KiB. It is queued, acknowledged and caught up like any message; apps that
+do not know it show `text`. A bad `app` is dropped and the message kept. It never
+travels on a sticker, a timer notice or a long message in pieces, and carries no
+`ttl`: games and polls are not offered where a disappearing timer is on. Invites
+and polls show in the chat; every other step is silent (no line, preview, unread,
+sound or search result).
+
 ## Link cards
 
 `link` is optional on `msg` and `group-msg` and is validated on receipt; a

@@ -822,3 +822,20 @@ describe("GroupManager against a member who misbehaves", () => {
   });
 });
 
+
+describe("app messages in a group", () => {
+  it("reach a member who was away, without unread, preview or sound", async () => {
+    const { peers, setOffline } = mesh(3);
+    const group = await peers[0]!.groups.createGroup("Play", ["profile-1", "profile-2"]);
+    await waitFor(() => peers[2]!.groups.getGroup(group.id) !== undefined);
+    const before = { ...peers[2]!.groups.getGroup(group.id)! };
+    setOffline(2, true);
+    const sent = await peers[0]!.groups.sendText(group.id, "Vote", { app: { t: "vote", p: "p1", c: 1 } });
+    setOffline(2, false);
+    peers[0]!.groups.handlePeerOpen("profile-2");
+    await waitFor(() => peers[2]!.groups.getMessages(group.id).some((m) => m.id === sent.id));
+    expect(peers[2]!.groups.getMessages(group.id).find((m) => m.id === sent.id)?.app).toEqual({ t: "vote", p: "p1", c: 1 });
+    expect(peers[2]!.groups.getGroup(group.id)?.unread).toBe(before.unread);
+    expect(peers[2]!.groups.getGroup(group.id)?.lastPreview).toBe(before.lastPreview);
+  });
+});

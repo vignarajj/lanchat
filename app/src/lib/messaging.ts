@@ -45,6 +45,7 @@ import {
   type HelloFrame,
   type MessageFrame,
 } from "./wire.ts";
+import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
 
 export interface MessageTransport {
   isOpen(peerId: string): boolean;
@@ -283,9 +284,11 @@ export class Messenger {
   async sendText(
     conversationId: string,
     text: string,
-    options: { sticker?: Sticker; link?: LinkCard; rich?: string } = {},
+    options: { sticker?: Sticker; link?: LinkCard; rich?: string; app?: AppPayload } = {},
   ): Promise<MessageRecord> {
     let { sticker, link, rich } = options;
+    const app = options.app === undefined ? undefined : parseApp(options.app);
+    if (app === null) throw new Error("invalid app message");
     const conversation = this.conversations.get(conversationId);
     if (!conversation) throw new Error("unknown conversation");
     if (sticker !== undefined) {
@@ -311,6 +314,7 @@ export class Messenger {
 
     const now = this.now();
     const ttl = validTtl(conversation.disappearAfter) ? conversation.disappearAfter : undefined;
+    if (app && ttl) throw new Error("Turn off disappearing messages to play or poll here.");
     const message: MessageRecord = {
       id: randomId(),
       conversationId,
@@ -324,13 +328,11 @@ export class Messenger {
       ...(link ? { link } : {}),
       ...(rich ? { rich } : {}),
       ...(ttl ? { ttl } : {}),
+      ...(app ? { app } : {}),
     };
-    const updatedConversation: Conversation = {
-      ...conversation,
-      updatedAt: now,
-      lastMessageAt: now,
-      lastPreview: preview(text, sticker),
-    };
+    const updatedConversation: Conversation = isSilent(message)
+      ? conversation
+      : { ...conversation, updatedAt: now, lastMessageAt: now, lastPreview: preview(text, sticker) };
     return this.dispatch(conversationId, message, updatedConversation);
   }
 
@@ -449,6 +451,7 @@ export class Messenger {
       ...(message.rich ? { rich: message.rich } : {}),
       ...(message.ttl ? { ttl: message.ttl } : {}),
       ...(message.timer !== undefined ? { timer: message.timer, timerVersion: message.timerVersion } : {}),
+      ...(message.app ? { app: message.app } : {}),
     };
     // A long message goes in pieces; the first carries the extras, the rest only what identifies it.
     const frames = pieceFrames(frame, ({ rich: _r, link: _l, ttl: _t, ...plain }) => plain);
@@ -493,7 +496,7 @@ export class Messenger {
   private async refreshPreview(conversationId: string): Promise<void> {
     const conversation = this.conversations.get(conversationId);
     if (!conversation) return;
-    const last = (this.messages.get(conversationId) ?? []).filter((m) => !m.expired).sort(byMessageOrder).at(-1);
+    const last = (this.messages.get(conversationId) ?? []).filter((m) => !m.expired && !isSilent(m)).sort(byMessageOrder).at(-1);
     const lastPreview = last ? previewOf(last) : "";
     if (conversation.lastPreview === lastPreview) return;
     this.conversations.set(conversationId, { ...conversation, lastPreview });
@@ -795,7 +798,10 @@ export class Messenger {
     const now = this.now();
     const existing = this.conversations.get(conversationId);
     const active = this.active === conversationId;
-    const conversation: Conversation = existing
+    const silent = isSilent(frame);
+    const conversation: Conversation = existing && silent
+      ? { ...existing, nick: peer.nick, avatar: peer.avatar, room: this.room }
+      : existing
       ? {
           ...existing,
           nick: peer.nick,
@@ -815,8 +821,8 @@ export class Messenger {
           createdAt: now,
           updatedAt: now,
           lastMessageAt: now,
-          lastPreview: preview(frame.text, frame.sticker),
-          unread: active ? 0 : 1,
+          lastPreview: silent ? "" : preview(frame.text, frame.sticker),
+          unread: active || silent ? 0 : 1,
           draft: "",
         };
     const message: MessageRecord = {
@@ -834,6 +840,7 @@ export class Messenger {
       ...(frame.rich ? { rich: frame.rich } : {}),
       // The countdown starts now, at delivery.
       ...(frame.ttl ? { ttl: frame.ttl, expiresAt: now + frame.ttl } : {}),
+      ...(frame.app ? { app: frame.app } : {}),
     };
     try {
       // Durable write first; acknowledgment only after it succeeds.

@@ -380,3 +380,21 @@ describe("the hello exchange", () => {
     expect(sent.A.filter((k) => k === "hello").length).toBeGreaterThan(before);
   });
 });
+
+describe("app messages in a direct chat", () => {
+  it("arrive, and a step leaves no preview or unread", async () => {
+    const h = await harness();
+    await h.a.sendText(h.convA, "Tic-tac-toe move", { app: { t: "game-move", g: "g1", m: [4] } });
+    await waitFor(() => h.b.getMessages(h.convB).length === 1);
+    expect(h.b.getMessages(h.convB)[0]?.app).toEqual({ t: "game-move", g: "g1", m: [4] });
+    const chat = (await h.sb.listConversations()).find((c) => c.id === h.convB);
+    expect(chat?.unread).toBe(0);
+    expect(chat?.lastPreview).toBe("");
+  });
+
+  it("are refused where a disappearing timer is on", async () => {
+    const h = await harness();
+    await h.a.setTimer(h.convA, 24 * 60 * 60 * 1000);
+    await expect(h.a.sendText(h.convA, "Poll", { app: { t: "poll-close", p: "x" } })).rejects.toThrow("disappearing");
+  });
+});

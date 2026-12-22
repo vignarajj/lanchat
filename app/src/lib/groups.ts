@@ -38,6 +38,7 @@ import {
   type GroupTypingFrame,
   type GroupFrame,
 } from "./wire.ts";
+import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
 
 export interface GroupTransport {
   isOpen(peerId: string): boolean;
@@ -437,9 +438,11 @@ export class GroupManager {
   async sendText(
     groupId: string,
     text: string,
-    options: { sticker?: Sticker; link?: LinkCard; rich?: string } = {},
+    options: { sticker?: Sticker; link?: LinkCard; rich?: string; app?: AppPayload } = {},
   ): Promise<MessageRecord> {
     let { sticker, link, rich } = options;
+    const app = options.app === undefined ? undefined : parseApp(options.app);
+    if (app === null) throw new Error("invalid app message");
     const group = this.groups.get(groupId);
     if (!group || group.state === "left") throw new Error("unknown group");
     if (group.state !== "active") throw new Error("group is unavailable");
@@ -475,9 +478,12 @@ export class GroupManager {
       ...(sticker ? { sticker } : {}),
       ...(link ? { link } : {}),
       ...(rich ? { rich } : {}),
+      ...(app ? { app } : {}),
     };
-    group.lastMessageAt = now;
-    group.lastPreview = preview(text, sticker);
+    if (!isSilent(message)) {
+      group.lastMessageAt = now;
+      group.lastPreview = preview(text, sticker);
+    }
     this.upsertMessage(message);
     await this.saveMessage(message, group);
     this.deliver(group, message);
@@ -501,6 +507,7 @@ export class GroupManager {
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
       ...(message.rich ? { rich: message.rich } : {}),
+      ...(message.app ? { app: message.app } : {}),
     };
   }
 
@@ -692,20 +699,24 @@ export class GroupManager {
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
       ...(frame.link ? { link: frame.link } : {}),
       ...(frame.rich ? { rich: frame.rich } : {}),
+      ...(frame.app ? { app: frame.app } : {}),
     };
     // A counter every member moves forward, so what a person writes next is after what they saw.
     group.relaySeq = Math.max(group.relaySeq, frame.relaySeq);
-    if (ts >= group.lastMessageAt) {
-      group.lastMessageAt = ts;
-      group.lastPreview = preview(frame.text, frame.sticker);
+    const silent = isSilent(message);
+    if (!silent) {
+      if (ts >= group.lastMessageAt) {
+        group.lastMessageAt = ts;
+        group.lastPreview = preview(frame.text, frame.sticker);
+      }
+      group.unread = this.active === group.id ? 0 : group.unread + 1;
     }
-    group.unread = this.active === group.id ? 0 : group.unread + 1;
     this.upsertMessage(message);
     void this.saveMessage(message, group).then((ok) => {
       if (!ok) return;
       this.sendAck(group, message);
       // Only what was just written makes a sound; a late one is simply there.
-      if (now - ts < 30_000) this.events.onMessage?.(message, group);
+      if (!silent && now - ts < 30_000) this.events.onMessage?.(message, group);
       this.emitChange();
     });
   }

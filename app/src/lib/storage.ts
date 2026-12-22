@@ -1,6 +1,7 @@
 // Storage contracts shared by the IndexedDB implementation, the in-memory
 // test implementation, and the messaging/file state machines.
 
+import type { AppPayload } from "./app-message.ts";
 import type { LinkCard, Sticker } from "./wire.ts";
 
 /**
@@ -71,6 +72,8 @@ export interface MessageRecord {
   /** Timer notice: the chat's timer was set to this (0 = off). */
   timer?: number;
   timerVersion?: number;
+  /** A game or poll step (0.12, app-message.ts). */
+  app?: AppPayload;
 }
 
 /** A custom sticker the person made from a photo (0.5). */

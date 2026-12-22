@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { isSilent } from "./app-message.ts";
   import { onDestroy, tick as rendered, untrack } from "svelte";
   import { earlier, reveal, windowStart } from "./history-window.ts";
   import type { Conversation, CustomSticker, FileRecord, GroupRecord, MessageRecord } from "./storage.ts";
@@ -243,7 +244,7 @@
 
   const items = $derived<Item[]>(
     [
-      ...messages.map((message) => ({ kind: "msg" as const, key: message.id, ts: message.ts, message })),
+      ...messages.filter((m) => !isSilent(m)).map((message) => ({ kind: "msg" as const, key: message.id, ts: message.ts, message })),
       ...files.map((file) => ({ kind: "file" as const, key: file.id, ts: file.createdAt, file })),
       // Stable sort on time only: ties keep the incoming order, and messages
       // arrive already in sender sequence (byMessageOrder). Breaking ties by

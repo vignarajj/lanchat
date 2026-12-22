@@ -4,6 +4,7 @@
 // the room session, conversation, sender profile and message/transfer id.
 // Text is plain text; file bytes use a binary chunk frame with a JSON header.
 
+import { parseApp, type AppPayload } from "./app-message.ts";
 import { safeAvatar } from "./profile.ts";
 
 export const PAYLOAD_VERSION = 1;
@@ -213,6 +214,8 @@ export interface MessageFrame extends EnvelopeBase {
   timer?: number;
   /** Version of the timer setting; the higher one wins, ties by sender id. */
   timerVersion?: number;
+  /** A game or poll (app-message.ts). Optional: older apps show the text. */
+  app?: AppPayload;
 }
 
 export interface AckFrame extends EnvelopeBase {
@@ -336,6 +339,7 @@ export interface GroupMessageFrame extends GroupFrameBase {
   link?: LinkCard;
   rich?: string;
   part?: { i: number; n: number };
+  app?: AppPayload;
 }
 
 export interface GroupAckFrame extends GroupFrameBase {
@@ -630,6 +634,16 @@ function optionalSticker(o: Record<string, unknown>): Sticker | undefined | null
   return parseSticker(o.sticker);
 }
 
+/** A bad `app` field costs the field, not the message. */
+function cleanApp(frame: { app?: unknown; ttl?: number }, plain: boolean): void {
+  if (frame.app === undefined) return;
+  const app = plain ? parseApp(frame.app) : null;
+  if (app) {
+    frame.app = app;
+    delete frame.ttl;
+  } else delete frame.app;
+}
+
 /** undefined: no card; null: a card that fails validation. */
 function optionalLink(o: Record<string, unknown>): LinkCard | undefined | null {
   if (o.link === undefined) return undefined;
@@ -689,6 +703,7 @@ export function decodeFrame(data: string): Frame | null {
       else delete frame.link;
       // Bad formatting costs the formatting, not the message.
       if (frame.rich !== undefined && (!validRich(frame.rich) || sticker || notice)) delete frame.rich;
+      cleanApp(frame, !sticker && !notice && !part);
       return frame;
     }
     case "ack":
@@ -796,6 +811,7 @@ export function decodeFrame(data: string): Frame | null {
         if (link) frame.link = link;
         else delete frame.link;
         if (frame.rich !== undefined && (!validRich(frame.rich) || sticker)) delete frame.rich;
+        cleanApp(frame, !sticker && !part);
         return frame;
       }
     case "group-ack":

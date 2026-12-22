@@ -1,5 +1,6 @@
 // Search over the messages already in memory. Nothing leaves the device.
 
+import { isSilent } from "./app-message.ts";
 import { parseCode } from "./code.ts";
 import type { MessageRecord } from "./storage.ts";
 
@@ -34,7 +35,7 @@ export function searchMessages(chats: Iterable<{ id: string; messages: MessageRe
   const hits: SearchHit[] = [];
   for (const chat of chats) {
     for (const message of chat.messages) {
-      if (message.expired || message.system || message.sticker || message.timer !== undefined) continue;
+      if (message.expired || message.system || message.sticker || message.timer !== undefined || isSilent(message)) continue;
       // A query that includes the marks is still found, in the text as written.
       let text = message.text.includes("`") ? unmarked(message.text) : message.text;
       let found = pattern.exec(text);

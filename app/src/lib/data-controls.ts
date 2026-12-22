@@ -2,6 +2,7 @@
 // Clearing cancels in-flight transfers first, then removes local records.
 // Profile and theme live outside IndexedDB and are deliberately preserved.
 
+import { isSilent } from "./app-message.ts";
 import type { FileTransferManager } from "./files.ts";
 import type { GroupFileManager } from "./group-files.ts";
 import type { GroupManager } from "./groups.ts";
@@ -25,7 +26,7 @@ export class DataControls {
     const data = await this.storage.exportData(scope);
     // The chat list preview is kept on the chat itself, so it can still hold the
     // words of a disappearing message. Take it from what is exported instead.
-    const last = new Map(data.messages.map((message) => [message.conversationId, message]));
+    const last = new Map(data.messages.filter((m) => !isSilent(m)).map((message) => [message.conversationId, message]));
     const conversations = data.conversations.map((conversation) => {
       const message = last.get(conversation.id);
       return { ...conversation, lastPreview: message ? previewOf(message) : "" };
