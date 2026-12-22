@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppPayload } from "./app-message.ts";
-import { GAMES, gameState, stepNotice } from "./games.ts";
+import { GAMES, gameState, stepNotice, ownStepPreview, invitePreview } from "./games.ts";
 import type { MessageRecord } from "./storage.ts";
 
 let counter = 0;
@@ -92,5 +92,17 @@ describe("a game in a chat", () => {
     expect(stepNotice([start], step, "ben")).toBe("Your turn in Tic-tac-toe");
     expect(stepNotice([start], step, "cat")).toBeNull();
     expect(stepNotice([start, step], step, "ben")).toBeNull();
+  });
+  it("names an invite in the chat list without the text meant for old versions", () => {
+    expect(invitePreview(invite().app)).toBe("Tic-tac-toe invite");
+    expect(invitePreview(undefined)).toBeNull();
+  });
+  it("replaces a stale \"Your turn\" after my own step, and only that line", () => {
+    const start = invite();
+    const step = move("ann", [4]);
+    const quit = msg("ann", { t: "game-end", g: "g", how: "resign" });
+    expect(ownStepPreview("Your turn in Tic-tac-toe", [start], step, "ann")).toBe("Tic-tac-toe: their turn");
+    expect(ownStepPreview("Tic-tac-toe: their turn", [start, step], quit, "ann")).toBe("Tic-tac-toe is over");
+    expect(ownStepPreview("see you at noon", [start], step, "ann")).toBeNull();
   });
 });

@@ -136,8 +136,10 @@
 
   let playOpen = $state(false);
   let pollOpen = $state(false);
+  // By id: the chat's record is a new object after every message, which must not close what is being filled in.
+  const chatId = $derived(conversation.id);
   $effect(() => {
-    void conversation.id;
+    void chatId;
     playOpen = false;
     pollOpen = false;
   });
@@ -349,7 +351,7 @@
     // Opening a chat should let you type straight away. Only on devices with
     // a precise pointer: on touch screens this would pop the keyboard over
     // the history the user opened the chat to read.
-    void conversation.id;
+    void chatId;
     const el = composer;
     if (!el || typeof matchMedia === "undefined" || !matchMedia("(pointer: fine)").matches) return;
     queueMicrotask(() => el.focus());

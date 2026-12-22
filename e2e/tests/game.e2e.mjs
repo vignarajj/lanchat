@@ -16,6 +16,7 @@ await run("game", async () => {
   await ana.ev(`(() => { const s = document.querySelector("select"); s.value = [...s.options].find((o) => o.textContent === "Ben").value; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await ana.press("Tic-tac-toe");
   check("the invited person sees the invite", await ben.gets("Ana invites you"));
+  check("the chat list does not show the text meant for old versions", !/update LAN Chat/.test(await ben.body()));
   await ben.press("Accept");
   check("the maker moves first", await ana.gets("Your turn"));
 
@@ -47,6 +48,7 @@ await run("game", async () => {
     await ben.ev(`(() => { const c = [...document.querySelectorAll('[aria-label="Tic-tac-toe game"] .grid button')]; return c.length === 9 && c.every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.width >= 44; }); })()`),
   );
   await ben.shot("game-phone");
+  check("the chat list does not still say it is the winner's turn", !(await ana.body()).includes("Your turn in Tic-tac-toe"));
   check("moves are not lines in the chat", !/Tic-tac-toe move|Tic-tac-toe: accepted/.test(await ana.body()));
 
   // One move of connect four: the disc falls to the bottom, on the phone-sized page.

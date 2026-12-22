@@ -36,6 +36,7 @@ No change to the signaling protocol (still version 3), the chat data (still sche
   their own database; **Export notes** saves them and **Clear all history** removes them.
 - **Pin a chat or group** to the top of the list (up to five).
 - Games and polls are not offered where a disappearing timer is on.
+- Fixed: on a computer, a message arriving no longer moves the cursor back to the message box.
 
 **Upgrading:** replace the program and restart. Nothing stored is converted. People on an older version (or after
 a rollback to 0.11.3) see game moves, invites and votes as short text messages; notes stay where they are, unseen

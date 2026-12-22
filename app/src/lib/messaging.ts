@@ -46,7 +46,7 @@ import {
   type MessageFrame,
 } from "./wire.ts";
 import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
-import { stepNotice } from "./games.ts";
+import { invitePreview, ownStepPreview, stepNotice } from "./games.ts";
 
 export interface MessageTransport {
   isOpen(peerId: string): boolean;
@@ -102,7 +102,7 @@ export function timerNoticeText(timer: number): string {
 export function previewOf(message: MessageRecord): string {
   if (message.expired) return "";
   if (message.timer !== undefined) return timerNoticeText(message.timer);
-  return preview(message.text, message.sticker);
+  return invitePreview(message.app) ?? preview(message.text, message.sticker);
 }
 
 /** Longest single setTimeout delay. */
@@ -339,9 +339,10 @@ export class Messenger {
       ...(ttl ? { ttl } : {}),
       ...(app ? { app } : {}),
     };
+    const own = isSilent(message) ? ownStepPreview(conversation.lastPreview, this.messages.get(conversationId) ?? [], message, this.profile.id) : null;
     const updatedConversation: Conversation = isSilent(message)
-      ? conversation
-      : { ...conversation, updatedAt: now, lastMessageAt: now, lastPreview: preview(text, sticker) };
+      ? own ? { ...conversation, lastPreview: own } : conversation
+      : { ...conversation, updatedAt: now, lastMessageAt: now, lastPreview: invitePreview(app) ?? preview(text, sticker) };
     return this.dispatch(conversationId, message, updatedConversation);
   }
 
@@ -818,7 +819,7 @@ export class Messenger {
           room: this.room,
           updatedAt: now,
           lastMessageAt: now,
-          lastPreview: preview(frame.text, frame.sticker),
+          lastPreview: invitePreview(frame.app) ?? preview(frame.text, frame.sticker),
           unread: active ? 0 : existing.unread + 1,
         }
       : {
@@ -830,7 +831,7 @@ export class Messenger {
           createdAt: now,
           updatedAt: now,
           lastMessageAt: now,
-          lastPreview: silent ? "" : preview(frame.text, frame.sticker),
+          lastPreview: silent ? "" : invitePreview(frame.app) ?? preview(frame.text, frame.sticker),
           unread: active || silent ? 0 : 1,
           draft: "",
         };

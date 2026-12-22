@@ -27,6 +27,11 @@ await run("poll", async () => {
   await fill("Question", "Lunch at?");
   await fill("Choice 1", "Twelve");
   await fill("Choice 2", "One");
+  await ana.ev(`document.querySelector('[aria-label="Choice 2"]').focus()`);
+  await ben.say("while you type");
+  await ana.has("while you type");
+  check("a message arriving does not close the poll being written", await ana.ev(`document.querySelector('[aria-label="Choice 2"]')?.value === "One"`));
+  check("and does not take the cursor away", await ana.ev(`document.activeElement?.getAttribute("aria-label") === "Choice 2"`));
   await ana.press("Send poll");
   await ben.has("Lunch at?");
   await choose(ana, "Twelve");

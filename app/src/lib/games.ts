@@ -160,3 +160,24 @@ export function stepNotice(messages: readonly MessageRecord[], step: MessageReco
   if (after.status === "declined") return `${name}: invite declined`;
   return after.status === "cancelled" ? `${name}: invite withdrawn` : `${name} is over`;
 }
+
+/** The chat-list line for an invite. Its message text is written for versions that cannot show the game. */
+export function invitePreview(app: MessageRecord["app"]): string | null {
+  return app?.t === "game-invite" ? `${GAMES[app.game]?.name ?? "Game"} invite` : null;
+}
+
+/**
+ * The chat-list line after a step of my own, or null to leave it. Only a line that was about this game is
+ * changed, so my winning move or resignation does not leave "Your turn" behind.
+ */
+export function ownStepPreview(current: string, messages: readonly MessageRecord[], step: MessageRecord, me: string): string | null {
+  const app = step.app;
+  if (!app || !("g" in app)) return null;
+  const invite = messages.find((m) => m.id === app.g);
+  const after = invite ? gameState(invite, [...messages, step]) : null;
+  if (!after) return null;
+  const name = after.rules.name;
+  if (current !== `Your turn in ${name}` && current !== `${name}: their turn`) return null;
+  if (after.status === "playing") return after.players[after.turn] === me ? null : `${name}: their turn`;
+  return `${name} is over`;
+}

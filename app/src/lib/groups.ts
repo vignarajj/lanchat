@@ -39,7 +39,7 @@ import {
   type GroupFrame,
 } from "./wire.ts";
 import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
-import { stepNotice } from "./games.ts";
+import { invitePreview, ownStepPreview, stepNotice } from "./games.ts";
 
 export interface GroupTransport {
   isOpen(peerId: string): boolean;
@@ -484,7 +484,9 @@ export class GroupManager {
     };
     if (!isSilent(message)) {
       group.lastMessageAt = now;
-      group.lastPreview = preview(text, sticker);
+      group.lastPreview = invitePreview(app) ?? preview(text, sticker);
+    } else {
+      group.lastPreview = ownStepPreview(group.lastPreview, this.messages.get(group.id) ?? [], message, this.profile.id) ?? group.lastPreview;
     }
     this.upsertMessage(message);
     await this.saveMessage(message, group);
@@ -715,7 +717,7 @@ export class GroupManager {
     if (!silent) {
       if (ts >= group.lastMessageAt) {
         group.lastMessageAt = ts;
-        group.lastPreview = preview(frame.text, frame.sticker);
+        group.lastPreview = invitePreview(frame.app) ?? preview(frame.text, frame.sticker);
       }
       group.unread = this.active === group.id ? 0 : group.unread + 1;
     }
