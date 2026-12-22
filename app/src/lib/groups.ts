@@ -38,7 +38,7 @@ import {
   type GroupTypingFrame,
   type GroupFrame,
 } from "./wire.ts";
-import { isSilent, parseApp, type AppPayload } from "./app-message.ts";
+import { isSilent, parseApp, reactionText, type AppPayload } from "./app-message.ts";
 import { invitePreview, ownStepPreview, stepNotice } from "./games.ts";
 
 export interface GroupTransport {
@@ -102,6 +102,9 @@ export class GroupManager {
 
   private groups = new Map<string, GroupRecord>();
   private messages = new Map<string, MessageRecord[]>();
+  // Reserve IDs and sequence numbers immediately. Reconnects and relays must
+  // never treat an unfinished IndexedDB transaction as proof of delivery.
+  private readonly persisting = new Set<MessageRecord>();
   private active: string | null = null;
   private typingTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
   private typingSentAt = new Map<string, number>();
@@ -145,7 +148,7 @@ export class GroupManager {
   }
 
   getMessages(groupId: string): MessageRecord[] {
-    return [...(this.messages.get(groupId) ?? [])].sort(byMessageOrder);
+    return (this.messages.get(groupId) ?? []).filter((m) => !this.persisting.has(m)).sort(byMessageOrder);
   }
 
   isHost(groupId: string): boolean {
@@ -176,6 +179,31 @@ export class GroupManager {
       this.events.onStorageError?.("saveGroupMessage", error);
       return false;
     }
+  }
+
+  private async storeChatMessage(
+    message: MessageRecord,
+    group: GroupRecord,
+    previous: Pick<GroupRecord, "lastMessageAt" | "lastPreview" | "unread">,
+  ): Promise<boolean> {
+    const { lastMessageAt, lastPreview, unread } = group;
+    this.persisting.add(message);
+    this.upsertMessage(message);
+    const saved = await this.saveMessage(message, group);
+    this.persisting.delete(message);
+    if (this.groups.get(group.id) !== group) return false;
+    if (saved) return true;
+
+    const list = this.messages.get(group.id);
+    if (list) this.messages.set(group.id, list.filter((m) => m !== message));
+    // Preserve later arrivals or a read that happened while storage was busy.
+    if (group.lastMessageAt === lastMessageAt && group.lastPreview === lastPreview) {
+      group.lastMessageAt = previous.lastMessageAt;
+      group.lastPreview = previous.lastPreview;
+    }
+    if (unread > previous.unread) group.unread = Math.max(0, group.unread - (unread - previous.unread));
+    this.emitChange();
+    return false;
   }
 
   private upsertMessage(message: MessageRecord): void {
@@ -463,6 +491,7 @@ export class GroupManager {
     }
     if (!validMessageText(text)) throw new Error("That message is too big to send.");
     if (rich !== undefined && !validRich(rich)) throw new Error("message formatting is too large");
+    if (app?.t === "react") text = reactionText(app.e);
     const now = this.now();
     group.relaySeq += 1;
     const message: MessageRecord = {
@@ -482,14 +511,16 @@ export class GroupManager {
       ...(rich ? { rich } : {}),
       ...(app ? { app } : {}),
     };
+    const previous = { lastMessageAt: group.lastMessageAt, lastPreview: group.lastPreview, unread: group.unread };
     if (!isSilent(message)) {
       group.lastMessageAt = now;
       group.lastPreview = invitePreview(app) ?? preview(text, sticker);
     } else {
       group.lastPreview = ownStepPreview(group.lastPreview, this.messages.get(group.id) ?? [], message, this.profile.id) ?? group.lastPreview;
     }
-    this.upsertMessage(message);
-    await this.saveMessage(message, group);
+    if (!(await this.storeChatMessage(message, group, previous))) {
+      throw new Error("Couldn’t save the group message. Check device storage and try again.");
+    }
     this.deliver(group, message);
     this.emitChange();
     return message;
@@ -507,7 +538,7 @@ export class GroupManager {
       ts: message.ts,
       seq: message.seq,
       relaySeq: message.relaySeq ?? 0,
-      text: message.text,
+      text: message.app?.t === "react" ? reactionText(message.app.e) : message.text,
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
       ...(message.rich ? { rich: message.rich } : {}),
@@ -526,7 +557,7 @@ export class GroupManager {
    * A member who is away is tried again when their link opens.
    */
   private deliver(group: GroupRecord, message: MessageRecord, onlyProfileId?: string): void {
-    if (!message.receipts) return;
+    if (!message.receipts || this.persisting.has(message)) return;
     const encoded = this.messageFrames(group, message);
     let reached = false;
     for (const [profileId, receipt] of Object.entries(message.receipts)) {
@@ -683,7 +714,7 @@ export class GroupManager {
     const existing = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.id);
     if (existing) {
       // A copy we already have: say so again, so the author stops trying.
-      this.sendAck(group, existing);
+      if (!this.persisting.has(existing)) this.sendAck(group, existing);
       return;
     }
     const now = this.now();
@@ -697,7 +728,7 @@ export class GroupManager {
       seq: frame.seq,
       relaySeq: frame.relaySeq,
       ts,
-      text: frame.text,
+      text: frame.app?.t === "react" ? reactionText(frame.app.e) : frame.text,
       state: "delivered",
       ackedAt: now,
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
@@ -707,6 +738,7 @@ export class GroupManager {
     };
     // A counter every member moves forward, so what a person writes next is after what they saw.
     group.relaySeq = Math.max(group.relaySeq, frame.relaySeq);
+    const previous = { lastMessageAt: group.lastMessageAt, lastPreview: group.lastPreview, unread: group.unread };
     const silent = isSilent(message);
     const notice = silent ? stepNotice(this.messages.get(group.id) ?? [], message, this.profile.id) : null;
     if (notice) {
@@ -721,8 +753,7 @@ export class GroupManager {
       }
       group.unread = this.active === group.id ? 0 : group.unread + 1;
     }
-    this.upsertMessage(message);
-    void this.saveMessage(message, group).then((ok) => {
+    void this.storeChatMessage(message, group, previous).then((ok) => {
       if (!ok) return;
       this.sendAck(group, message);
       // Only what was just written makes a sound; a late one is simply there.
@@ -749,7 +780,7 @@ export class GroupManager {
 
   private handleAck(group: GroupRecord, frame: GroupAckFrame): void {
     const message = (this.messages.get(group.id) ?? []).find((m) => m.id === frame.ackId);
-    if (!message || message.authorId !== this.profile.id || message.direction !== "out") return;
+    if (!message || this.persisting.has(message) || message.authorId !== this.profile.id || message.direction !== "out") return;
     if (!message.receipts || !message.receipts[frame.recipientId]) return;
     message.receipts[frame.recipientId] = "delivered";
     const values = Object.values(message.receipts);

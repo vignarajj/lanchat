@@ -403,6 +403,7 @@ export class Messenger {
     message: MessageRecord,
     updatedConversation: Conversation,
   ): Promise<MessageRecord> {
+    const previous = this.conversations.get(conversationId);
     this.upsertMessage(message);
     this.conversations.set(conversationId, updatedConversation);
     const generation = this.globalGeneration + this.generation(conversationId);
@@ -414,6 +415,13 @@ export class Messenger {
     } catch (error) {
       message.state = "failed";
       message.error = "storage";
+      // The editor retains the draft. A second Retry button would point
+      // at a record that does not exist and could send the same text twice.
+      const list = this.messages.get(conversationId);
+      if (list) this.messages.set(conversationId, list.filter((m) => m !== message));
+      if (previous && this.conversations.get(conversationId) === updatedConversation) {
+        this.conversations.set(conversationId, previous);
+      }
       this.events.onStorageError?.("saveOutgoing", error);
       this.emitChange();
       return message;

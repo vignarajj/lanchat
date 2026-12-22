@@ -186,3 +186,27 @@ it("keeps edits made while the accepted message was being stored", async () => {
   expect(action("Message").textContent).toBe("First plus edits");
   expect(ondraft).toHaveBeenLastCalledWith("First plus edits");
 });
+
+it("does not offer the server a URL in a timed chat", () => {
+  const onlinkpreview = vi.fn();
+  chat({ conversation: { ...conversation, draft: "https://example.org/", disappearAfter: 300000 },
+    previewsEnabled: true, onlinkpreview });
+  expect(action("Get link preview")).toBeNull();
+  expect(onlinkpreview).not.toHaveBeenCalled();
+});
+
+it("cancels an old preview and does not attach it to a different URL", async () => {
+  let finish;
+  const onlinkpreview = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+  const onsend = vi.fn(() => true);
+  chat({ conversation: { ...conversation, draft: "https://example.org/one" }, previewsEnabled: true, onlinkpreview, onsend });
+  click("Get link preview");
+  action("Message").textContent = "https://example.org/two";
+  action("Message").dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => expect(onlinkpreview.mock.calls[0][1].aborted).toBe(true));
+  finish({ url: "https://example.org/one", title: "Previous link" });
+  await Promise.resolve();
+  click("Send message");
+  expect(onlinkpreview).toHaveBeenCalledTimes(1);
+  expect(onsend.mock.calls[0][1]).toEqual({ url: "https://example.org/two", site: "example.org" });
+});

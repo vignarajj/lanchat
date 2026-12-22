@@ -252,7 +252,7 @@
   const codeContent = (html: string, message: MessageRecord) => ({
     html,
     ...(message.ttl ? {} : { save: saveCode }),
-    ...(explainable ? { explain } : {}),
+    ...(explainable && !message.ttl ? { explain } : {}),
   });
 
   function useImproved(value: string): void {
@@ -370,7 +370,7 @@
 
   // Messages to someone offline wait on this device and go out when they are
   // back, in a group as in a direct chat. A group that has ended takes none.
-  const canWrite = $derived(!group || group.state === "active" || group.state === "unavailable");
+  const canWrite = $derived(!group || group.state === "active");
 
   let text = $state(untrack(() => conversation.draft ?? ""));
   // Leaving this chat (another tab, or the view closing) saves the draft now.
@@ -408,6 +408,7 @@
       reactingTo = null;
       timerOpen = false;
       draftRevision++;
+      sendAttempt++;
       sending = false;
       tooLong = false;
       longPaste = null;
@@ -530,6 +531,7 @@
   let tooLong = $state(false);
 
   let sending = $state(false);
+  let sendAttempt = 0;
   let draftRevision = 0;
   let moreOpen = $state(false);
   let moreButton = $state<HTMLButtonElement | null>(null);
@@ -597,6 +599,7 @@
       tooLong = true;
       return;
     }
+    const attempt = ++sendAttempt;
     const revision = draftRevision;
     const id = chatId;
     const card = draftLink && draftLink !== removedLink ? draftCard ?? plainCard(draftLink) : undefined;
@@ -604,7 +607,7 @@
     try {
       const accepted = await onsend(value, card, formatted);
       // A refusal leaves both the visible editor and the stored draft intact.
-      if (!accepted || id !== chatId) return;
+      if (!accepted || id !== chatId || attempt !== sendAttempt) return;
       composer?.flushInput();
       if (revision !== draftRevision) return;
       stopLinkFetch();
@@ -613,7 +616,7 @@
       draftChanged("", null);
       onflushdraft();
     } finally {
-      if (id === chatId) sending = false;
+      if (attempt === sendAttempt) sending = false;
     }
   }
 
@@ -1256,7 +1259,7 @@
           bind:this={composer}
           {toolbar}
           disabled={!canWrite}
-          placeholder={canWrite ? "Message" : group ? "This group has ended" : "Waiting for them to come online"}
+          placeholder={canWrite ? "Message" : group?.state === "unavailable" ? "Group unavailable" : "This group has ended"}
           initialText={text}
           initialHtml={html}
           onchange={(value, formatted) => {

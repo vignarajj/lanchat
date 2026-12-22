@@ -30,7 +30,7 @@ commit renames that heading to the version. The published downloads are on
 
 - Link previews now require the host to set `LINK_PREVIEWS=on` and the sender to request a preview. Reload all clients after upgrading.
 - Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.
-- Failed sends retain drafts. Import restores chat pins and valid games, polls and reactions.
+- Failed sends retain drafts. Group delivery and receipts wait for local storage to succeed. Import restores chat pins and valid games, polls and reactions.
 - Join and admin forms check room codes locally. Narrow screens expose extra chat actions under **+**.
 - See the [launch checklist](docs/LAUNCH_CHECKLIST.md) for the candidate checks and real-device pilot.
 

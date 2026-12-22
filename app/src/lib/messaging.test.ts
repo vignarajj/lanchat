@@ -216,6 +216,9 @@ describe("Messenger", () => {
     const message = await h.a.sendText(h.convA, "doomed");
     expect(message.state).toBe("failed");
     expect(message.error).toBe("storage");
+    expect(h.a.getMessages(h.convA)).toHaveLength(0);
+    expect(h.a.getConversation(h.convA)?.lastPreview).not.toContain("doomed");
+    expect(await h.a.retry(message.id)).toBeUndefined();
     expect(h.sentByA.length).toBe(before);
     expect(h.b.getMessages(h.convB).length).toBe(0);
   });

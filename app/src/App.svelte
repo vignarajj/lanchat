@@ -855,7 +855,9 @@
     const saving = pending.id.startsWith("grp:")
       ? session.groupManager?.setDraft(pending.id, pending.text)
       : session.messenger?.setDraft(pending.id, pending.text);
-    void saving?.then(sync);
+    void saving?.then(sync).catch(() => {
+      notice = "Couldn’t save this draft on the device. Copy it before leaving the chat.";
+    });
   }
 
   function saveDraft(text: string): void {

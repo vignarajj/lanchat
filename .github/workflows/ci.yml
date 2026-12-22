@@ -101,3 +101,32 @@ jobs:
       - name: What the service logged
         if: failure()
         run: journalctl --user -u lanchat-rehearsal.service -n 80 --no-pager || true
+
+  # Short recovery check on each change. Manual CI runs use the full release duration.
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen:certs
+      - run: pnpm package
+      - name: Exercise ten clients across three restarts on the packaged server
+        env:
+          SOAK_MINUTES: ${{ github.event_name == 'workflow_dispatch' && '32' || '5' }}
+          SOAK_LABEL: ci
+        run: SOAK_ROOT="$(ls -d release/lanchat-*/ | head -1)" node e2e/soak.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-${{ github.sha }}
+          path: results/soak-ci.json
+          if-no-files-found: warn
+          retention-days: 7
