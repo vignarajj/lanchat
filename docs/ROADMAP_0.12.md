@@ -1,6 +1,6 @@
 # LAN Chat 0.12: games, polls, notes and pinned chats
 
-Final plan, Monday 21 December 2026. Status: **in progress on branch `release/0.12`** (started 22 December; one commit per phase, nothing pushed).
+Final plan, Monday 21 December 2026. Status: **built, merged, tagged and released on GitHub on 22 December**; the npm publish is still open.
 Release target: **Thursday 24 December**, feature freeze Friday 25. Product Hunt day is Saturday 26 December, or later if 0.12 is late.
 
 ## 1. Goal
@@ -179,7 +179,7 @@ Check the tracker. If Phases 1 to 5 are green, Phase 6 may ship. If not, drop **
 | 4 | Pin chat | | Done | Yes | Yes | Yes | The pin button is in the chat header; the list shows a pin mark |
 | 5 | Notes (separate database) | | Done | Yes | Yes | Yes | |
 | 6 | Connect four | | Done | Yes | Yes | Yes | |
-| 7 | Release 0.12.0 | | Not Started | | | | |
+| 7 | Release 0.12.0 | | In progress | Yes | Yes | Yes | GitHub release published 22 Dec; npm waits for the owner's login |
 
 ## 10. Definition of done
 
