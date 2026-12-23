@@ -19,15 +19,15 @@
 </script>
 
 <!-- shrink-0: a horizontal scroller in a flex column would otherwise shrink and clip its labels. -->
-<div class="flex min-w-0 shrink-0 gap-3 overflow-x-auto border-b border-line px-3 pt-3 pb-2.5" aria-label="Photo statuses">
+<div class="status-strip flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-line px-3 py-2" aria-label="Photo statuses">
   <button
-    class="flex w-16 shrink-0 flex-col items-center gap-1.5"
+    class="flex w-14 shrink-0 flex-col items-center gap-1"
     onclick={onadd}
     aria-label={mine ? "Replace your status" : "Add a photo status"}
   >
-    <span class="relative rounded-full p-[2.5px] {mine ? RING : 'bg-line-strong'}">
-      <span class="block rounded-full bg-surface-0 p-[2px]">
-        <Avatar avatar={selfAvatar} nick={selfNick} px={50} />
+    <span class="relative rounded-xl p-0.5 {mine ? RING : 'bg-line-strong'}">
+      <span class="block rounded-[10px] bg-surface-0 p-0.5">
+        <Avatar avatar={selfAvatar} nick={selfNick} px={32} />
       </span>
       <span
         class="absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full bg-accent text-accent-ink ring-2 ring-surface-0"
@@ -39,10 +39,10 @@
     <span class="w-full truncate text-center text-[11px] text-ink-dim">{mine ? "Your status" : "Add status"}</span>
   </button>
   {#each others as status (status.authorId)}
-    <button class="flex w-16 shrink-0 flex-col items-center gap-1.5" onclick={() => onview(status.authorId)}>
-      <span class="rounded-full p-[2.5px] {RING}">
-        <span class="block rounded-full bg-surface-0 p-[2px]">
-          <Avatar avatar={status.authorAvatar} nick={status.authorNick} px={50} />
+    <button class="flex w-14 shrink-0 flex-col items-center gap-1" onclick={() => onview(status.authorId)}>
+      <span class="rounded-xl p-0.5 {RING}">
+        <span class="block rounded-[10px] bg-surface-0 p-0.5">
+          <Avatar avatar={status.authorAvatar} nick={status.authorNick} px={32} />
         </span>
       </span>
       <span class="w-full truncate text-center text-[11px]">{status.authorNick}</span>

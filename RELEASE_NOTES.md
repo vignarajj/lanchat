@@ -28,6 +28,9 @@ commit renames that heading to the version. The published downloads are on
 
 ## Not yet released
 
+- A compact navigation rail, collapsible chat sections, a left-aligned timeline and conversation details make it easier to follow a busy room. Use Ctrl+K or ⌘K to search.
+- Under **Settings → Appearance**, choose a workspace palette, custom primary colour, message size, compact spacing and desktop previews. A live example shows the changes before you leave Settings.
+
 - Link previews now require the host to set `LINK_PREVIEWS=on` and the sender to request a preview. Reload all clients after upgrading.
 - Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.
 - Failed sends retain drafts. Group delivery and receipts wait for local storage to succeed. Import restores chat pins and valid games, polls and reactions.

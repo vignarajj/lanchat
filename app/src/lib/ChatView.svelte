@@ -31,6 +31,7 @@
   import { codeHtml } from "./code.ts";
   import { pasteFile } from "./long-paste.ts";
   import { validMessageText, validRich } from "./wire.ts";
+  import { modalFocus } from "./focus.ts";
   import GroupInfo from "./GroupInfo.svelte";
   import StatusDot from "./StatusDot.svelte";
   import { clockTime, dayLabel } from "./time.ts";
@@ -46,6 +47,7 @@
     group = null,
     selfProfileId,
     selfNick,
+    selfAvatar = "",
     selfId,
     online,
     typing,
@@ -96,6 +98,7 @@
     group?: GroupRecord | null;
     selfProfileId: string;
     selfNick: string;
+    selfAvatar?: string;
     selfId: string;
     online: boolean;
     typing: boolean;
@@ -153,6 +156,7 @@
   });
 
   let groupInfoOpen = $state(false);
+  let contactOpen = $state(false);
   const timer = $derived(group ? 0 : (conversation.disappearAfter ?? 0));
   let timerOpen = $state(false);
   let timerButton = $state<HTMLButtonElement | null>(null);
@@ -174,6 +178,10 @@
   }
 
   function timerKey(event: KeyboardEvent): void {
+    if (contactOpen && event.key === "Escape") {
+      contactOpen = false;
+      return;
+    }
     if (moreOpen && event.key === "Escape") {
       moreOpen = false;
       moreButton?.focus();
@@ -297,7 +305,7 @@
     ].sort((a, b) => a.ts - b.ts),
   );
 
-  // Date dividers + bubble grouping: consecutive messages from the same
+  // Date dividers and timeline grouping: consecutive messages from the same
   // sender within 3 minutes stack tightly and share one timestamp row style.
   const GROUP_MS = 3 * 60_000;
   // Only the part of a long chat near where the person is reading is drawn (history-window.ts).
@@ -407,6 +415,7 @@
       moreOpen = false;
       reactingTo = null;
       timerOpen = false;
+      contactOpen = groupInfoOpen = false;
       draftRevision++;
       sendAttempt++;
       sending = false;
@@ -776,20 +785,15 @@
     >
       <Icon name="back" size={20} />
     </button>
-    <svelte:element
-      this={group ? "button" : "div"}
-      class="flex min-w-0 flex-1 items-center gap-1.5 text-left sm:gap-3"
-      {...group ? { type: "button", onclick: () => (groupInfoOpen = true), "aria-label": `Group info: ${conversation.nick}` } : {}}
-    >
-    <Avatar
-      avatar={conversation.avatar}
-      nick={conversation.nick}
-      icon={group && !conversation.avatar ? "groups" : undefined}
-      px={40}
-    />
+    <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left sm:gap-3"
+      onclick={() => group ? (groupInfoOpen = true) : (contactOpen = true)}
+      aria-label={group ? `Group info: ${conversation.nick}` : `Contact info: ${conversation.nick}`}>
+      {#if !group || conversation.avatar}
+        <Avatar avatar={conversation.avatar} nick={conversation.nick} px={36} />
+      {/if}
     <div class="min-w-0 flex-1">
       <div class="flex items-baseline gap-2">
-        <span class="truncate font-semibold">{conversation.nick}</span>
+        <span class="truncate text-base font-bold tracking-tight sm:text-xl">{group && !conversation.avatar ? "# " : ""}{conversation.nick}</span>
       </div>
       <div class="flex items-center gap-1.5 text-xs text-ink-dim">
         {#if typing}
@@ -812,7 +816,7 @@
         {/if}
       </div>
     </div>
-    </svelte:element>
+    </button>
     {#if !group}
       <div class="relative">
         <button
@@ -877,6 +881,8 @@
     >
       <Icon name="trash" size={18} />
     </button>
+    <button class="icon-btn hidden sm:grid" aria-label="Conversation details" title="Conversation details"
+      onclick={() => group ? (groupInfoOpen = true) : (contactOpen = true)}><Icon name="info" size={18} /></button>
   </header>
 
   {#if timer}
@@ -895,8 +901,8 @@
     {#each rows as row (row.item.key)}
       {@const item = row.item}
       {#if row.showDate}
-        <div class="my-4 flex justify-center first:mt-0">
-          <span class="rounded-full bg-surface-2 px-3 py-1 text-[11px] font-medium text-ink-dim">
+        <div class="date-rule my-4 flex items-center justify-center first:mt-0">
+          <span class="px-3 py-1 text-xs font-semibold text-ink-dim">
             {dayLabel(item.ts, now())}
           </span>
         </div>
@@ -921,33 +927,37 @@
           </div>
         {:else}
           {@const bigEmoji = message.sticker || message.rich ? 0 : emojiOnlyCount(message.text)}
-          {@const plain = message.sticker !== undefined || bigEmoji > 0}
-          {@const block = (message.rich ?? typedCode(message.text))?.includes("<pre")}
-          <div data-mid={message.id} class="group/msg flex animate-fade {out ? 'justify-end' : 'justify-start'} {row.joinPrev ? 'mt-0.5' : 'mt-3'}">
-            <div
-              class="min-w-0 {block ? 'max-w-[94%] md:max-w-[84%]' : 'max-w-[82%] md:max-w-[68%]'} {message.rich?.includes('data-align') ? 'w-full' : ''} {plain ? 'px-1 py-1' : 'px-3.5 py-2'} {plain
-                ? 'text-ink'
-                : out
-                  ? 'bg-accent text-accent-ink'
-                  : 'bg-surface-2 text-ink'} rounded-2xl {out
-                ? `${row.joinPrev ? 'rounded-tr-md' : ''} ${row.joinNext ? 'rounded-br-md' : ''}`
-                : `${row.joinPrev ? 'rounded-tl-md' : ''} ${row.joinNext ? 'rounded-bl-md' : ''}`}"
-            >
-              {#if group && !out && !row.joinPrev}
-                {@const author = message.authorId ?? message.senderId}
-                <div class="mb-0.5 text-xs font-bold">{memberNick(author)}</div>
+          {@const author = message.authorId ?? message.senderId}
+          {@const name = out ? selfNick : group ? memberNick(author) : conversation.nick}
+          {@const avatar = out ? selfAvatar : group ? group.members.find((m) => m.profileId === author)?.avatar : conversation.avatar}
+          <div data-mid={message.id} class="timeline-entry group/msg relative flex min-w-0 gap-2.5" class:continued={row.joinPrev}>
+            <div class="author-slot shrink-0">
+              {#if !row.joinPrev}
+                <Avatar nick={name} {avatar} px={38} />
+              {:else}
+                <span class="continuation-time text-ink-dim" title={clockTime(message.ts)}>{clockTime(message.ts)}</span>
               {/if}
+            </div>
+            <div class="min-w-0 flex-1">
+              {#if !row.joinPrev}
+                <div class="flex items-baseline gap-2">
+                  <span class="truncate text-[15px] font-bold">{name}</span>
+                  <span class="shrink-0 text-xs text-ink-dim">{clockTime(message.ts)}</span>
+                </div>
+              {/if}
+              <div class="flex min-w-0 items-end gap-1">
+              <div class="min-w-0 flex-1">
               {#if message.sticker}
                 <StickerView sticker={message.sticker} px={128} />
               {:else if bigEmoji > 0}
                 <p class="leading-tight break-words whitespace-pre-wrap {bigEmoji === 1 ? 'text-5xl' : 'text-4xl'}">{message.text}</p>
               {:else}
                 {#if message.rich}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(formattedHtml(message.rich), message)}></div>
+                  <div class="rich message-copy break-words whitespace-pre-wrap" use:codeBlocks={codeContent(formattedHtml(message.rich), message)}></div>
                 {:else if typedCode(message.text) !== null}
-                  <div class="rich text-[15px] leading-snug break-words whitespace-pre-wrap" use:codeBlocks={codeContent(typedCode(message.text)!, message)}></div>
+                  <div class="rich message-copy break-words whitespace-pre-wrap" use:codeBlocks={codeContent(typedCode(message.text)!, message)}></div>
                 {:else}
-                <p class="text-[15px] leading-snug break-words whitespace-pre-wrap">
+                <p class="message-copy break-words whitespace-pre-wrap">
                   {#each linkify(message.text) as part, index (index)}{#if "href" in part}<a
                         href={part.href}
                         target="_blank"
@@ -962,11 +972,25 @@
                   </div>
                 {/if}
               {/if}
-              <div class="mt-0.5 flex flex-wrap items-center justify-end gap-1 text-[11px] {plain ? 'text-ink-faint' : out ? 'text-accent-ink/60' : 'text-ink-faint'}">
+              </div>
+              <span class="flex shrink-0 items-center gap-1 pb-0.5 text-ink-dim">
+                {#if message.ttl}
+                  <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
+                    <Icon name="timer" size={13} />
+                  </span>
+                {/if}
+                {#if out}
+                  <span title={messageState(message)} aria-label={messageState(message)} role="img">
+                    <Icon name={tick(message)} size={15} stroke={2.2} />
+                  </span>
+                {/if}
+              </span>
+              </div>
+              <div class="entry-actions">
                 {#if !message.ttl && !message.sticker && message.text}
                   <button
                     type="button"
-                    class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    class="message-action rounded-md p-1 hover:bg-surface-2"
                     title="Save to notes"
                     aria-label="Save to notes"
                     onclick={() => onsavenote(message.text)}
@@ -976,7 +1000,7 @@
                   {#if canWrite}
                     <button
                       type="button"
-                      class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                      class="message-action rounded-md p-1 hover:bg-surface-2"
                       title="Reply"
                       aria-label="Reply"
                       onclick={() => reply(message)}
@@ -988,7 +1012,7 @@
                 {#if canWrite && timer === 0 && !message.ttl}
                   <button
                     type="button"
-                    class="message-action rounded p-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70"
+                    class="message-action rounded-md p-1 hover:bg-surface-2"
                     title="React"
                     aria-label="React"
                     aria-expanded={reactingTo === message.id}
@@ -997,30 +1021,18 @@
                     <Icon name="smile" size={13} />
                   </button>
                 {/if}
-                <span class="mr-auto"></span>
-                {#if message.ttl}
-                  <span title={`Disappears ${disappearLabel(message.ttl)} after delivery`} aria-label="Disappearing message">
-                    <Icon name="timer" size={11} stroke={2.2} />
-                  </span>
-                {/if}
-                <span>{clockTime(message.ts)}</span>
-                {#if out}
-                  <span title={messageState(message)}>
-                    <Icon name={tick(message)} size={13} stroke={2.2} />
-                  </span>
-                {/if}
               </div>
             </div>
           </div>
           {#if canWrite && timer === 0 && !message.ttl && reactingTo === message.id}
-            <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}" role="group" aria-label="Pick a reaction">
+            <div class="timeline-indent mt-1 flex flex-wrap gap-1" role="group" aria-label="Pick a reaction">
               {#each REACTIONS as emoji (emoji)}
                 <button type="button" class="grid size-9 place-items-center rounded-full bg-surface-2 text-lg hover:bg-surface-3 max-sm:size-11" aria-label="React {emoji}" onclick={() => react(message, emoji)}>{emoji}</button>
               {/each}
             </div>
           {/if}
           {#if !message.ttl && reactions.has(message.id)}
-            <div class="mt-1 flex flex-wrap gap-1 {out ? 'justify-end' : 'justify-start'}">
+            <div class="timeline-indent mt-1 flex flex-wrap gap-1">
               {#each reactions.get(message.id)! as reaction (reaction.emoji)}
                 {@const mine = reaction.who.includes(selfProfileId)}
                 {@const names = reaction.who.map((id) => (id === selfProfileId ? "You" : gameName(id))).join(", ")}
@@ -1062,7 +1074,8 @@
         {@const file = item.file}
         {@const look = fileIcon(file)}
         {@const kind = file.state === "complete" && file.blob ? previewKind(file) : null}
-        <div class="mt-3 flex animate-fade {file.direction === 'out' ? 'justify-end' : 'justify-start'}">
+        <div class="timeline-indent mt-3 flex animate-fade flex-col items-start">
+          <span class="mb-1 text-xs text-ink-dim">{file.direction === "out" ? selfNick : group && file.authorId ? memberNick(file.authorId) : conversation.nick} · {clockTime(file.createdAt)}</span>
           <div class="card w-full max-w-sm bg-surface-1 p-3">
             <div class="flex items-start gap-3">
               <span class="chip size-11"><Icon name={look} size={22} /></span>
@@ -1143,7 +1156,7 @@
     {/each}
   </div>
 
-  <div bind:offsetHeight={footHeight} class="chat-foot border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
+  <div bind:offsetHeight={footHeight} class="chat-foot px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
     {#if !online}
       <p class="mb-2 flex items-center gap-1.5 text-xs text-warn">
         <Icon name="info" size={14} />
@@ -1254,12 +1267,12 @@
     {#if tooLong}
       <p class="mb-2 text-xs text-bad" role="alert">That message is too big to send. Send it in parts.</p>
     {/if}
-    <div class="composer relative rounded-2xl border border-line-strong bg-surface-1 focus-within:border-ink-faint">
+    <div class="composer relative rounded-xl border border-line-strong bg-surface-1 focus-within:border-ink-faint">
         <Composer
           bind:this={composer}
           {toolbar}
           disabled={!canWrite}
-          placeholder={canWrite ? "Message" : group?.state === "unavailable" ? "Group unavailable" : "This group has ended"}
+          placeholder={canWrite ? `Message ${group ? "#" : ""}${conversation.nick}` : group?.state === "unavailable" ? "Group unavailable" : "This group has ended"}
           initialText={text}
           initialHtml={html}
           onchange={(value, formatted) => {
@@ -1388,7 +1401,7 @@
           {/if}
         </div>
         <button
-          class="ml-auto grid size-10 shrink-0 place-items-center rounded-full max-sm:size-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
+          class="ml-auto grid h-9 w-12 shrink-0 place-items-center rounded-lg max-sm:h-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
           disabled={sending || !canWrite || text.trim().length === 0}
           onmousedown={(event) => event.preventDefault()}
           onclick={submit}
@@ -1423,6 +1436,37 @@
   {:catch}
     <LoadFailed />
   {/await}
+{/if}
+
+{#if contactOpen && !group}
+  <div class="scrim details-drawer" role="presentation">
+    <div class="dialog w-full max-w-sm space-y-5 p-6" use:modalFocus role="dialog" aria-modal="true" aria-labelledby="contact-title">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="contact-title" class="text-lg font-bold">Conversation details</h2>
+        <button class="icon-btn" aria-label="Close" onclick={() => (contactOpen = false)}><Icon name="x" size={18} /></button>
+      </div>
+      <div class="flex items-center gap-3">
+        <Avatar avatar={conversation.avatar} nick={conversation.nick} px={52} />
+        <div class="min-w-0">
+          <p class="truncate font-bold">{conversation.nick}</p>
+          <p class="flex items-center gap-2 text-sm text-ink-dim"><StatusDot {online} size={9} />{online ? "Online" : "Offline"}</p>
+        </div>
+      </div>
+      <p class="text-sm text-ink-dim">Names aren’t verified. Confirm the recipient before sharing a file.</p>
+      <div class="border-t border-line pt-4">
+        <h3 class="font-semibold">Shared files</h3>
+        {#each files.filter((f) => f.state === "complete") as file (file.id)}
+          <div class="mt-3 flex items-center gap-2 text-sm">
+            <Icon name={fileIcon(file)} size={16} />
+            <span class="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
+            {#if canSave(file)}<button class="btn btn-sm btn-secondary" onclick={() => ondownload(file.id)}>Save</button>{/if}
+          </div>
+        {:else}
+          <p class="mt-2 text-sm text-ink-dim">No completed transfers yet.</p>
+        {/each}
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if groupInfoOpen && group && ongroupinfo}

@@ -130,3 +130,29 @@ jobs:
           path: results/soak-ci.json
           if-no-files-found: warn
           retention-days: 7
+
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen:certs
+      - run: pnpm --filter @lanchat/app build
+      - run: node e2e/workspace.mjs
+        env:
+          WORKSPACE_PREVIEW: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-${{ github.sha }}
+          path: e2e-output/workspace/*.png
+          if-no-files-found: warn
+          retention-days: 7

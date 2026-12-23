@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppearancePanel from "./AppearancePanel.svelte";
   import { isPhone } from "./device.ts";
   import { canNotify, notifyWanted, setNotifyWanted } from "./offer-alert.ts";
   import { untrack } from "svelte";
@@ -219,6 +220,7 @@
         </button>
       {/each}
     </div>
+    <AppearancePanel />
   </div>
 
   {#if canNotify(isPhone(navigator))}

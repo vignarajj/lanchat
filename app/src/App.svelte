@@ -2,7 +2,8 @@
   import { eraseNotes, kindOf, newNote, saveNote } from "./lib/notes-db.ts";
   import { byListOrder, PINS_MAX } from "./lib/pins.ts";
   import type { AppPayload } from "./lib/app-message.ts";
-  import { onMount, untrack } from "svelte";
+  import { applyAppearance, loadAppearance } from "./lib/appearance.ts";
+  import { onMount, tick, untrack } from "svelte";
   import {
     LanChatSession,
     PROTOCOL_VERSION,
@@ -562,6 +563,7 @@
       .then((status) => { previewsEnabled = status?.linkPreviews === true; })
       .catch(() => { previewsEnabled = false; });
     applyTheme(themePref);
+    applyAppearance(loadAppearance());
     preloadScreens();
     void ai.init();
     // Opened from a "move to another device" QR code: the secret is in the
@@ -720,7 +722,20 @@
     saveSidebarCollapsed(collapsed);
   }
 
+  async function searchShortcut(event: KeyboardEvent): Promise<void> {
+    if (!view.self || !(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "k") return;
+    if (document.querySelector('[aria-modal="true"]') || event.defaultPrevented) return;
+    event.preventDefault();
+    tab = "chats";
+    mobileChat = false;
+    await tick();
+    const field = document.querySelector<HTMLInputElement>("#workspace-search");
+    field?.focus();
+    field?.select();
+  }
+
   function selectTab(item: Tab): void {
+    if (item !== "chats") filter = "";
     tab = item;
     if (item !== "chats") mobileChat = false;
   }
@@ -1079,6 +1094,7 @@
 </script>
 
 <svelte:window
+  onkeydown={searchShortcut}
   onbeforeunload={(event) => { if (session.files?.transferring) event.preventDefault(); }}
   ondragover={keepPage}
   ondrop={keepPage}
@@ -1109,7 +1125,7 @@
   </div>
 {/snippet}
 
-<div class="flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
+<div class="lan-app flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
   {#if !view.self && resuming}
     <div class="grid flex-1 place-items-center p-6 text-center">
       <div class="flex flex-col items-center gap-3" role="status">
@@ -1148,117 +1164,49 @@
       />
     </div>
   {:else}
-    <!-- Desktop sidebar -->
-    <aside
-      class="hidden shrink-0 flex-col overflow-y-auto border-r border-line bg-surface-1 transition-[width] duration-150 md:flex {collapsed ? 'w-[4.5rem]' : 'w-64'}"
-      aria-label="Sidebar"
-    >
-      <div class="flex items-center gap-3 pt-5 pb-4 {collapsed ? 'justify-center' : 'px-5'}">
-        <Logo px={36} />
-        {#if !collapsed}<span class="truncate font-semibold tracking-tight">{brand.name}</span>{/if}
-      </div>
-      <div class="mx-3 mb-3 flex items-center gap-3 border-b border-line pb-3 {collapsed ? 'justify-center' : 'px-2'}" title={profile.nick}>
-        <Avatar avatar={profile.avatar} nick={profile.nick} px={36} />
-        <span class={collapsed ? "sr-only" : "min-w-0 flex-1 truncate text-sm font-semibold"}>{profile.nick}</span>
-      </div>
-      <nav class="flex flex-col gap-1 px-3" aria-label="Main">
+    <aside class="workspace-rail hidden shrink-0 flex-col items-center overflow-y-auto md:flex" class:collapsed aria-label="Sidebar">
+      <button class="rail-brand" onclick={() => selectTab("chats")} aria-label={brand.name} title={brand.name}>
+        <Logo px={34} />
+      </button>
+      <nav class="flex w-full flex-col gap-1" aria-label="Main">
         {#each NAV as item (item.id)}
-          <button
-            class="relative flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition {collapsed ? 'justify-center' : ''} {tab === item.id
-              ? 'bg-surface-3 font-semibold text-ink'
-              : 'text-ink-dim hover:bg-surface-2 hover:text-ink'}"
-            aria-current={tab === item.id ? "page" : undefined}
-            title={collapsed ? item.label : undefined}
-            onclick={() => selectTab(item.id)}
-          >
-            <Icon name={item.icon} size={18} stroke={tab === item.id ? 2.2 : 1.8} />
-            <span class={collapsed ? "sr-only" : "flex-1 text-left"}>{item.label}</span>
+          <button class="rail-item" aria-current={tab === item.id ? "page" : undefined}
+            title={item.label} aria-label={item.label} onclick={() => selectTab(item.id)}>
+            <Icon name={item.icon} size={22} stroke={tab === item.id ? 2.1 : 1.75} />
+            <span class:sr-only={collapsed}>{item.label}</span>
             {#if item.id === "chats" && totalUnread > 0}
-              <span class="count {collapsed ? 'absolute top-0 right-0 min-w-4 px-1 text-[10px] leading-4' : ''}">
-                {totalUnread}
-              </span>
+              <span class="count absolute top-0 right-0 px-1 text-[10px] leading-4">{totalUnread}</span>
             {/if}
           </button>
         {/each}
       </nav>
-      <div class="mt-auto space-y-3 p-3">
-        {#if collapsed}
-          <button
-            class="icon-btn relative mx-auto"
-            onclick={() => (showInvite = true)}
-            title={`Room ${view.room}, ${stateLabel[view.phase]}. Invite with QR code`}
-            aria-label="Invite with QR code"
-          >
-            <Icon name="qr" size={18} />
-            <span class="absolute top-1 right-1 size-2 rounded-full {stateDot[view.phase]}"></span>
-          </button>
-        {:else}
-          <div class="card p-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold">Room</span>
-              <span class="flex items-center gap-1.5 text-[11px] text-ink-dim">
-                <span class="size-1.5 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
-              </span>
-            </div>
-            <button
-              class="mt-1.5 flex w-full items-center justify-between rounded-lg text-left"
-              onclick={copyRoom}
-              title="Copy room code"
-              aria-label={`Copy room code ${view.room}`}
-            >
-              <span class="flex items-center gap-1.5">
-                <span class="font-mono text-lg font-semibold tracking-[0.22em]">{view.room}</span>
-                {#if view.roomState.locked || view.roomState.passcode}
-                  <span
-                    class={view.roomState.locked ? "text-bad" : "text-warn"}
-                    title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
-                    aria-label={view.roomState.locked ? "Room locked" : "Passcode needed to join"}
-                    role="img"
-                  >
-                    <Icon name="lock" size={14} />
-                  </span>
-                {/if}
-              </span>
-              <span class="grid size-7 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
-                <Icon name={copied ? "check" : "copy"} size={15} />
-              </span>
-            </button>
-            <p class="mt-1 text-xs text-ink-dim">
-              {peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}
-            </p>
-            <button
-              class="btn btn-secondary btn-sm mt-2.5 w-full"
-              onclick={() => (showInvite = true)}
-            >
-              <Icon name="qr" size={14} /> Invite with QR code
-            </button>
-          </div>
-        {/if}
-        <div class="flex items-center gap-2 {collapsed ? 'flex-col' : 'justify-between'}">
-          <button
-            class="icon-btn"
-            onclick={toggleSidebar}
-            title={collapsed ? "Expand menu" : "Collapse menu"}
-            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-          >
-            <Icon name={collapsed ? "panel-open" : "panel-close"} size={18} />
-          </button>
-          <button
-            class="icon-btn icon-btn-danger"
-            onclick={askLeave}
-            title="Leave room"
-            aria-label="Leave room"
-          >
-            <Icon name="logout" size={18} />
-          </button>
-        </div>
+      <div class="mt-auto grid w-full justify-items-center gap-1 border-t border-line pt-3">
+        <button onclick={() => selectTab("settings")} title={profile.nick} aria-label="My profile">
+          <Avatar avatar={profile.avatar} nick={profile.nick} px={32} />
+        </button>
+        <button class="icon-btn" onclick={toggleSidebar} title={collapsed ? "Expand menu" : "Collapse menu"}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}>
+          <Icon name={collapsed ? "panel-open" : "panel-close"} size={18} />
+        </button>
+        <button class="icon-btn icon-btn-danger" onclick={askLeave} title="Leave room" aria-label="Leave room">
+          <Icon name="logout" size={18} />
+        </button>
       </div>
     </aside>
 
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      {#if tab !== "chats" || !wide}
+        <div class="workspace-tone hidden min-h-14 shrink-0 items-center gap-3 px-5 md:flex">
+          <span class="min-w-0 flex-1 truncate font-bold">{brand.name}</span>
+          {@render roomPill(false)}
+          <button class="btn btn-secondary btn-sm" onclick={() => (showInvite = true)}>
+            <Icon name="qr" size={16} /> Invite with QR code
+          </button>
+        </div>
+      {/if}
       <!-- Mobile header (the open chat brings its own) -->
       {#if !(tab === "chats" && mobileChat)}
-        <header class="flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
+        <header class="workspace-tone flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
           <Logo px={30} />
           <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">{brand.name}</span>
           {@render roomPill(true)}
@@ -1372,16 +1320,35 @@
       <main class="min-h-0 flex-1 {tab === 'chats' ? '' : 'overflow-y-auto'}">
         {#if tab === "chats"}
           <!-- Side by side only from lg: below that the sidebar and list leave the chat too narrow. -->
-          <div class="grid h-full min-h-0 min-w-0 lg:grid-cols-[340px_1fr]">
-            <div class="min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden lg:flex' : 'flex'} flex-col">
-              <StatusStrip
-                {statuses}
-                selfId={session.profile.id}
-                selfAvatar={profile.avatar}
-                selfNick={profile.nick}
-                onview={(authorId) => (statusViewer = authorId)}
-                onadd={() => (showStatusComposer = true)}
-              />
+          <div class="grid h-full min-h-0 min-w-0 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]">
+            <div class="workspace-list min-h-0 min-w-0 border-r border-line {mobileChat ? 'hidden lg:flex' : 'flex'} flex-col">
+              {#if wide}
+                <div class="shrink-0 px-4 pt-4 pb-1">
+                  <div class="flex items-center gap-2">
+                    <h1 class="min-w-0 flex-1 truncate text-xl font-bold tracking-tight">{brand.name}</h1>
+                    <button class="icon-btn" onclick={() => (showInvite = true)} title="Invite with QR code" aria-label="Invite with QR code">
+                      <Icon name="qr" size={21} />
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <button class="flex items-center gap-1.5 py-1 font-semibold tracking-wide" onclick={copyRoom}
+                      aria-label={`Copy room code ${view.room}`} title="Copy room code">
+                      {view.room}
+                      <Icon name={copied ? "check" : "copy"} size={13} />
+                      {#if view.roomState.locked || view.roomState.passcode}
+                        <span title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}><Icon name="lock" size={14} /></span>
+                      {/if}
+                    </button>
+                    <span class="flex items-center gap-1.5 text-xs text-ink-dim">
+                      <span class="size-2 rounded-full {stateDot[view.phase]}"></span>{stateLabel[view.phase]}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-dim">
+                    <span>{peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}</span>
+                    <button class="py-1 font-medium text-ink hover:underline" onclick={() => (showInvite = true)}>Invite with QR code</button>
+                  </div>
+                </div>
+              {/if}
               <ChatList
                 conversations={chatList}
                 online={onlineChats}
@@ -1392,7 +1359,17 @@
                 onfilter={(value) => (filter = value)}
                 onselect={openConversation}
                 onempty={() => selectTab("people")}
-              />
+                ongroup={() => (showGroupCreate = true)}
+              >
+                <StatusStrip
+                  {statuses}
+                  selfId={session.profile.id}
+                  selfAvatar={profile.avatar}
+                  selfNick={profile.nick}
+                  onview={(authorId) => (statusViewer = authorId)}
+                  onadd={() => (showStatusComposer = true)}
+                />
+              </ChatList>
             </div>
             <div class="min-h-0 min-w-0 {mobileChat ? 'flex' : 'hidden lg:flex'} flex-col">
               {#if activeConversation}
@@ -1408,6 +1385,7 @@
                     group={activeGroup}
                     selfProfileId={session.profile.id}
                     selfNick={session.profile.nick}
+                    selfAvatar={profile.avatar}
                     selfId={view.self.id}
                     {online}
                     {typing}
@@ -1456,15 +1434,15 @@
                 <div class="grid flex-1 place-items-center p-8 text-center">
                   <div class="max-w-xs animate-fade">
                     <span class="chip mx-auto size-16 rounded-2xl!"><Icon name="chats" size={30} /></span>
-                    <h2 class="mt-4 text-lg font-semibold tracking-tight">Pick a conversation</h2>
+                    <h2 class="mt-4 text-lg font-semibold tracking-tight">{chatList.length ? "Pick a conversation" : "Welcome to " + view.room}</h2>
                     <p class="mt-1 text-sm text-ink-dim">
-                      Messages go straight from device to device. Nothing is stored on the server.
+                      {peerCount === 0 ? "Invite someone on your Wi-Fi to start chatting." : "Start a direct message or create a group with people in this room."}
                     </p>
                     <button
                       class="btn btn-primary mt-5"
-                      onclick={() => selectTab("people")}
+                      onclick={() => peerCount ? selectTab("people") : (showInvite = true)}
                     >
-                      <Icon name="people" size={16} /> People in {view.room}
+                      <Icon name={peerCount ? "people" : "qr"} size={16} /> {peerCount ? "People in " + view.room : "Invite someone"}
                     </button>
                   </div>
                 </div>
@@ -1589,7 +1567,7 @@
               aria-current={tab === item.id ? "page" : undefined}
               onclick={() => selectTab(item.id)}
             >
-              <span class="grid h-7 w-14 place-items-center rounded-full transition-colors {tab === item.id ? 'bg-accent text-accent-ink' : ''}">
+              <span class="grid h-7 w-11 place-items-center rounded-full transition-colors {tab === item.id ? 'bg-accent text-accent-ink' : ''}">
                 <Icon name={item.icon} size={19} />
               </span>
               {item.label}

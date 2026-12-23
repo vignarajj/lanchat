@@ -13,6 +13,12 @@ with the host and website. Skip this for private links. Receivers can see the fu
 Timed messages cannot be saved to notes, quoted or reacted to, even after turning the timer off. Someone can still make
 a manual copy. Existing notes, downloads and older backups remain on their devices.
 
+## Personalise the workspace
+
+On a computer, the left rail switches between chats, groups, people, files, notes and settings. In Chats, collapse a section by clicking its heading. Pinned conversations appear only once. Use **+** by Groups or Direct messages to start a conversation. **Ctrl+K** or **⌘K** focuses search. Tap the conversation name for group members or a contact’s shared files. On phones use the back arrow to return to the list.
+
+In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. Change just the primary colour with the colour picker. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
+
 ## 1. Open the app
 
 Open the address you were given, for example `https://192.168.1.20:8443`.

@@ -1,13 +1,6 @@
 @import "tailwindcss";
 
-/*
- * Design tokens.
- *
- * Black, white and neutral greys. Colour is only ever functional: `bad`
- * (errors and destructive actions), `warn`, `good` (success, online) and
- * `info` (system messages). Photos, emoji, stickers and shared files keep
- * their own colours. Dark is the default; light overrides the same variables.
- */
+/* Neutral reading surfaces with a configurable primary action and workspace palette. */
 @theme {
   /* Neutral surfaces (dark). */
   --color-surface-0: #000000;
@@ -20,7 +13,7 @@
   --color-ink-dim: #a6a6a6;
   --color-ink-faint: #8c8c8c;
 
-  /* Primary action = inverted ink (white on dark, black on light). */
+  /* Defaults before workspace preferences load. */
   --color-accent: #fafafa;
   --color-accent-ink: #0a0a0a;
 
@@ -683,3 +676,171 @@ body {
 /* The message a search result opened. */
 .found { border-radius: var(--radius-control); background: var(--color-surface-2); outline: 2px solid var(--color-ink-faint); outline-offset: 2px; }
 .editor:empty::before { content: attr(data-placeholder); color: var(--color-ink-faint); pointer-events: none; }
+
+/* Workspace colours are local to this browser. Message text always uses the reading theme. */
+:root {
+  --workspace-base: #392047;
+  --primary: #007c66;
+  --primary-ink: #fff;
+  --message-size: 16px;
+  --workspace-selection: color-mix(in srgb, var(--workspace-base) 18%, #f4deff);
+}
+.lan-app {
+  --color-accent: var(--primary);
+  --color-accent-ink: var(--primary-ink);
+}
+.lan-app :is(.btn-primary, [aria-label="Send message"]):not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 24%, transparent);
+}
+.lan-app .btn-primary:hover:not(:disabled) {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.lan-app .person-tile { border-radius: 24%; }
+.lan-app .person-tile.initials {
+  background: var(--avatar-tint);
+  color: #211d2b;
+  border-color: transparent;
+  font-weight: 700;
+}
+.workspace-rail, .workspace-tone, .workspace-list {
+  --color-surface-0: var(--workspace-base);
+  --color-surface-1: color-mix(in srgb, var(--workspace-base), white 5%);
+  --color-surface-2: color-mix(in srgb, var(--workspace-base), white 12%);
+  --color-surface-3: color-mix(in srgb, var(--workspace-base), white 19%);
+  --color-line: #ffffff20;
+  --color-line-strong: #ffffff45;
+  --color-ink: #fff;
+  --color-ink-dim: #e5dae9;
+  --color-ink-faint: #d6c9df;
+  --color-accent: var(--workspace-selection);
+  --color-accent-ink: #24172c;
+  --color-good: #61e89f;
+  --color-bad: #ffb0b6;
+  --color-warn: #f9d78a;
+  background: var(--workspace-base);
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+.workspace-rail {
+  width: 5rem;
+  gap: 1rem;
+  padding: 1rem 0.5rem 0.75rem;
+  background: color-mix(in srgb, var(--workspace-base), black 36%);
+}
+.workspace-rail.collapsed { width: 3.75rem; }
+.rail-brand { display: grid; place-items: center; min-height: 2.5rem; }
+.rail-brand > span { background: transparent; color: white; box-shadow: none; }
+.rail-brand svg { width: 1.85rem; height: 1.85rem; }
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 3.75rem;
+  border-radius: 0.75rem;
+  color: var(--color-ink-dim);
+  font-size: 0.6875rem;
+  font-weight: 550;
+}
+.collapsed .rail-item { min-height: 2.75rem; }
+.rail-item:hover { background: #ffffff12; }
+.rail-item[aria-current] { color: white; background: var(--color-surface-3); box-shadow: inset 0 0 0 1px #ffffff18; }
+.workspace-list .field { background: var(--color-surface-2); }
+.workspace-list .count { border-radius: 0.375rem; }
+.workspace-list .conversation-row[aria-current] {
+  --color-ink: #23162c;
+  --color-ink-dim: #472f50;
+  background: var(--workspace-selection);
+  color: var(--color-ink);
+}
+.conversation-row[aria-current] { background: var(--color-surface-2); }
+.conversation-row[aria-current] .count { background: var(--workspace-base); color: white; }
+.draft-flag { display: none; }
+@media (min-width: 64rem) {
+  [data-previews="hide"] .workspace-list .row-preview { display: none; }
+  [data-previews="hide"] .workspace-list .draft-flag { display: inline; }
+  .workspace-list .conversation-row { margin-block: 2px; }
+  .workspace-list .status-strip { padding-inline: 0; }
+}
+@media (max-width: 63.999rem) {
+  .workspace-list .conversation-row { min-height: 3.5rem; }
+  .workspace-list .conversation-row > span:first-child { transform: scale(1.15); }
+}
+@media (max-height: 35rem) {
+  .workspace-rail { padding-block: 0.5rem; gap: 0.5rem; }
+  .rail-item { min-height: 2.5rem; }
+  .rail-item > span:not(.count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.date-rule::before, .date-rule::after { content: ""; height: 1px; background: var(--color-line); flex: 1; }
+.timeline-entry { margin-top: 1rem; padding-block: 2px; }
+.timeline-entry.continued { margin-top: 0; }
+.timeline-entry:is(:hover, :focus-within) {
+  background: var(--color-surface-1);
+  box-shadow: -8px 0 var(--color-surface-1), 8px 0 var(--color-surface-1);
+}
+.timeline-entry .entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-ink-dim);
+}
+.timeline-entry .entry-actions:empty { display: none; }
+.author-slot { width: 38px; }
+.continuation-time {
+  display: block;
+  width: max-content;
+  font-size: 9px;
+  line-height: 1.6rem;
+  opacity: 0;
+}
+.timeline-entry:is(:hover, :focus-within) .continuation-time { opacity: 1; }
+.timeline-indent { margin-left: 48px; }
+.message-copy { font-size: var(--message-size); line-height: 1.45; overflow-wrap: anywhere; }
+.message-copy a { color: var(--color-info); }
+@media (hover: hover) and (pointer: fine) {
+  .timeline-entry .entry-actions {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    top: -1rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.625rem;
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-float);
+    padding: 3px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .timeline-entry:is(:hover, :focus-within) .entry-actions { opacity: 1; pointer-events: auto; }
+  .entry-actions button { width: 1.875rem; height: 1.875rem; }
+  .entry-actions svg { width: 16px; height: 16px; }
+}
+@media (pointer: coarse) {
+  .timeline-entry .entry-actions svg { width: 17px; height: 17px; }
+  .timeline-entry .entry-actions { margin-left: -0.5rem; }
+}
+.chat-head > .icon-btn { border: 1px solid var(--color-line); color: var(--color-ink); }
+.chat-head > .icon-btn-danger:hover { color: var(--color-bad); }
+.composer [role="toolbar"] { border-radius: 0.75rem 0.75rem 0 0; background: var(--color-surface-1); }
+.composer:focus-within { border-color: var(--color-ink-dim); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
+.scrim.details-drawer { display: flex; justify-content: flex-end; background: rgb(12 6 24 / 35%); }
+.scrim.details-drawer > .dialog { height: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }
+[data-density="compact"] .timeline-entry:not(.continued) { margin-top: 0.45rem; }
+[data-density="compact"] .timeline-entry { padding-block: 0; }
+[data-density="compact"] .message-copy { line-height: 1.3; }
+[data-density="compact"] .conversation-row { padding-block: 0.25rem; }
+[data-density="compact"] .status-strip { padding-block: 0.25rem; }
+@media (max-width: 39.999rem) {
+  .author-slot { width: 30px; }
+  .author-slot .person-tile { max-width: 30px; max-height: 30px; }
+  .continuation-time { display: none; }
+  .timeline-indent { margin-left: 40px; }
+  .chat-head > .icon-btn { border-color: transparent; width: 2rem; }
+  .chat-head .person-tile { display: none; }
+  .timeline-entry .message-copy { overflow-wrap: anywhere; }
+  .scrim.details-drawer { align-items: flex-end; }
+  .scrim.details-drawer > .dialog { max-height: 92%; height: auto; max-width: none; border-radius: 1rem 1rem 0 0; }
+}
