@@ -1,17 +1,6 @@
 // Workspace navigation and preferences, on three isolated synthetic profiles.
 import { check, createGroup, directChat, openGroup, roomWith, run, sleep } from "./lib.mjs";
 
-async function capture(page, name) {
-  await page.shot(name);
-  // A collapsed JPEG preview allows review from the text job log as well as the full PNG artifact.
-  if (process.env.WORKSPACE_PREVIEW === "1") {
-    const { data } = await page.call("Page.captureScreenshot", { format: "jpeg", quality: 64 });
-    console.log("::group::" + name + " screenshot (JPEG)");
-    for (const part of data.match(/.{1,4000}/g)) console.log("preview-" + name + " " + part);
-    console.log("::endgroup::");
-  }
-}
-
 await run("workspace", async () => {
   const [ana, ben, cal] = await roomWith("LAB234", ["Ana Lee", "Ben Wu", "Cal Park"]);
   await ana.view(1366, 850, "light");
@@ -49,7 +38,7 @@ await run("workspace", async () => {
   check("messages share an alignment", await ana.ev('new Set([...document.querySelectorAll(".timeline-entry")].map(e => e.getBoundingClientRect().left)).size === 1'));
   await ana.type("Can we meet at 11?");
   await ana.until('!document.querySelector(".chat-head").innerText.includes("typing")', "typing indicator clears");
-  await capture(ana, "desktop");
+  await ana.shot("desktop");
   await ana.press("Conversation details");
   await ana.has("Group info");
   check("group details dock right", await ana.ev('Math.abs(document.querySelector("[role=dialog]").getBoundingClientRect().right - innerWidth) < 2'));
@@ -66,7 +55,7 @@ await run("workspace", async () => {
   await ana.ev(`document.querySelectorAll("label").forEach(l => { if (l.textContent.includes("Compact spacing") || l.textContent.includes("message previews in the desktop")) l.querySelector("input").click() })`);
   await ana.ev('document.querySelector("#primary-colour").scrollIntoView({block:"center"})');
   await sleep(350);
-  await capture(ana, "settings");
+  await ana.shot("settings");
   await ana.reload();
   await ana.has("Invite with QR code", 40000);
   await ana.ev('window.dispatchEvent(new KeyboardEvent("keydown", {key:"k", ctrlKey:true, cancelable:true}))');
@@ -92,7 +81,7 @@ await run("workspace", async () => {
     getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() === "#007c66"`));
   await ana.view(390, 844, "dark");
   check("phone opens a full-screen conversation", await ana.ev('!document.querySelector(".workspace-rail").offsetWidth && document.documentElement.scrollWidth <= innerWidth'));
-  await capture(ana, "phone");
+  await ana.shot("phone");
   await ana.press("Back to conversations");
   await ana.press("Settings");
   await ana.has("Your workspace");

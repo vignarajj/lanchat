@@ -150,15 +150,6 @@ jobs:
       - name: Capture the documentation gallery with sample accounts
         if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')
         run: node e2e/readme-shots.mjs
-      - name: Review synthetic captures
-        if: contains(github.event.pull_request.body, '[x] Run extended launch checks') && always()
-        run: |
-          for image in e2e-output/{workspace,readme-shots}/*.png; do
-            test -f "$image" || continue
-            echo "::group::$(basename "$image")"
-            base64 -w 4000 "$image" | sed "s/^/snapshot-$(basename "$image") /"
-            echo "::endgroup::"
-          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
