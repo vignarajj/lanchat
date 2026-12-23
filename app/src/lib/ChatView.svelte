@@ -403,7 +403,10 @@
     void chatId;
     const el = composer;
     if (!el || typeof matchMedia === "undefined" || !matchMedia("(pointer: fine)").matches) return;
-    queueMicrotask(() => el.focus());
+    queueMicrotask(() => {
+      // A lazy-loaded chat can mount after the search shortcut already focused its field.
+      if (!document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) el.focus();
+    });
   });
 
   $effect(() => {

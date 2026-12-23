@@ -82,6 +82,17 @@ it("validates a typed code locally, with case folding for a valid code", () => {
   expect(onjoin.mock.calls[0][1]).toBe("ABC123");
 });
 
+it("keeps keyboard focus on search when the chat finishes loading", async () => {
+  vi.stubGlobal("matchMedia", (query) => ({ matches: query === "(pointer: fine)" }));
+  const field = document.createElement("input");
+  field.id = "workspace-search";
+  document.body.append(field);
+  field.focus();
+  chat();
+  await Promise.resolve();
+  expect(document.activeElement).toBe(field);
+});
+
 it("keeps restored URLs local until requested, then aborts on exit", async () => {
   vi.useFakeTimers();
   const onlinkpreview = vi.fn(() => new Promise(noop));
