@@ -147,12 +147,24 @@ jobs:
       - run: pnpm gen:certs
       - run: pnpm --filter @lanchat/app build
       - run: node e2e/workspace.mjs
-        env:
-          WORKSPACE_PREVIEW: ${{ contains(github.event.pull_request.body, '[x] Run extended launch checks') && '1' || '0' }}
+      - name: Capture the documentation gallery with sample accounts
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')
+        run: node e2e/readme-shots.mjs
+      - name: Review synthetic captures
+        if: contains(github.event.pull_request.body, '[x] Run extended launch checks') && always()
+        run: |
+          for image in e2e-output/{workspace,readme-shots}/*.png; do
+            test -f "$image" || continue
+            echo "::group::$(basename "$image")"
+            base64 -w 4000 "$image" | sed "s/^/snapshot-$(basename "$image") /"
+            echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: workspace-${{ github.sha }}
-          path: e2e-output/workspace/*.png
+          path: |
+            e2e-output/workspace/*.png
+            e2e-output/readme-shots/*.png
           if-no-files-found: warn
           retention-days: 7
