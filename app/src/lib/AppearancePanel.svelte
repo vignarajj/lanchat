@@ -3,13 +3,22 @@
   import Icon from "./Icon.svelte";
   import Avatar from "./Avatar.svelte";
 
-  let prefs = $state(loadAppearance());
+  const initial = loadAppearance();
+  let prefs = $state(initial);
   let stored = $state(true);
+  let hex = $state(initial.primary);
+  const validHex = $derived(/^#?[a-f\d]{6}$/i.test(hex));
   const sizes = [14, 16, 18] as const;
 
   function choose(patch: Partial<Appearance>): void {
     prefs = { ...prefs, ...patch };
+    if (patch.primary) hex = patch.primary;
     stored = updateAppearance(prefs);
+  }
+
+  function editHex(value: string): void {
+    hex = value.trim();
+    if (validHex) choose({ primary: "#" + hex.replace(/^#/, "").toLowerCase() });
   }
 </script>
 
@@ -55,10 +64,17 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <label class="text-sm font-semibold" for="primary-colour">Primary colour</label>
     <div class="flex items-center gap-2">
-      <output class="font-mono text-xs uppercase" for="primary-colour">{prefs.primary}</output>
+      <input aria-label="Primary colour hex" aria-invalid={!validHex} aria-describedby={validHex ? undefined : "hex-hint"}
+        class="h-10 w-24 rounded-md border border-line-strong px-2 font-mono text-sm uppercase aria-invalid:border-bad"
+        type="text" autocomplete="off" spellcheck="false" value={hex}
+        oninput={(e) => editHex(e.currentTarget.value)}
+        onkeydown={(e) => { if (e.key === "Escape") hex = prefs.primary; }} />
       <input id="primary-colour" class="h-10 w-14 cursor-pointer rounded-md border border-line-strong p-1" type="color"
         value={prefs.primary} oninput={(e) => choose({ primary: e.currentTarget.value })} />
     </div>
+    {#if !validHex}
+      <p id="hex-hint" class="w-full text-sm text-bad" role="status">Use six hex digits, like #007C66. <button class="underline" onclick={() => (hex = prefs.primary)}>Undo</button></p>
+    {/if}
   </div>
   <fieldset class="flex flex-wrap items-center justify-between gap-2">
     <legend class="float-left mr-auto text-sm font-semibold">Message size</legend>

@@ -683,7 +683,7 @@ body {
   --primary: #007c66;
   --primary-ink: #fff;
   --message-size: 16px;
-  --workspace-selection: color-mix(in srgb, var(--workspace-base) 18%, #f4deff);
+  --workspace-selection: #e3c7f3;
 }
 .lan-app {
   --color-accent: var(--primary);

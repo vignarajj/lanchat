@@ -321,6 +321,7 @@
   });
   const totalUnread = $derived(chatList.reduce((sum, c) => sum + c.unread, 0));
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
+  const roomAttendance = $derived(peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`);
 
   type Tab = "chats" | "groups" | "people" | "files" | "notes" | "settings";
   const NAV: { id: Tab; label: string; icon: IconName }[] = [
@@ -1198,6 +1199,7 @@
       {#if tab !== "chats" || !wide}
         <div class="workspace-tone hidden min-h-14 shrink-0 items-center gap-3 px-5 md:flex">
           <span class="min-w-0 flex-1 truncate font-bold">{brand.name}</span>
+          <span class="hidden text-xs text-ink-dim lg:inline">{roomAttendance}</span>
           {@render roomPill(false)}
           <button class="btn btn-secondary btn-sm" onclick={() => (showInvite = true)}>
             <Icon name="qr" size={16} /> Invite with QR code
@@ -1344,7 +1346,7 @@
                     </span>
                   </div>
                   <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-dim">
-                    <span>{peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`}</span>
+                    <span>{roomAttendance}</span>
                     <button class="py-1 font-medium text-ink hover:underline" onclick={() => (showInvite = true)}>Invite with QR code</button>
                   </div>
                 </div>

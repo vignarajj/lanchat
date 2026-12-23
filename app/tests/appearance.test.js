@@ -33,6 +33,31 @@ it("previews custom colours, spacing and size, then restores defaults", () => {
   expect(loadAppearance()).toEqual(defaults);
 });
 
+it("accepts pasted hex colours and leaves the last valid choice intact while editing", () => {
+  const memory = new Map();
+  vi.stubGlobal("localStorage", { getItem: (key) => memory.get(key), setItem: (key, value) => memory.set(key, value) });
+  view = mount(AppearancePanel, { target: document.body });
+  flushSync();
+  const input = document.querySelector('[aria-label="Primary colour hex"]');
+  const enter = (value) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  enter("FCdb37");
+  expect(loadAppearance().primary).toBe("#fcdb37");
+  expect(document.querySelector("#primary-colour").value).toBe("#fcdb37");
+  enter("#zzz");
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(loadAppearance().primary).toBe("#fcdb37");
+  button("Undo").click();
+  flushSync();
+  expect(input.value).toBe("#fcdb37");
+  button("Lagoon").click();
+  flushSync();
+  expect(input.value).toBe("#007987");
+});
+
 it("applies this session’s choice and warns when storage is blocked", () => {
   vi.stubGlobal("localStorage", { getItem: () => "{broken", setItem: () => { throw new Error("blocked"); } });
   view = mount(AppearancePanel, { target: document.body });

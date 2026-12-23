@@ -12,7 +12,7 @@ Use one candidate commit throughout. Save the commit, bundle checksum, test date
 | Browser flows | Green e2e and workspace jobs with the complete Chrome suite. Inspect the desktop, settings and phone screenshots in the workspace artifact. Check join, admin, direct and group chat, attachments, storage, reconnect, interactions and mobile layouts. Preview consent uses a stub website response. |
 | Upgrade and rollback | On the same origin, go from v0.13.0 to the candidate and back. Three browser profiles retain their messages and can chat after rollback. Explicitly keep LINK_PREVIEWS=off on the old version. |
 | Host recovery | Green Linux service rehearsal, including automatic recovery after a forced stop. A physical reboot is a separate check. |
-| Chat recovery | Green recovery job on the packaged server. Pull requests exercise ten browser clients for five minutes with three restarts. A manual CI run uses the full 32 minutes. |
+| Chat recovery | Green recovery job on the packaged server. Pull requests exercise ten browser clients for five minutes with three restarts. Run CI manually for the full 32 minutes or add `- [x] Run extended launch checks` to the PR description before pushing the candidate. The checked option also includes synthetic workspace previews in the job log. Editing the description alone does not start a run. |
 
 To repeat on an isolated checkout, use Node 26 and the pinned pnpm version. Never build over a running installation.
 

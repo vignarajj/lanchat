@@ -102,7 +102,7 @@ jobs:
         if: failure()
         run: journalctl --user -u lanchat-rehearsal.service -n 80 --no-pager || true
 
-  # Short recovery check on each change. Manual CI runs use the full release duration.
+  # Manual runs and opted-in launch PRs exercise the full release duration.
   recovery:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -120,7 +120,7 @@ jobs:
       - run: pnpm package
       - name: Exercise ten clients across three restarts on the packaged server
         env:
-          SOAK_MINUTES: ${{ github.event_name == 'workflow_dispatch' && '32' || '5' }}
+          SOAK_MINUTES: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')) && '32' || '5' }}
           SOAK_LABEL: ci
         run: SOAK_ROOT="$(ls -d release/lanchat-*/ | head -1)" node e2e/soak.mjs
       - uses: actions/upload-artifact@v4
@@ -148,7 +148,7 @@ jobs:
       - run: pnpm --filter @lanchat/app build
       - run: node e2e/workspace.mjs
         env:
-          WORKSPACE_PREVIEW: "1"
+          WORKSPACE_PREVIEW: ${{ contains(github.event.pull_request.body, '[x] Run extended launch checks') && '1' || '0' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

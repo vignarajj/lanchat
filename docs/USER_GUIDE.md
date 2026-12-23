@@ -17,7 +17,7 @@ a manual copy. Existing notes, downloads and older backups remain on their devic
 
 On a computer, the left rail switches between chats, groups, people, files, notes and settings. In Chats, collapse a section by clicking its heading. Pinned conversations appear only once. Use **+** by Groups or Direct messages to start a conversation. **Ctrl+K** or **⌘K** focuses search. Tap the conversation name for group members or a contact’s shared files. On phones use the back arrow to return to the list.
 
-In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. Change just the primary colour with the colour picker. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
+In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. To change just the primary colour, use the picker or paste a six-digit hex value such as `#007C66`. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
 
 ## 1. Open the app
 

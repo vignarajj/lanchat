@@ -836,7 +836,7 @@
             role="menu"
             aria-label="Disappearing messages"
             tabindex="-1"
-            class="floating absolute top-11 right-0 z-30 w-60 p-1.5"
+            class="floating absolute top-11 right-0 z-30 max-h-[65dvh] w-60 overflow-y-auto p-1.5 max-sm:-right-20"
           >
             <p class="px-2.5 pt-1.5 pb-2 text-xs text-ink-dim">
               New messages and files disappear this long after delivery, on both devices.
@@ -1401,7 +1401,7 @@
           {/if}
         </div>
         <button
-          class="ml-auto grid h-9 w-12 shrink-0 place-items-center rounded-lg max-sm:h-11 bg-accent text-accent-ink transition hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
+          class="ml-auto grid h-9 w-12 shrink-0 place-items-center rounded-lg max-sm:h-11 bg-accent text-accent-ink transition-[opacity,scale] hover:opacity-85 active:scale-95 disabled:bg-surface-2 disabled:text-ink-faint"
           disabled={sending || !canWrite || text.trim().length === 0}
           onmousedown={(event) => event.preventDefault()}
           onclick={submit}

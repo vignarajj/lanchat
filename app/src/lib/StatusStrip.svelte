@@ -21,7 +21,7 @@
 <!-- shrink-0: a horizontal scroller in a flex column would otherwise shrink and clip its labels. -->
 <div class="status-strip flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-line px-3 py-2" aria-label="Photo statuses">
   <button
-    class="flex w-14 shrink-0 flex-col items-center gap-1"
+    class="flex shrink-0 items-center {others.length ? 'w-20 flex-col gap-1' : 'w-full gap-3 rounded-lg px-2 py-1 hover:bg-surface-2'}"
     onclick={onadd}
     aria-label={mine ? "Replace your status" : "Add a photo status"}
   >
@@ -36,7 +36,9 @@
         <Icon name="plus" size={12} stroke={3} />
       </span>
     </span>
-    <span class="w-full truncate text-center text-[11px] text-ink-dim">{mine ? "Your status" : "Add status"}</span>
+    <span class="text-ink-dim {others.length ? 'text-[11px]' : 'text-sm'}">
+      {#if others.length}{mine ? "Your status" : "Add status"}{:else}{mine ? "Replace your status" : "Add a photo status"}{/if}
+    </span>
   </button>
   {#each others as status (status.authorId)}
     <button class="flex w-14 shrink-0 flex-col items-center gap-1" onclick={() => onview(status.authorId)}>
