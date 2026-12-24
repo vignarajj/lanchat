@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Join from "../src/lib/JoinCard.svelte";
 import Chat from "../src/lib/ChatView.svelte";
+import PollPanel from "../src/lib/PollPanel.svelte";
 import { Messenger, QUEUE_MAX_PER_CHAT } from "../src/lib/messaging.ts";
 import { MemoryChatStorage } from "../src/lib/storage-memory.ts";
 import { DataControls } from "../src/lib/data-controls.ts";
@@ -59,6 +60,51 @@ afterEach(async () => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+function pollForm(onapp) {
+  const onclose = vi.fn();
+  view = mount(PollPanel, { target: document.body, props: { onapp, onclose } });
+  flushSync();
+  for (const [label, value] of [["Question", "Which day?"], ["Choice 1", "Mon"], ["Choice 2", "Tue"]]) {
+    const input = action(label);
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  flushSync();
+  return { onclose, submit: document.querySelector('button[type="submit"]') };
+}
+
+it("keeps poll choices after a refused send and closes only after a successful retry", async () => {
+  const onapp = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const { onclose, submit } = pollForm(onapp);
+  submit.click();
+  await onapp.mock.results[0].value;
+  flushSync();
+  expect(onclose).not.toHaveBeenCalled();
+  expect(action("Question").value).toBe("Which day?");
+  expect(action("Choice 2").value).toBe("Tue");
+  await vi.waitFor(() => expect(submit.disabled).toBe(false));
+  submit.click();
+  await onapp.mock.results[1].value;
+  expect(onapp.mock.calls[1][0]).toEqual({ t: "poll", q: "Which day?", o: ["Mon", "Tue"] });
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+});
+
+it("prevents duplicate polls and ignores a late completion after leaving the form", async () => {
+  let finish;
+  const onapp = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+  const { onclose, submit } = pollForm(onapp);
+  submit.click();
+  submit.click();
+  flushSync();
+  expect(onapp).toHaveBeenCalledTimes(1);
+  expect(action("Question").disabled).toBe(true);
+  await unmount(view);
+  view = null;
+  finish(true);
+  await onapp.mock.results[0].value;
+  expect(onclose).not.toHaveBeenCalled();
 });
 
 it("validates a typed code locally, with case folding for a valid code", () => {

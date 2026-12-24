@@ -15,12 +15,30 @@ One person can hold all of them. All must be on the same Wi-Fi.
 
 ## Before the session (about 15 minutes)
 
-1. On the server: `pnpm install`, `pnpm gen:certs`, `pnpm --filter @lanchat/app build`, `pnpm start`.
-   Note the server's address (`ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux).
-2. On each other device open `https://<address>:8443/lanchat.crt` and install the certificate (steps in the
-   user guide, section 1). Then open `https://<address>:8443`: there must be **no browser warning**.
-3. On the server open `https://localhost:8443/admin`, choose a passcode if asked, make a room. People who join use a different name each (the same name in a room is refused).
-4. Have ready: a photo on the phone, and a file of about 500 MB on the laptop.
+Use an isolated, trusted Wi-Fi network. Keep the team service running separately. Use Node.js 26 or newer and a free test port on the host. This example uses 18444. The loopback-only Egolite server cannot accept connections from other devices.
+
+1. Download the **lanchat** artifact from the selected CI run. Unzip it into a new folder and open a terminal there. Check the tarball name and digest against the verify job. Stop on any mismatch. The folder should contain one tarball and `SHA256SUMS`.
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS &&
+     mkdir candidate &&
+     tar -xzf lanchat-*.tar.gz -C candidate --strip-components=1
+   ```
+
+2. After successful extraction, start the isolated host in the same terminal. Keep these test folders separate from existing certificates and messages. Record the build identifier and certificate fingerprint.
+
+   ```sh
+   cd candidate
+   cat BUILD.json
+   export PORT=18444 DATA_DIR="$PWD/data" CERT_DIR="$PWD/certs" STATIC_DIR="$PWD/app/dist"
+   export LINK_PREVIEWS=off ONE_USER_PER_IP=on AI_ORIGINS=""
+   bash scripts/gen-certs.sh --if-needed &&
+     openssl x509 -in "$CERT_DIR/ca.pem" -noout -fingerprint -sha256 &&
+     node server.mjs
+   ```
+
+3. Use the host's Wi-Fi address from the startup output. On each device verify the certificate from `https://<address>:18444/lanchat.crt` against the host fingerprint through a separate channel before trusting it. Follow the [user guide](USER_GUIDE.md). A trusted local authority can affect other websites. Stop if verification is unavailable or the browser still warns after setup.
+4. On the host open `https://localhost:18444/admin`, set a test passcode and create a room. Give each participant a different name. Prepare a sample photo and a 500 MB test file. Record the file's SHA-256 digest.
 
 ## Part of it by script, with an Android phone on USB
 
@@ -28,8 +46,7 @@ One person can hold all of them. All must be on the same Wi-Fi.
 **Laptop** in headless Chrome against a throwaway server. It takes about 10 minutes. It locks the phone,
 sends it to the home screen and turns its Wi-Fi off and on by itself.
 
-Before: allow USB debugging on the phone, plug it in, open Chrome on it, join the same Wi-Fi as this computer
-and install the certificate (step 2 above). Watch the output: if the phone needs a PIN, it asks you to unlock it.
+The optional script runs from a separate source checkout and uses that checkout's certificate. Verify it separately. The packaged pilot certificate will not automatically work there. Allow USB debugging on the test phone, plug it in, open Chrome and join the same Wi-Fi as this computer. Watch for the unlock prompt.
 
 It writes `results.md` and the diagnostics files to `e2e-output/pilot-android/`. If the script is killed by
 force while the phone's Wi-Fi is off, turn it back on by hand.
@@ -51,16 +68,16 @@ wait two minutes first and write down whether it recovered by itself.
 | 4 | 10–14 | Server makes a group with everyone. Each device sends one message. | Everyone sees every message. |
 | 5 | 14–17 | Phone goes to its home screen. Others send three group messages. After 2 minutes, phone returns. | The phone shows all three. |
 | 6 | 17–20 | Phone sends the photo to the laptop, choosing it slowly (at least 30 seconds in the picker). | Accept appears, the photo arrives and opens. |
-| 7 | 20–22 | Laptop sends the 500 MB file to the server, and a small file to the group. | Both finish and **Save** gives the whole file. |
+| 7 | 20–22 | Laptop sends the 500 MB file to the server, and a small file to the group. | Both finish. Compare the saved file using `shasum -a 256` or `sha256sum` against the original digest. |
 | 8 | 22–25 | Turn the phone's Wi-Fi off. Others keep chatting. After 1 minute, turn it on. | The phone reconnects by itself and gets what was sent to the group. |
-| 9 | 25–28 | Stop the server (Ctrl+C). Send messages between laptop and phone. Wait 1 minute. `pnpm start`. | Messages still move while it is down; the warning goes by itself. |
+| 9 | 25–28 | Stop the test server (Ctrl+C). Send messages between laptop and phone. Wait 1 minute. Run `node server.mjs` again in the same terminal and folder. | Messages still move while it is down and the warning clears automatically. |
 | 10 | 28–30 | Close the laptop's tab, open the address again and tap the room under **Recent rooms**. | It is back in the room with its chats and the group. |
 
 ## What to send back
 
 1. On **every** device: **Settings > Save diagnostics**. Phones can send their file to the server computer
    through LAN Chat itself.
-2. All those files.
+2. Review the diagnostics before sharing privately. Keep raw files out of public issues. Include the build identifier and tarball digest in the report.
 3. This table with pass or fail, what you saw for each fail, and each device's model and OS version.
 
 The diagnostics files hold no messages, names, room codes or addresses. Check `certificateDaysLeft` in one:
@@ -68,3 +85,5 @@ it should be in the hundreds.
 
 **The pilot passes** when no message or file was lost and every device came back by itself, without a reload.
 Anything else is a defect to fix, then repeat the failed steps.
+
+After collecting evidence, stop the test process with Ctrl+C. Remove only the pilot authority from the test devices when the pilot ends. Never share the CA private key or the test server's data folder.

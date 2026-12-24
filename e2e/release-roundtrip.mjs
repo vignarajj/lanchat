@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 
 if (!process.env.E2E_OLD_ROOT) throw new Error("Set E2E_OLD_ROOT to a built checkout of the preceding release");
 const previous = resolve(process.env.E2E_OLD_ROOT);
-if (previous === ROOT) throw new Error("The previous checkout must be separate");
+const candidate = process.env.E2E_CANDIDATE_ROOT ? resolve(process.env.E2E_CANDIDATE_ROOT) : ROOT;
+if (previous === candidate) throw new Error("The previous checkout must be separate");
 process.env.LINK_PREVIEWS = "off";
 setServerRoot(previous);
 await run("release-roundtrip", async () => {
@@ -32,7 +33,7 @@ await run("release-roundtrip", async () => {
   await ana.has("Group before update");
   await ben.has("Group before update");
 
-  await switchBuild(ROOT);
+  await switchBuild(candidate);
   check("upgrade preserves direct history and pin", (await ana.body()).includes("Before update") && await ana.can("Unpin chat"));
   await ben.say("After update");
   await ana.has("After update");

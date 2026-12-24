@@ -35,11 +35,18 @@ const repo = "https://github.com/vignarajj/lanchat";
 const tag = `v${version}`;
 const absolute = /^(https?:|mailto:|#|data:)/;
 const raw = `https://raw.githubusercontent.com/vignarajj/lanchat/${tag}`;
+const destination = (url, image) => {
+  if (absolute.test(url)) return url;
+  return (image ? raw : repo + "/blob/" + tag) + "/" + url.replace(/^\.\//, "");
+};
+// Handle images first so a linked image retains both its raw source and its outer link.
 const readme = readFileSync(path.join(root, "README.md"), "utf8")
-  .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (match, bang, text, url, title) =>
-    absolute.test(url) ? match : `${bang}[${text}](${bang ? raw : `${repo}/blob/${tag}`}/${url.replace(/^\.\//, "")}${title})`,
-  )
-  .replace(/(src=")(?!https?:|data:)([^"]+)"/g, (_m, attr, url) => `${attr}${raw}/${url.replace(/^\.\//, "")}"`);
+  .replace(/(!\[[^\]]*\]\()([^\s)]+)/g, (_, start, url) => start + destination(url, true))
+  .replace(/\]\(([^\s)]+)/g, (_, url) => "](" + destination(url, false))
+  .replace(/\b(src|href)="([^"]+)"/g, (_, attr, url) => attr + '="' + destination(url, attr === "src") + '"');
+if (/(?:\]\(|(?:src|href)=")(?:\.\/)?(?:docs\/|LICENSE\b)/.test(readme)) {
+  throw new Error("The npm README still links to a repository-relative document or image");
+}
 writeFileSync(path.join(out, "README.md"), readme);
 
 const serverPkg = JSON.parse(readFileSync(path.join(root, "server", "package.json"), "utf8"));

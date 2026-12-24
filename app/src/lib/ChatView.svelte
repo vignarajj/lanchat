@@ -137,7 +137,7 @@
     /** Set the direct chat's disappearing-message timer in ms (0 = off). */
     ontimer?: (after: number) => void;
     /** Send a step of a game or poll. */
-    onapp: (app: AppPayload, text: string) => void;
+    onapp: (app: AppPayload, text: string) => Promise<boolean>;
     /** Pin this chat to the top of the list, or unpin it. */
     onpin: () => void;
     /** Keep text or a code block in your own notes. */

@@ -34,6 +34,8 @@ jobs:
       - run: pnpm package
       - run: pnpm package:npm
       - run: pnpm npm:rehearse
+      - name: Verify and extract the release candidate
+        run: bash scripts/unpack-candidate.sh
       - uses: actions/checkout@v4
         with:
           ref: e161c35b693c3c94fe92d975cf1b97276074126e # v0.13.0
@@ -42,12 +44,14 @@ jobs:
       - run: pnpm install --frozen-lockfile && pnpm --filter @lanchat/app build
         working-directory: .previous-release
       - name: Check upgrade and rollback with three browsers
-        run: E2E_OLD_ROOT=.previous-release node e2e/release-roundtrip.mjs
+        run: E2E_OLD_ROOT=.previous-release E2E_CANDIDATE_ROOT=release/candidate node e2e/release-roundtrip.mjs
         timeout-minutes: 6
       - uses: actions/upload-artifact@v4
         with:
           name: lanchat-${{ github.sha }}
-          path: release/*.tar.gz
+          path: |
+            release/*.tar.gz
+            release/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
 
@@ -78,6 +82,7 @@ jobs:
 
   # The service on Linux: install it with systemd (user), kill the server hard, watch it come back.
   service:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -90,20 +95,26 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm package
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanchat-${{ github.sha }}
+          path: release
+      - name: Verify and extract the uploaded candidate
+        run: bash scripts/unpack-candidate.sh
       - name: Give the runner a systemd user session
         run: |
           sudo loginctl enable-linger "$USER"
           sudo systemctl start "user@$(id -u).service"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
-      - run: bash scripts/service-rehearsal.sh "$(ls -d release/lanchat-*/ | head -1)"
+      - run: bash scripts/service-rehearsal.sh release/candidate
       - name: What the service logged
         if: failure()
         run: journalctl --user -u lanchat-rehearsal.service -n 80 --no-pager || true
 
   # Manual runs and opted-in launch PRs exercise the full release duration.
   recovery:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -117,12 +128,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:certs
-      - run: pnpm package
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanchat-${{ github.sha }}
+          path: release
+      - name: Verify and extract the uploaded candidate
+        run: bash scripts/unpack-candidate.sh
       - name: Exercise ten clients across three restarts on the packaged server
         env:
           SOAK_MINUTES: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')) && '32' || '5' }}
           SOAK_LABEL: ci
-        run: SOAK_ROOT="$(ls -d release/lanchat-*/ | head -1)" node e2e/soak.mjs
+        run: SOAK_ROOT=release/candidate node e2e/soak.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -770,10 +770,17 @@
     }
   }
 
-  async function send(text: string, link?: LinkCard, rich?: string): Promise<boolean> {
+  function send(text: string, link?: LinkCard, rich?: string): Promise<boolean> {
+    return sendMessage(text, { ...(link ? { link } : {}), ...(rich ? { rich } : {}) });
+  }
+
+  function sendApp(app: AppPayload, text: string): Promise<boolean> {
+    return sendMessage(text, { app });
+  }
+
+  async function sendMessage(text: string, options: { link?: LinkCard; rich?: string; app?: AppPayload }): Promise<boolean> {
     const id = activeId;
     if (!id) return false;
-    const options = { ...(link ? { link } : {}), ...(rich ? { rich } : {}) };
     try {
       const sent = id.startsWith("grp:")
         ? await session.groupManager?.sendText(id, text, options)
@@ -800,18 +807,6 @@
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     }
-  }
-
-  /** A step of a game or poll, sent like a message. */
-  async function sendApp(app: AppPayload, text: string): Promise<void> {
-    if (!activeId) return;
-    try {
-      if (activeId.startsWith("grp:")) await session.groupManager?.sendText(activeId, text, { app });
-      else await session.messenger?.sendText(activeId, text, { app });
-    } catch (error) {
-      notice = error instanceof Error ? error.message : String(error);
-    }
-    sync();
   }
 
   async function sendSticker(sticker: Sticker): Promise<void> {
