@@ -6,10 +6,14 @@ import { run, check, roomWith, directChat, setPageInit, sleep } from "../lib.mjs
 const SWITCH = `(() => {
   const Real = WebSocket;
   const live = new Set();
-  window.__server = { cut: false, takeovers: 0, drop() { this.cut = true; for (const s of live) s.close(); }, back() { this.cut = false; } };
+  window.__server = { cut: false, joins: 0, takeovers: 0, drop() { this.cut = true; for (const s of live) s.close(); }, back() { this.cut = false; } };
   window.WebSocket = class extends Real {
     constructor(url) { super(window.__server.cut ? "wss://localhost:1" : url); live.add(this); this.addEventListener("close", () => live.delete(this));
-      this.addEventListener("message", (e) => { if (JSON.parse(e.data).type === "session-taken") window.__server.takeovers++; }); }
+      this.addEventListener("message", (e) => {
+        const { type } = JSON.parse(e.data);
+        if (type === "session-taken") window.__server.takeovers++;
+        if (type === "joined") window.__server.joins++;
+      }); }
   };
 })()`;
 
@@ -19,17 +23,30 @@ await run("phone-wakeup", async () => {
   await directChat(ben, "Ana");
   await directChat(ana, "Ben");
 
-  await ben.ev(`window.__server.drop()`);
-  await sleep(3000);
-  await ana.say("you there?");
-  check("the direct link carries on while the server cannot see him", await ben.gets("you there?"));
+  for (let cycle = 1; cycle <= 3; cycle++) {
+    const joins = await ben.ev("window.__server.joins");
+    await ben.ev("window.__server.drop()");
+    await sleep(3000);
+    await ana.say(`you there ${cycle}?`);
+    check(`direct message during outage ${cycle}`, await ben.gets(`you there ${cycle}?`));
 
-  // Back again: shown and online at the same moment, while a retry is already on its way.
-  await ben.ev(`(async () => { window.__server.back(); window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); document.dispatchEvent(new Event("visibilitychange")); })()`);
-  await sleep(4000);
-  check("the server never turns him away as a second tab", (await ben.ev(`window.__server.takeovers`)) === 0);
+    // Trigger competing wake events. A surviving data channel alone cannot prove a rejoin.
+    const started = Date.now();
+    await ben.ev(`(() => {
+      window.__server.back();
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("online"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    })()`);
+    await ben.until(`window.__server.joins > ${joins}`, "server confirms rejoin", 15_000);
+    const elapsed = Date.now() - started;
+    check(`rejoin ${cycle} took ${elapsed} ms`, elapsed <= 15_000);
+    await ben.say(`back after ${cycle}`);
+    check(`reply after outage ${cycle}`, await ana.gets(`back after ${cycle}`));
+    check("exactly one new join and no session takeover", await ben.ev(
+      `window.__server.joins === ${joins + 1} && window.__server.takeovers === 0`
+    ));
+  }
   const body = await ben.body();
   check("and he is back in the room", !/another tab or on another device|reach the room server/.test(body));
-  await ben.say("back");
-  check("messages still arrive", await ana.gets("back"));
 });

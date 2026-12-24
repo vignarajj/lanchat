@@ -386,6 +386,31 @@ describe("FileTransferManager", () => {
     h.releaseDrainA();
   });
 
+  it("interrupts an 8 MiB transfer after 100 chunks and verifies the retried file", async () => {
+    const h = fileHarness({ stallMs: 5_000 });
+    const bytes = pattern(8 * 1024 * 1024);
+    h.onBinaryA(() => {
+      if (h.binaryA() === 100) h.setBufferedA(TRANSFER_HIGH_WATER + 1);
+    });
+    const first = await h.a.sendFile(h.convA, "pB", new TestFile("retry.bin", bytes));
+    await waitFor(() => h.b.record(first.id)?.state === "waiting");
+    await h.b.accept(first.id);
+    await waitFor(() => h.binaryA() === 100);
+    h.a.handlePeerClose("pB");
+    h.b.handlePeerClose("pA");
+    await waitFor(() => h.a.record(first.id)?.state === "interrupted" && h.b.record(first.id)?.state === "interrupted");
+    h.releaseDrainA();
+    expect((await h.sb.getFile(first.id))?.blob).toBeUndefined();
+
+    const retry = await h.a.retry(first.id);
+    expect(retry).toBeDefined();
+    expect(retry!.id).not.toBe(first.id);
+    await waitFor(() => h.b.record(retry!.id)?.state === "waiting");
+    await h.b.accept(retry!.id);
+    await waitFor(() => h.a.record(retry!.id)?.state === "complete", 10_000);
+    await expectStoredBytes(h.sb, retry!.id, bytes);
+  }, 20_000);
+
   it("withholds completion when the receiver cannot persist the blob", async () => {
     const h = fileHarness();
     h.sb.failNextMatching("putFile", (file: FileRecord) => file.state === "complete");

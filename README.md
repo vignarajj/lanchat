@@ -304,6 +304,8 @@ For development, run `pnpm dev` and `pnpm app` in separate terminals on a machin
 
 ### Run the checks
 
+Run `pnpm test:reliability` for the [reliability suite](docs/LAUNCH_CHECKLIST.md#reliability-tests). It simulates offline queues, reconnects, concurrent groups of up to 100 members and interrupted transfers without opening network ports. CI also exercises the packaged server in Chrome.
+
 ```sh
 pnpm check
 pnpm backup:verify

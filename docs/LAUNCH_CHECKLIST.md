@@ -14,7 +14,21 @@ The verify job builds one server archive. Upgrade, rollback, Linux service and r
 | Browser flows | Green e2e and workspace jobs with the complete Chrome suite. Inspect the desktop, settings and phone screenshots in the workspace artifact. Check join, admin, direct and group chat, attachments, storage, reconnect, interactions and mobile layouts. Preview consent uses a stub website response. |
 | Upgrade and rollback | On the same origin, go from v0.13.0 to the candidate and back. Three browser profiles retain their messages and can chat after rollback. Explicitly keep LINK_PREVIEWS=off on the old version. |
 | Host recovery | Green Linux service rehearsal, including automatic recovery after a forced stop. A physical reboot is a separate check. |
-| Chat recovery | Green recovery job on the packaged server. Pull requests exercise ten browser clients for five minutes with three restarts. Run CI manually for the full 32 minutes or add `- [x] Run extended launch checks` to the PR description before pushing the candidate. The checked option also adds the README screenshots to the workspace artifact. Editing the description alone does not start a run. |
+| Chat recovery | Check the [recovery report](#reliability-tests) for the same archive. Review the heap and link counts. Extended runs also check a 500 MB download. |
+
+### Reliability tests
+
+Run `pnpm test:reliability` after installing dependencies. It needs no ports, browsers or devices. The tests exercise ten full queues with reloads and an overflow rejection each time, groups of 20, 50 and 100 simulated members catching up after an outage, and an 8 MiB file interrupted after 100 chunks and retried from zero. They also cover lost acknowledgements, storage failures, history, expiry and the report checker. The verify job includes these tests in the full suite.
+
+| CI trigger | Recovery duration | Desktop file transfer |
+| --- | --- | --- |
+| Ordinary PR or push to main | 5 minutes | Unit tests only for large files |
+| PR with `- [x] Run extended launch checks` in the description before a push, or a manual run with default options | 32 minutes | 500 MB |
+| Push to `release/**` or manual run with the three-hour option enabled | 180 minutes | 500 MB |
+
+Changing the PR description alone does not trigger CI. The manual option is available once the updated workflow is on the default branch. Long runs spread approximately 384 messages over more time to keep history sizes comparable. The 500 MB test uses two isolated Chrome profiles and compares the saved file to the generated source by SHA-256. It runs on one host. The browser wake test separately interrupts signaling three times and requires one confirmed rejoin within 15 seconds each time while the direct channel remains available.
+
+Inspect `soak-ci.json` in the recovery artifact and the separate transfer step in the Actions log. Ten Chrome clients in two groups must recover from three server stops and eight reloads. Each member must have every expected message exactly once, with identical text and IDs. Each client must end with nine connected links. The late median heap must stay within twice the early median. Review per-minute heap, process memory, DOM and listener counts for growth even on a pass. A missing report or skipped transfer leaves that result unverified. These simulations cannot measure physical Wi-Fi range, actual phone suspension, battery use or 100-device capacity.
 
 To repeat on an isolated checkout, use Node 26 and the pinned pnpm version. Never build over a running installation.
 
@@ -22,6 +36,7 @@ To repeat on an isolated checkout, use Node 26 and the pinned pnpm version. Neve
 pnpm install --frozen-lockfile
 pnpm gen:certs
 pnpm check
+node --test e2e/soak-checks.test.mjs
 pnpm backup:verify
 pnpm --filter @lanchat/app build
 pnpm e2e
@@ -34,6 +49,8 @@ pnpm npm:rehearse
 # Use a separate built v0.13.0 checkout with its dependencies installed.
 bash scripts/unpack-candidate.sh
 E2E_OLD_ROOT=/path/to/previous E2E_CANDIDATE_ROOT=release/candidate node e2e/release-roundtrip.mjs
+SOAK_ROOT=release/candidate SOAK_MINUTES=180 SOAK_LABEL=endurance node e2e/soak.mjs
+SOAK_ROOT=release/candidate node e2e/large-transfer.mjs
 ```
 
 ## 2. Pilot the exact bundle on an isolated Wi-Fi network

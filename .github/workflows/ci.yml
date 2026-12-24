@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      endurance:
+        description: Run three hours of recovery checks instead of 32 minutes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:certs
       - run: pnpm test
+      - name: Test the recovery report against synthetic delivery failures
+        run: node --test e2e/soak-checks.test.mjs
       - run: pnpm test:ui
       - run: pnpm backup:verify
       - run: pnpm typecheck
@@ -112,11 +119,17 @@ jobs:
         if: failure()
         run: journalctl --user -u lanchat-rehearsal.service -n 80 --no-pager || true
 
-  # Manual runs and opted-in launch PRs exercise the full release duration.
+  # Keep routine checks short. Reserve the three-hour run for release branches and manual opt-in.
   recovery:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 225
+    env:
+      SOAK_ROOT: release/candidate
+      SOAK_LABEL: ci
+      SOAK_MINUTES: >-
+        ${{ (inputs.endurance || startsWith(github.ref, 'refs/heads/release/')) && '180' ||
+            (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')) && '32' || '5' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -135,10 +148,12 @@ jobs:
       - name: Verify and extract the uploaded candidate
         run: bash scripts/unpack-candidate.sh
       - name: Exercise ten clients across three restarts on the packaged server
-        env:
-          SOAK_MINUTES: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')) && '32' || '5' }}
-          SOAK_LABEL: ci
-        run: SOAK_ROOT=release/candidate node e2e/soak.mjs
+        timeout-minutes: ${{ env.SOAK_MINUTES == '180' && 195 || env.SOAK_MINUTES == '32' && 45 || 15 }}
+        run: node e2e/soak.mjs
+      - name: Transfer and save 500 MB between two desktop browsers
+        if: env.SOAK_MINUTES != '5'
+        timeout-minutes: 16
+        run: node e2e/large-transfer.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
