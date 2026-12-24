@@ -35,7 +35,7 @@ await run("admin-page", async () => {
   check("/admin/ with a slash is the page too", slash.startsWith("text/html") && slash.endsWith("200"));
 
   // Where people join: this computer's addresses as people type them, with the certificate's verdict.
-  await first.until(`document.body.innerText.includes("Where people join")`, "the join addresses section");
+  await first.until(`!!document.querySelector('[aria-label="Where people join"]')`, "the join addresses section");
   const rows = await first.ev(`[...document.querySelectorAll('[aria-label="Where people join"] li')].map((li) => li.innerText)`);
   const text = await first.body();
   check(

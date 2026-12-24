@@ -81,7 +81,9 @@ await lib.run("readme-shots", async () => {
   // The admin's screen: where people join, and the rooms. Ana set the server up, so her tab is signed in.
   await ana.view(1100, 900, "light");
   await ana.goto(`${lib.origin()}/admin`);
-  await ana.until(`document.body.innerText.includes("Where people join")`, "the admin screen");
+  // Navigation can return before the new document has a body. The address
+  // panel appears only once the signed-in admin's room data has loaded.
+  await ana.until(`!!document.querySelector('[aria-label="Where people join"]')`, "the admin address panel");
   // The browser-may-clear-chats notice a test browser always gets after a few opens sits behind the dialog.
   await ana.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Not now")?.click()`);
   // The test server's own address and port are replaced by an example one for the picture.
