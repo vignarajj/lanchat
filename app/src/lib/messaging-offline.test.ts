@@ -206,4 +206,24 @@ describe("offline delivery", () => {
     await expect(net.a.sendText(CONV, "one too many")).rejects.toThrow("already waiting");
     expect(net.a.queued(CONV)).toHaveLength(QUEUE_MAX_PER_CHAT);
   });
+
+  it("drains ten full offline queues in order across sender reloads without duplicates", async () => {
+    const net = await chatting();
+    const expected: [string, string][] = [];
+    for (let round = 0; round < 10; round++) {
+      for (let i = 0; i < 100; i++) {
+        const text = `offline-${round}-${i}`;
+        const message = await net.a.sendText(CONV, text);
+        expected.push([message.id, text]);
+      }
+      await expect(net.a.sendText(CONV, "overflow")).rejects.toThrow("already waiting");
+      await net.reloadAlice();
+      expect(net.a.queued(CONV)).toHaveLength(100);
+      net.connect();
+      await waitFor(() => net.a.getMessages(CONV).every((m) => m.state === "delivered"), 5_000);
+      expect(net.b.getMessages(CONV).map((m) => [m.id, m.text])).toEqual(expected);
+      expect(net.storageB.messages.size).toBe(expected.length);
+      net.disconnect();
+    }
+  }, 30_000);
 });

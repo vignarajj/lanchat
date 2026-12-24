@@ -1,8 +1,8 @@
-// Link previews (0.5). When a person writes a message with a link, their
+// Link previews (0.5). When a person requests a preview, their
 // browser asks this server for the page's title, description and picture.
 // The sender attaches the result to the message, so the people who receive
 // it never contact the site. This is the one place the server reaches the
-// internet; the operator switches it off with LINK_PREVIEWS=off.
+// internet. Operators opt in with LINK_PREVIEWS=on.
 //
 // Guards:
 // - only http and https on the default ports, no credentials in the URL;

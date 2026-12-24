@@ -169,6 +169,7 @@ export class LanChatSession {
   /** Pending re-creation of pairs whose connection failed, by peer id. */
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly restartAttempts = new Map<string, number>();
+  private readonly openingTimers = new Map<PeerPair, ReturnType<typeof setTimeout>>();
   private readonly stuckTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** People whose direct link has not opened for a while, so the screen can say what to try. */
   stuckLinks: Record<string, true> = {};
@@ -289,7 +290,7 @@ export class LanChatSession {
     this.signaling.onRelay = (msg) => {
       const id = this.keyOf.get(msg.from.id);
       if (id === undefined) return;
-      const inRoster = this.self !== null && id !== this.self.id && this.peers.some((p) => p.id === id);
+      const inRoster = this.self !== null && id !== this.self.id && !this.roomState.removed.includes(id) && this.peers.some((p) => p.id === id);
       let pair = this.pairs.get(id);
       const action = classifyRelay(pair, msg.kind, msg.payload, inRoster);
       if (action === "drop") return;
@@ -303,6 +304,7 @@ export class LanChatSession {
       else if (msg.kind === "ice") void pair?.handleCandidate(msg.payload);
     };
     this.signaling.onRoom = (msg) => {
+      const previouslyRemoved = this.roomState.removed;
       this.ownerSig = msg.owner;
       this.roomState = {
         owner: this.keyOfSig(msg.owner),
@@ -320,6 +322,10 @@ export class LanChatSession {
       };
       this.applyFileLimits();
       this.closeRemovedLinks();
+      // The roster can arrive before the controls when an admin is readmitted.
+      if (previouslyRemoved.some((id) => this.rosterKeys.has(id) && !this.roomState.removed.includes(id))) {
+        this.syncPairs(this.peers);
+      }
       this.announcements?.handleOwnerChange();
       this.emit();
     };
@@ -746,10 +752,12 @@ export class LanChatSession {
   /** The owner took someone out: close our links to them, wherever the server's list stands. */
   private closeRemovedLinks(): void {
     for (const pid of this.roomState.removed) {
+      this.clearRestart(pid);
+      this.clearStuck(pid);
+      delete this.channelStates[pid];
       const pair = this.pairs.get(pid);
       if (!pair) continue;
       this.dropPair(pid, pair);
-      delete this.channelStates[pid];
     }
   }
 
@@ -785,7 +793,7 @@ export class LanChatSession {
       if (!roster.some((p) => p.id === id)) this.clearStuck(id);
     }
     for (const peer of roster) {
-      if (peer.id === this.self.id || this.pairs.has(peer.id)) continue;
+      if (peer.id === this.self.id || removed.has(peer.id) || this.pairs.has(peer.id)) continue;
       // The higher id offers; the lower id answers (see politeSide).
       this.createPair(peer.id, this.self.id > peer.id);
     }
@@ -833,6 +841,24 @@ export class LanChatSession {
     );
   }
 
+  /** On wake or manual retry, leave new negotiations and working transfers alone. */
+  resumeConnections(): void {
+    this.signaling.nudge();
+    if (!this.self || this.phase !== "online") return;
+    let changed = false;
+    for (const id of Object.keys(this.stuckLinks)) {
+      if (id === this.self.id || this.roomState.removed.includes(id) || !this.rosterKeys.has(id)) continue;
+      const pair = this.pairs.get(id);
+      if (pair?.channelState === "open" || this.channelStates[id] === "unstable") continue;
+      this.clearStuck(id);
+      this.clearRestart(id);
+      if (pair) this.dropPair(id, pair);
+      this.createPair(id, true);
+      changed = true;
+    }
+    if (changed) this.emit();
+  }
+
   /** Build, wire and register a pair for one room peer. */
   private createPair(peerId: string, offer: boolean): PeerPair {
     if (!this.self) throw new Error("not in a room");
@@ -875,6 +901,7 @@ export class LanChatSession {
         },
         onOpen: (id, channel) => {
           if (this.pairs.get(id) !== pair) return;
+          this.clearOpening(pair);
           this.restartAttempts.delete(id);
           this.clearStuck(id);
           channel.bufferedAmountLowThreshold = 256 * 1024;
@@ -922,10 +949,8 @@ export class LanChatSession {
     );
     this.pairs.set(peerId, pair);
     this.channelStates = { ...this.channelStates, [peerId]: "connecting" };
-    if (offer) {
-      pair.offer();
-      this.watchOpening(peerId, pair);
-    }
+    if (offer) pair.offer();
+    this.watchOpening(peerId, pair, offer);
     this.watchStuck(peerId);
     return pair;
   }
@@ -959,27 +984,36 @@ export class LanChatSession {
 
   /**
    * A link can stay half made (an offer or answer that never arrived) without ever turning
-   * "failed", and would then stay that way until a reload. The side that offered starts it again;
-   * the other side sees a new pair instance and replaces its own.
+   * "failed". Give the original offerer a head start, but let the other side take over
+   * if no fresh offer arrives.
    */
-  private watchOpening(peerId: string, pair: PeerPair): void {
+  private watchOpening(peerId: string, pair: PeerPair, offered: boolean): void {
     const attempt = this.restartAttempts.get(peerId) ?? 0;
-    setTimeout(
+    const delay = Math.min(LINK_OPEN_TIMEOUT_CAP_MS, LINK_OPEN_TIMEOUT_MS * (attempt + 1));
+    const timer = setTimeout(
       () => {
+        this.openingTimers.delete(pair);
         if (this.pairs.get(peerId) !== pair || pair.disposed || pair.channelState === "open") return;
         // Without the server there is no way to offer again; look again later.
-        if (this.phase !== "online" || !this.peers.some((p) => p.id === peerId)) return this.watchOpening(peerId, pair);
+        if (this.phase !== "online" || !this.peers.some((p) => p.id === peerId)) return this.watchOpening(peerId, pair, offered);
         note("link:not-opened");
         this.log = [`link to ${peerId} did not open; starting it again`, ...this.log].slice(0, 12);
         pair.dispose();
         this.scheduleRestart(peerId, pair);
       },
-      Math.min(LINK_OPEN_TIMEOUT_CAP_MS, LINK_OPEN_TIMEOUT_MS * (attempt + 1)),
+      delay + (offered ? 0 : LINK_OPEN_TIMEOUT_MS / 2),
     );
+    this.openingTimers.set(pair, timer);
+  }
+
+  private clearOpening(pair: PeerPair): void {
+    clearTimeout(this.openingTimers.get(pair));
+    this.openingTimers.delete(pair);
   }
 
   /** Tear down one pair and fail anything in flight on it. */
   private dropPair(peerId: string, pair: PeerPair): void {
+    this.clearOpening(pair);
     if (this.pairs.get(peerId) === pair) {
       this.pairs.delete(peerId);
       this.clearDeparture(peerId);
@@ -999,6 +1033,7 @@ export class LanChatSession {
    * between two fresh pairs is settled by the usual polite/impolite rule.
    */
   private scheduleRestart(peerId: string, failed: PeerPair): void {
+    this.clearOpening(failed);
     if (this.pairs.get(peerId) === failed) this.pairs.delete(peerId);
     this.clearRestartTimer(peerId);
     const attempt = this.restartAttempts.get(peerId) ?? 0;
@@ -1076,7 +1111,10 @@ export class LanChatSession {
 
   async leave(): Promise<void> {
     this.signaling.stop();
-    for (const pair of this.pairs.values()) pair.dispose();
+    for (const pair of this.pairs.values()) {
+      this.clearOpening(pair);
+      pair.dispose();
+    }
     this.pairs.clear();
     for (const id of [...this.departures.keys()]) this.clearDeparture(id);
     for (const id of [...this.restartTimers.keys()]) this.clearRestart(id);

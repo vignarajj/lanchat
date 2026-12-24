@@ -2,13 +2,34 @@
 
 LAN Chat runs in your browser. There is nothing to install and no account to
 create. Your phone or computer must be on the **same network** as the computer
-running LAN Chat.
+running LAN Chat. Only join trusted rooms. Names are not verified. Confirm the recipient before sending a file.
+
+> This guide follows the source build on `main`. The published 0.13.0 release has the earlier layout. On 0.13.0 the host must set `LINK_PREVIEWS=off` to disable automatic site requests.
+
+Narrow screens put games, polls, developer tools and draft improvement under **+ (More actions)** when available.
+A refused send keeps your draft. If the waiting list is full, reconnect before sending again.
+
+Link cards show the site locally. If your host enables rich previews, **Get link preview** shares the web address and query
+with the host and website. Skip this for private links. Receivers can see the full link you send, including its fragment.
+
+Timed messages cannot be saved to notes, quoted or reacted to, even after turning the timer off. Someone can still make
+a manual copy. Existing notes, downloads and older backups remain on their devices.
+
+## Personalise the workspace
+
+On a computer, the left rail switches between chats, groups, people, files, notes and settings. In Chats, collapse a section by clicking its heading. Pinned conversations appear only once. Use **+** by Groups or Direct messages to start a conversation. **Ctrl+K** or **⌘K** focuses search. Tap the conversation name for group members or a contact’s shared files. On phones use the back arrow to return to the list.
+
+In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. To change just the primary colour, use the picker or paste a six-digit hex value such as `#007C66`. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
+
+![Appearance settings with the Lagoon palette and larger messages](screenshots/appearance.png)
 
 ## 1. Open the app
 
 Open the address you were given, for example `https://192.168.1.20:8443`.
 
-The first time, the browser warns that the connection is not private ("Not
+**Verify the address and certificate with your host through a separate channel before installing it.** Trusting a local authority can affect other sites. If you cannot verify it, stop and contact the host.
+
+The first time, the browser may warn that the connection is not private ("Not
 secure"). That is because the server uses its own certificate. To remove the
 warning, install the certificate once on each device. The start screen has it:
 open **Browser says "Not secure"? Install the certificate**, press **Download
@@ -45,7 +66,7 @@ Type **Your name** first. Then use whichever applies:
 | Neither, but the room is listed | Under **Nearby rooms**, press **Ask to join** and wait to be let in. |
 | Neither | Ask your admin for a code. |
 
-![The start screen, with one room listed under Nearby rooms](user-guide/1-find-a-room.png)
+<img src="screenshots/join-phone.png" width="280" alt="Join a room with your name and a six-character code"> <img src="screenshots/join-phone-certificate.png" width="280" alt="Certificate help and trust guidance">
 
 **Why don't I see any room?** Rooms are private by default. A room appears under
 **Nearby rooms** only after the admin shows it there, and while someone is in
@@ -55,8 +76,6 @@ inside.
 **Waiting to be let in.** Anyone already in the room can press **Let in** or
 **Decline**. A request waits for 2 minutes. If you are declined, wait 5 minutes
 before asking that room again.
-
-![Someone in the room answering a join request](user-guide/2-let-someone-in.png)
 
 You only need approval when you use **Ask to join**. With a code or link you go
 straight in, unless the admin has set a passcode or locked the room.
@@ -69,7 +88,7 @@ small group.
 **One person:** open **People** and press **Message** next to their name (on a phone, the speech bubble). Type in
 the **Message** box and send. Your conversations stay under **Chats**.
 
-![The People screen, with Send files and Message buttons next to each person](user-guide/3-people.png)
+![The People screen, with Send files and Message buttons next to each person](screenshots/people-desktop.png)
 
 People who have been in the room stay on the list, marked **Offline**, while they
 are away. You can still send them a message; files need them to be online.
@@ -85,6 +104,8 @@ picture, change the name or write a description. Anyone in the group can change
 them; the latest change is kept and everyone is told in the chat. Removing the
 group's chat (the bin) leaves the group: the others are told, and it does not
 come back for you.
+
+![Group conversation, pinned chat and unsent draft](screenshots/workspace.png)
 
 ## 4. In a chat
 
@@ -104,7 +125,7 @@ While a ``` is open, **Enter** starts a new line. Code is highlighted when the
 language is named, and for JSON, diffs and scripts that start with `#!`.
 
 If you paste more than 60 lines or 4 KiB, you are asked whether to **Send as a
-file** or **Paste as text**. Messages can be as long as you like.
+file** or **Paste as text**. A text message can contain up to 32 KiB of UTF-8 text. Choose the file option for longer logs.
 
 **Reading files.** **Open** on a text, code, log or diff file shows it with line
 numbers, with **Wrap** and **Copy all**. Added and removed lines of a diff are
@@ -119,17 +140,15 @@ format or minify JSON, decode a JWT (its signature is not checked), encode or
 decode Base64 and URLs, and convert Unix times and dates. **Put in message**
 adds the result as a code block. Nothing is sent until you send the message.
 
-![A code block with Wrap and Copy above the developer tools panel, showing formatted JSON](user-guide/5-developer-tools.png)
+![A JavaScript message with Wrap, Copy and Save controls](screenshots/chat-desktop.png)
 
 **Explain.** If AI assist is set up with a model on this device, code blocks and
 the developer tools have **Explain**. It reads the last 4,000 characters of
 that text and shows an answer only to you. It is not offered with a cloud model.
 
-![A chat with a formatted message, two files waiting to be accepted and the formatting bar above the message box](user-guide/4-chat.png)
-
 | To | Do this |
 |---|---|
-| Send a file or photo | Press the paperclip, or **Send files** beside a person under People (on a phone, the paperclip there). You can also drop files onto a chat or a person, or paste into a chat. The other person must press **Accept** within 5 minutes. Between computers there is no size limit unless the admin sets one; on a phone it is at most 100 MB per file; in groups 25 MB. |
+| Send a file or photo | Press the paperclip, or **Send files** beside a person under People (on a phone, the paperclip there). You can also drop files onto a chat or a person, or paste into a chat. Choose **Accept** within 5 minutes for direct transfers or 1 minute for a group. Phones have a 100 MiB limit and groups a 25 MiB limit. Desktop capacity depends on browser storage. An admin can lower the limit. |
 | Send several files, or to several people | Choose the files, tick the people, press **Send**. Each person is asked once for the whole list and accepts or declines for themselves. |
 | Notice a file while you are in another tab | The tab title shows who is sending. On a computer, turn on **Settings → Alerts** for a browser notification. |
 | Find a file again | Open **Files**: everything sent and received, newest first, with **Save** and **Remove**. Remove deletes it from this browser only. |
@@ -141,9 +160,7 @@ that text and shows an answer only to you. It is not offered with a cloud model.
 | Save a copy of a chat | Press the export button at the top. Files are listed, not included. |
 | Delete a chat from your device | Press the bin at the top. |
 
-If someone is offline, a text message for them, one-to-one or in a group, waits
-on your device and goes out when you are both online again. Files need the
-other person online.
+Up to 100 direct messages can wait in each chat. If the queue is full, the next draft stays editable. Open **People → Retry connection** if a link stalls. A returning group member can catch up on the latest 500 messages from peers who still have them. Files require an active connection. If interrupted, choose **Send again** to restart from the beginning.
 
 ## 5. Other things you can do
 
@@ -173,6 +190,10 @@ other person online.
   menu on a computer.
 - **Menu (computer):** the button at the bottom left folds the menu down to icons.
 
+![A group poll with two votes](screenshots/poll-desktop.png)
+
+![A private note in the local editor](screenshots/notes-desktop.png)
+
 ## 6. For the admin
 
 **The first time**, open `/admin` on the computer that runs it, for example
@@ -195,7 +216,7 @@ go back to it, and join a room by its code to get the owner controls:
 | File size | Set the largest file anyone may send: 10, 25, 100 or 500 MiB, 2 GiB, or no limit. People in rooms follow it at once. |
 | Change passcode | Needs the current one. |
 
-![The admin screen on a phone, with one room open](user-guide/6-admin.png)
+![Desktop admin panel with join address, rooms and file limits](screenshots/admin-desktop.png)
 
 Inside a room, a signed-in admin also has the controls under **People**: lock,
 passcode, remove someone, pin an announcement, list the room and **Delete
@@ -219,7 +240,7 @@ room**. Everyone else sees who the admin is.
 | "There is no room with that code" | Check the code. The admin may have deleted the room. |
 | The room is full or closed | The room has no space left, or the admin locked it. |
 | "Can't reach the room server" | People already connected carry on chatting. The app keeps trying and joins again by itself when the server is back; **Try now** tries at once. |
-| "Cannot connect to …" or "No direct link from this device is opening" | Quit the browser completely and open it again. Check it may use the local network (Mac, iPhone, iPad: **Privacy & Security > Local Network**; Windows: allow it through the firewall on private networks). Turn off any VPN and use the same Wi-Fi. |
+| "Cannot connect to …" or "No direct link from this device is opening" | Try **People → Retry connection** first. If it stays disconnected, quit the browser completely and reopen it. Check it may use the local network (Mac, iPhone, iPad: **Privacy & Security > Local Network**; Windows: allow it through the firewall on private networks). Turn off any VPN and use the same Wi-Fi. |
 | A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |
 
 ### Send a diagnostics file
@@ -241,7 +262,7 @@ it first.
 In the project folder, once:
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm gen:certs
 ```
 
@@ -256,7 +277,4 @@ The first time, open `https://localhost:8443/admin` on that computer, choose
 the 6-digit passcode, and make your rooms there.
 
 Share `https://<this computer's network address>:8443`. Anyone on your network
-who has the address can open the app. Press Ctrl+C to stop. The certificate
-lasts 30 days and covers the addresses the computer had when it was made, so run
-`pnpm gen:certs` again if it expires or the address changes. For a packaged
-install, see `OPERATOR_RUNBOOK.md`.
+who has the address can open the app. Press Ctrl+C to stop. The generated server certificate lasts 365 days. The installed service checks daily and renews it when 30 days or fewer remain or an address is missing. For a manual start, run `bash scripts/gen-certs.sh --if-needed` before starting the server. See the [operator runbook](OPERATOR_RUNBOOK.md).

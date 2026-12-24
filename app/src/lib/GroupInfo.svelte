@@ -67,7 +67,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="scrim grid animate-fade place-items-end sm:place-items-center sm:p-4" role="presentation">
+<div class="scrim details-drawer animate-fade" role="presentation">
   <div
     class="dialog flex max-h-[90dvh] w-full animate-rise flex-col rounded-b-none p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-card sm:p-6"
     use:modalFocus

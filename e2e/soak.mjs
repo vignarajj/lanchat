@@ -10,17 +10,21 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { auditDelivery } from "./soak-checks.mjs";
 import {
   ROOT, run, check, roomWith, openGroup, setPageInit, addChromeArgs, browserPid, setServerRoot, startServer, stopServer,
   killServer, sleep,
 } from "./lib.mjs";
 
-const MINUTES = Number(process.env.SOAK_MINUTES) || 32;
+const MINUTES = Number(process.env.SOAK_MINUTES ?? 32);
+if (!Number.isInteger(MINUTES) || MINUTES < 5 || MINUTES > 240) throw new Error("SOAK_MINUTES must be 5–240");
 const LABEL = process.env.SOAK_LABEL || "source";
+if (!/^[a-zA-Z0-9._-]+$/.test(LABEL)) throw new Error("Invalid SOAK_LABEL");
 const NICKS = ["Ana", "Ben", "Cal", "Dan", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jon"];
 const SMALL = ["Ben", "Cal", "Dan", "Eve", "Fay"];
-const LONG = "The quick brown fox jumps over the lazy dog. ".repeat(600); // about 27,000 characters
-const TICK_MS = 5000;
+const LONG = "The quick brown fox jumps over the lazy dog. ".repeat(600).trimEnd();
+// Hold message volume roughly constant to compare long sessions to the 32-minute baseline.
+const TICK_MS = Math.max(5000, Math.ceil(MINUTES * 60_000 / 384));
 
 if (process.env.SOAK_ROOT) setServerRoot(path.resolve(process.env.SOAK_ROOT));
 // Each person's app would be in front on their own device.
@@ -101,7 +105,7 @@ const held = (p) =>
       const messages = tx.objectStore("messages").getAll();
       tx.oncomplete = () => {
         const out = {};
-        for (const g of groups.result) out[g.name] = messages.result.filter((m) => m.conversationId === g.id && !m.system).map((m) => [m.id, m.text.length]);
+        for (const g of groups.result) out[g.name] = messages.result.filter((m) => m.conversationId === g.id && !m.system).map((m) => [m.id, m.text]);
         db.close();
         done(out);
       };
@@ -121,13 +125,16 @@ await run(`soak-${LABEL}`, async () => {
   const started = Date.now();
   const length = MINUTES * 60_000;
   const restarts = [0.25, 0.5, 0.75].map((f, i) => ({ at: f * length, how: i === 1 ? "stop" : "kill", done: false }));
-  const sent = { Builders: 0, "Small crew": 0, long: 0 };
+  const sent = { Builders: [], "Small crew": [] };
+  let longMessages = 0;
   const samples = [await sample(people, 0)];
   let tick = 0;
   let nextSample = 60_000;
   let downUntil = 0;
   let reloads = 0;
-  let nextReload = length / 8;
+  // Offset reloads so they cannot always coincide with the three server outages.
+  const reloadInterval = length / 8;
+  let nextReload = reloadInterval / 2;
   let failures = 0;
 
   while (Date.now() - started < length) {
@@ -139,16 +146,11 @@ await run(`soak-${LABEL}`, async () => {
       await (due.how === "kill" ? killServer() : stopServer());
       downUntil = Date.now() + 20_000; // messages keep going while it is down
     }
-    if (downUntil && Date.now() >= downUntil) {
-      await startServer();
-      downUntil = 0;
-      console.log(`  ${Math.round((Date.now() - started) / 1000)}s: server back`);
-    }
     // Someone closes and reopens their page, and has to catch up.
     if (at >= nextReload && !downUntil) {
       const p = people[(reloads * 3 + 1) % people.length];
       reloads += 1;
-      nextReload += length / 8;
+      nextReload += reloadInterval;
       await p.reload();
       await sleep(1500);
       await p.has("Invite with QR code", 60000);
@@ -158,16 +160,18 @@ await run(`soak-${LABEL}`, async () => {
     const small = tick % 3 === 2;
     const name = small ? "Small crew" : "Builders";
     const who = byNick[small ? SMALL[tick % SMALL.length] : NICKS[tick % NICKS.length]];
+    const long = tick % 24 === 7;
+    const text = long ? `long ${tick} ${LONG}` : `soak ${tick} from ${who.nick}`;
     try {
       await openGroup(who, name);
-      if (tick % 24 === 7) {
-        await who.insert(`long ${tick} ${LONG}`);
+      if (long) {
+        await who.insert(text);
         await who.press("Send message");
-        sent.long += 1;
+        longMessages++;
       } else {
-        await who.say(`soak ${tick} from ${who.nick}`);
+        await who.say(text);
       }
-      sent[name] += 1;
+      sent[name].push(text);
     } catch (error) {
       failures += 1;
       console.log(`  ${Math.round(at / 1000)}s: ${who.nick} could not send: ${String(error.message).split("\n")[0]}`);
@@ -178,7 +182,15 @@ await run(`soak-${LABEL}`, async () => {
       samples.push(await sample(people, Math.round(nextSample / 60_000)));
       nextSample += 60_000;
     }
-    await sleep(Math.max(0, started + tick * TICK_MS - Date.now()));
+    // Keep a 20-second outage from stretching to a full tick during long runs.
+    const nextTick = started + Math.min(tick * TICK_MS, length);
+    if (downUntil && downUntil <= nextTick) {
+      await sleep(Math.max(0, downUntil - Date.now()));
+      await startServer();
+      downUntil = 0;
+      console.log(`  ${Math.round((Date.now() - started) / 1000)}s: server back`);
+    }
+    await sleep(Math.max(0, nextTick - Date.now()));
   }
   if (downUntil) await startServer();
 
@@ -192,18 +204,16 @@ await run(`soak-${LABEL}`, async () => {
   const groups = { Builders: NICKS, "Small crew": SMALL };
   const messages = {};
   for (const [name, members] of Object.entries(groups)) {
-    const all = new Map();
-    for (const nick of members) for (const [id, size] of everything[nick][name] ?? []) all.set(id, size);
-    const missing = Object.fromEntries(members.map((nick) => [nick, all.size - (everything[nick][name] ?? []).length]).filter(([, n]) => n > 0));
-    const long = [...all.values()].filter((size) => size > LONG.length).length;
-    messages[name] = { sent: sent[name], held: all.size, long, missing };
-    check(`${name}: every message sent is somewhere (${all.size} of ${sent[name]})`, all.size === sent[name]);
-    check(`${name}: every member holds all of them`, Object.keys(missing).length === 0);
+    const copies = Object.fromEntries(members.map((nick) => [nick, everything[nick][name] ?? []]));
+    const report = auditDelivery(sent[name], copies);
+    messages[name] = report;
+    check(`${name}: all members hold exactly ${report.sent} intact messages with consistent ids`, Object.keys(report.issues).length === 0);
   }
-  check("long messages arrived whole", messages.Builders.long + messages["Small crew"].long === sent.long);
+  check("long messages exercised", longMessages > 0);
   check("nobody failed to send", failures === 0);
+  check("all eight reloads happened", reloads === 8);
   check("all three restarts happened", restarts.every((r) => r.done));
-  check("every link is open at the end (90 link ends)", last.connectedEnds === 90);
+  check("every client has nine open links at the end", last.pages.every((page) => page.connected === NICKS.length - 1));
   check("no leftover connections pile up", last.otherLinks <= 5);
 
   const third = Math.max(1, Math.floor(samples.length / 3));
@@ -214,6 +224,6 @@ await run(`soak-${LABEL}`, async () => {
   mkdirSync(path.join(ROOT, "results"), { recursive: true });
   writeFileSync(
     path.join(ROOT, "results", `soak-${LABEL}.json`),
-    JSON.stringify({ date: new Date().toISOString(), minutes: MINUTES, bundle: !!process.env.SOAK_ROOT, people: NICKS.length, restarts: restarts.length, reloads, messages, longMessages: sent.long, sendFailures: failures, heapMiBEarly: early, heapMiBLate: late, samples: samples.map(({ pages, ...row }) => row), lastSample: last.pages }, null, 2) + "\n",
+    JSON.stringify({ date: new Date().toISOString(), minutes: MINUTES, bundle: !!process.env.SOAK_ROOT, people: NICKS.length, restarts: restarts.filter((r) => r.done).length, reloads, messages, longMessages, sendFailures: failures, heapMiBEarly: early, heapMiBLate: late, samples: samples.map(({ pages, ...row }) => row), lastSample: last.pages }, null, 2) + "\n",
   );
 });

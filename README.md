@@ -6,22 +6,26 @@
 ![Node 26 or newer](https://img.shields.io/badge/node-%E2%89%A5%2026-339933)
 ![macOS and Linux](https://img.shields.io/badge/server-macOS%20%7C%20Linux-lightgrey)
 
-**Private chat for the people on your Wi-Fi. A browser, one small server, no cloud, no accounts.**
+**Chat and share files with people on the same trusted Wi-Fi.** Run one small server on a Mac or Linux computer. Everyone else joins in a browser, without an account or a cloud service.
 
-![A twenty second demo: a group's creator closes her laptop, the others keep chatting, and she catches up when she returns](docs/media/demo.gif)
+[Quick start](#quick-start) · [Workspace](#workspace) · [Screenshots](#a-look-at-it) · [How it works](#how-it-works) · [Test results](#how-far-to-trust-it) · [User guide](docs/USER_GUIDE.md)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [A look at it](#a-look-at-it) · [How far to trust it](#how-far-to-trust-it) · [User guide](docs/USER_GUIDE.md) · [Contributing](CONTRIBUTING.md)
+[![A workshop group planning a meeting in LAN Chat, with a pinned contact, direct messages and an unsent draft](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-LAN Chat is for a home, a classroom, a workshop or an office where everyone is on the same network and nobody
-wants their messages on someone else's computer. Run the server on one computer, make a room, and everyone else
-opens a web address. Rooms hold up to 100 people. There are direct messages, groups that keep working when the
-person who made them leaves, files, 24-hour photo statuses, formatted messages with code blocks, two-player
-games, group polls, replies and reactions, and private notes. History stays
-in each person's own browser.
+> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace and recovery improvements. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
 
-**It is for you if** everyone can reach one computer on the same network, you trust the people in your rooms, and you
-want chat and file sharing that stays in the room. **It is not for you if** you need chat across the internet,
-end-to-end proof of who wrote what, or phone notifications while the browser is closed.
+## Workspace
+
+Use **Chats** for conversations, **People** to see who's connected and **Files** to follow transfers. A group can keep talking while its creator is away. A returning member catches up from peers who have the messages.
+
+| To do this | In the workspace |
+| --- | --- |
+| Find a conversation | Press **⌘K** or **Ctrl+K** to search names and local messages. |
+| Keep a chat close | Pin it once. Collapse **Pinned**, **Groups** or **Direct messages** to save space. |
+| Make it yours | In **Settings → Appearance**, choose one of six palettes, then pick a primary colour or paste a hex code. The preview updates immediately. |
+| Adjust readability | Choose light, dark or system mode, 14, 16 or 18 px messages, compact spacing and desktop sidebar previews. Preferences stay in this browser. |
+| Follow up | Open a conversation name for members or shared files. Save a message or code block to searchable local notes. |
+| Chat on a phone | Use the back arrow to return to the list. Open **+** for available extras such as polls, games and developer tools. |
 
 ## Quick start
 
@@ -47,13 +51,11 @@ lanchat service install
 <details>
 <summary><strong>On every other device, once: install the certificate</strong></summary>
 
-Browsers only allow the features a chat needs on secure (HTTPS) pages. The server makes its own small certificate
-authority; each device installs it once (it does not need to again when the certificate renews).
+The host creates a local certificate authority. **Verify the certificate with the host through a separate channel before trusting it.** Installing a certificate authority can affect trust beyond LAN Chat.
 
-1. On the device, open `https://<the server's address>:8443/` (the browser warns "Not secure": that is expected until the next step).
-2. Open **Install the certificate** on that page and follow the steps for your device: Mac, Windows, iPhone and iPad,
-   Android or Firefox. The download is `https://<address>:8443/lanchat.crt`.
-3. Open the address again and join with a name and the room code. The browser no longer warns.
+1. Ask the host for the correct address and certificate. Open `https://<host-address>:8443/` on the same Wi-Fi.
+2. Follow **Install the certificate** for your device. If you cannot verify the certificate or the address, stop and ask the host.
+3. Reopen the address and check that the browser trusts it. Enter your name and the six-character room code. An invite link fills in the code for you.
 
 </details>
 
@@ -61,7 +63,7 @@ authority; each device installs it once (it does not need to again when the cert
 <summary><strong>Trying it alone, with two browsers on one computer</strong></summary>
 
 The server allows one name per device by default, so a second name from the same computer is refused. Start it with
-the check off:
+the check off in a separate test installation. Use two different browser profiles so they have independent identities.
 
 ```sh
 ONE_USER_PER_IP=off npx lanchat-wifi
@@ -102,32 +104,29 @@ The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md)
   <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
 </p>
 
-The server only introduces browsers to each other (who is in which room). Messages and files then go **straight from
-device to device** (WebRTC), so the server never sees them and people already connected keep chatting if it stops.
-There is no cloud, no STUN or TURN server and no account: you join with a name and a room code, and the admin makes
-the rooms with one 6-digit passcode. Groups have no host, so they carry on when the person who made them is away,
-and a returning member is brought up to date by the others.
+The host manages rooms and introduces browsers. Messages and files travel directly between devices over WebRTC. Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
+
+**History lives in each browser.** Keep the same server address and browser profile to keep seeing the same history. Export important chats and notes before clearing browser data. Save file contents separately.
+
+**Optional requests can leave the network.** Rich link previews start off on `main`. On the published 0.13.0 release, set `LINK_PREVIEWS=off` to prevent automatic website requests. The host must enable them and the sender must request a preview. The host and website then receive the URL including its query. Optional AI tools send selected content to the configured model. See [operator settings](docs/OPERATOR_RUNBOOK.md).
 
 ## How far to trust it
 
-**Version 0.13.0 works in everything that was tried, but it is not proven ready for production.**
-The planned test on several real devices was not completed. In short:
+Use LAN Chat with people you trust. A room code controls entry, but a participant can attribute a message to somebody else. Confirm recipients before sharing sensitive files. Keep the server off the public internet. See [known limits](SECURITY.md).
 
-- **Tried:** 842 automated tests; 26 browser checks (the real app and server, headless Chrome, several people at a
-  time); a Mac, a Pixel 3 (Android 15) and an iPhone XR (iOS 18, the first eight pilot steps); the server being killed
-  three times while people chat; a 500 MB file; ten people for 32 minutes; ninety people linked on one Mac.
-- **Not tried:** a second physical computer, joining by QR code, a photo picked on a phone, Firefox, desktop Safari, an
-  iPad, a screen reader, a real 100-person room, a server computer rebooting.
-- **Known and accepted:** a member of a room can write a message in another member's name; the network must be one
-  you trust. See [SECURITY.md](SECURITY.md).
+The [24 December 2026 run](https://github.com/vignarajj/lanchat/actions/runs/51539576238) tested [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb) with synthetic accounts.
 
-The evidence, what failed and was fixed, and what is still open are in
-[docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md). Reports from your devices are the most useful
-contribution: see [CONTRIBUTING.md](CONTRIBUTING.md).
+| Check | Result |
+| --- | --- |
+| Automated checks | 861 unit and server tests, 18 UI tests, 5 recovery report tests and 13 backup checks passed. |
+| Browser sessions | All 29 Chrome scenarios passed. A browser rejoined the server within 15 seconds on each of three simulated outages. Workspace checks included keyboard search, draft retention and a 320 px layout. |
+| Recovery | Ten clients in two groups retained all 384 messages with matching IDs and text across three server restarts and eight reloads in 32 minutes. Median page heap rose from 6.8 to 13.3 MiB, close to the 13.6 MiB test limit. |
+| Files | Two desktop profiles on one host transferred 500 MB. The saved file matched the source SHA-256. Interrupted transfers restart from zero. |
+| Installation | Clean npm installation, Linux service recovery and upgrade and rollback with 0.13.0 passed. Three browser profiles kept their history. |
 
-- [Install it](docs/INSTALL.md), [user guide](docs/USER_GUIDE.md), [fix problems](docs/TROUBLESHOOTING.md)
-- [Run the 30-minute pilot](docs/PILOT_SCRIPT.md) on your own devices
-- [Release notes](RELEASE_NOTES.md): every version, newest first
+**Where testing stops** · The 100-member test uses simulated connections. Phone images use emulated viewports. The [device pilot](docs/PILOT_SCRIPT.md) still covers real Wi-Fi interruptions, phone sleep, QR joining, cross-device transfers and a physical host reboot. See the [launch checklist](docs/LAUNCH_CHECKLIST.md).
+
+See [release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [how to report a device result](CONTRIBUTING.md).
 
 ## Requirements
 
@@ -144,7 +143,7 @@ contribution: see [CONTRIBUTING.md](CONTRIBUTING.md).
 **Everyone else** needs only a browser, and nothing installed beyond the certificate below.
 
 - HTTPS is required on every device (the app needs a secure context).
-- Tried: Chrome 159 on macOS and on Android 15 (a Pixel 3), Edge 159, and Safari on iPhone (iOS 18: the simulator,
+- Earlier releases were tried with Chrome 159 on macOS and on Android 15 (a Pixel 3), Edge 159, and Safari on iPhone (iOS 18: the simulator,
   and a hand join on a real iPhone XR). Not tried: Firefox, desktop Safari, iPad.
 
 **The network**
@@ -161,35 +160,51 @@ joining and chatting, with screenshots.
 
 ## A look at it
 
-Made-up people and messages, taken from the current build. Click a picture for the full size.
+These Chrome captures show the source build with sample conversations and an example host address. Open any picture at full size.
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/chat-desktop.png"><img src="docs/screenshots/chat-desktop.png" alt="A chat with a code block that has Wrap and Copy buttons"></a><br><sub><b>A direct chat</b> with a code block that has Wrap, Copy and Explain.</sub></td>
-    <td width="50%"><a href="docs/screenshots/group-desktop-dark.png"><img src="docs/screenshots/group-desktop-dark.png" alt="A group of three people in the dark theme"></a><br><sub><b>A group</b> of three, in the dark theme. Nobody hosts it.</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="Lagoon palette with a custom gold primary colour and compact spacing"></a><br><strong>Appearance and live preview</strong></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/chat-desktop.png"><img src="docs/screenshots/chat-desktop.png" alt="Two people reviewing a JavaScript function with Copy and Wrap controls"></a><br><strong>Direct chat and code</strong></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/people-desktop.png"><img src="docs/screenshots/people-desktop.png" alt="The People screen: everyone connected, the room code, and the admin's room controls"></a><br><sub><b>People:</b> who is connected to whom, the room code and the admin's controls.</sub></td>
-    <td width="50%"><a href="docs/screenshots/admin-desktop.png"><img src="docs/screenshots/admin-desktop.png" alt="The admin's screen: where people join, with the certificate's verdict for each address, and the rooms"></a><br><sub><b>The admin's screen:</b> where people join, whether the certificate covers each address, and the rooms.</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/poll-desktop.png"><img src="docs/screenshots/poll-desktop.png" alt="Three group members choosing a hiking route"></a><br><strong>Group poll in dark mode</strong></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/notes-desktop.png"><img src="docs/screenshots/notes-desktop.png" alt="A workshop checklist saved in the local notes editor"></a><br><strong>Personal notes</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/people-desktop.png"><img src="docs/screenshots/people-desktop.png" alt="The People screen showing two connected peers"></a><br><strong>People on this network</strong></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/admin-desktop.png"><img src="docs/screenshots/admin-desktop.png" alt="Admin page with an example join address and room controls"></a><br><strong>Room administration</strong></td>
   </tr>
 </table>
 
-On a phone: the start screen, its certificate help opened, and a group in the dark theme.
+### On a phone
 
-<p>
-  <img src="docs/screenshots/join-phone.png" alt="The start screen on a phone: a name, a room code and Join room, with nothing else to choose" width="200">&nbsp;&nbsp;<img src="docs/screenshots/join-phone-certificate.png" alt="The same screen with the certificate help open: a download button and steps for Mac, Windows, iPhone and Android" width="200">&nbsp;&nbsp;<img src="docs/screenshots/group-phone-dark.png" alt="A group on a phone, in the dark theme" width="200">
-</p>
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/screenshots/join-phone.png"><img src="docs/screenshots/join-phone.png" alt="Name, room code and join button"></a><br><strong>Join a room</strong></td>
+    <td width="33%" valign="top"><a href="docs/screenshots/group-phone-dark.png"><img src="docs/screenshots/group-phone-dark.png" alt="Weekend hike group on a narrow screen"></a><br><strong>Group chat</strong></td>
+    <td width="33%" valign="top"><a href="docs/screenshots/phone-compact.png"><img src="docs/screenshots/phone-compact.png" alt="Dark chat with larger text and a gold send button"></a><br><strong>Compact spacing</strong></td>
+  </tr>
+</table>
 
 <details>
-<summary><strong>More pictures</strong></summary>
+<summary>Certificate setup and more group views</summary>
 
-<img src="docs/media/groups.png" alt="Groups: the creator goes away, the others carry on, and she catches up when she comes back">
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/screenshots/join-phone-certificate.png"><img src="docs/screenshots/join-phone-certificate.png" alt="Certificate trust and download guidance"></a><br><strong>Certificate help</strong></td>
+    <td width="33%" valign="top"><a href="docs/screenshots/poll-phone.png"><img src="docs/screenshots/poll-phone.png" alt="Trail poll on a phone"></a><br><strong>Vote on a phone</strong></td>
+    <td width="33%" valign="top"><a href="docs/screenshots/group-desktop-dark.png"><img src="docs/screenshots/group-desktop-dark.png" alt="Weekend hike conversation in the dark theme"></a><br><strong>Group on desktop</strong></td>
+  </tr>
+</table>
 
 </details>
 
 ## What's new
 
-The newest first; every version is in [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**On main** · A failed send keeps the draft, including when 100 direct messages are already queued. Delivery acknowledgements wait for local storage. Chat imports restore pins and supported reactions, polls and games. Timed messages stay protected from quoting, reactions and saving to notes even after the timer is switched off. See the [release notes](RELEASE_NOTES.md).
+
+### Published releases
 
 - **0.13.0:** reply to a message with a quote, react with an emoji, search your notes, and roll a die or toss a
   coin in a chat.
@@ -244,7 +259,7 @@ There are no accounts. People log in with a name and a room code; the admin logs
 | Settings | `GET /admin/session` (is the token good?), `POST /admin/passcode` `{"current","next"}`, `POST /admin/branding`, `POST /admin/files` |
 
 ```sh
-# Sign in as the admin and list the rooms (use -k only until the certificate is installed here)
+# Sign in as the admin and list the rooms after verifying the server certificate
 token=$(curl -s https://<address>:8443/admin/login -H 'content-type: application/json' -d '{"passcode":"123456"}' | sed -E 's/.*"token":"([^"]+)".*/\1/')
 curl -s https://<address>:8443/admin/rooms -H "authorization: Bearer $token"
 ```
@@ -273,26 +288,35 @@ scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
 
 ## Building from source and developing
 
+For the current workspace, use a fresh checkout with Node.js 26 or later and pnpm 12.21.0. Use a separate folder and free port for testing. Building in the folder of a running installation will replace its web app.
+
 ```sh
-pnpm install
-pnpm gen:certs   # certs/ (gitignored): a local authority (10 years) + server certificate (1 year), SAN covers LAN IPs
-pnpm dev         # signaling: https://localhost:8443 (+ LAN URL printed)
-pnpm admin status   # the 6-digit admin passcode: status | set-passcode | reset
-pnpm app         # app dev server: https://localhost:5174 (same certs)
-pnpm test        # Vitest: server (room/signaling) + app (client state machines)
-pnpm typecheck   # tsc --noEmit (server)
-pnpm --filter @lanchat/app check   # svelte-check (app)
-pnpm --filter @lanchat/app build   # the browser checks use the built app
-pnpm e2e         # browser checks: real app, real server, headless Chrome, several people (see e2e/README.md)
+git clone --branch main https://github.com/vignarajj/lanchat.git lanchat-main
+cd lanchat-main
+pnpm install --frozen-lockfile
+pnpm gen:certs
+pnpm --filter @lanchat/app build
+PORT=18443 ONE_USER_PER_IP=off LINK_PREVIEWS=off pnpm start
 ```
 
-Open `https://localhost:5174/admin` on the LAN machine, choose the admin
-passcode and make a room. Then open `https://localhost:5174` on that machine and
-on any device that has installed the CA (`certs/ca.pem`; the main page has the
-steps for Mac, Windows, iPhone and Android, and `docs/PHASE_0_RUNBOOK.md` has more).
-Join the room by its code on both ends, each under a different name; the roster
-and live channel states show up immediately. Start a DM from People, exchange messages, and
-use the paperclip to offer a file (the receiver must accept).
+Open `https://localhost:18443/admin` on the host. Choose an admin passcode and create a room. Join at `https://localhost:18443/` using two different browser profiles and names. Use this two-profile setup only on a trusted test network. The server listens on network interfaces and the one-person-per-address restriction is disabled for this test process. Stop it with **Ctrl+C**.
+
+For development, run `pnpm dev` and `pnpm app` in separate terminals on a machine with ports 8443 and 5174 free. The app is at `https://localhost:5174/`. Other devices must use the host's LAN address.
+
+### Run the checks
+
+Run `pnpm test:reliability` for the [reliability suite](docs/LAUNCH_CHECKLIST.md#reliability-tests). It simulates offline queues, reconnects, concurrent groups of up to 100 members and interrupted transfers without opening network ports. CI also exercises the packaged server in Chrome.
+
+```sh
+pnpm check
+pnpm backup:verify
+pnpm --filter @lanchat/app build
+pnpm e2e
+node e2e/workspace.mjs
+node e2e/readme-shots.mjs
+```
+
+The [browser checks](e2e/README.md) use temporary server data and isolated Chrome profiles. The last two commands write screenshots under `e2e-output/workspace/` and `e2e-output/readme-shots/`.
 
 ## Release bundle
 
@@ -325,8 +349,7 @@ upgrade/rollback and known limits.
   downloaded and no animation library is used.
 - Offline delivery (direct chats): messages to someone offline wait on the
   sender's device, survive a reload, and go out in order when both are next
-  online in any room. They can be cancelled while waiting. Groups and files
-  still need the other side online.
+  online in any room. Up to 100 can wait per chat. You can cancel them while waiting. Group catch-up uses copies held by members. File transfers require both sides online.
 - JSON export per chat or all chats includes messages, file metadata and the
   profile (all chats also adds custom stickers), not bytes or statuses.
   Clear history preserves profile/theme.
@@ -337,9 +360,9 @@ upgrade/rollback and known limits.
   instead, skipping anything already there. File bytes stay on the old
   device.
 - Files: no app limit between computers, 100 MiB on phones, 25 MiB in groups;
-  ≤16 KiB chunks, consent before bytes, 5 min offer expiry,
+  ≤16 KiB chunks, consent before bytes, 5 minute direct offers, 60 second group offers,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
-  from zero. Completed files have an explicit Download action.
+  from zero. Use **Save** to download a completed file.
 - Previews: completed pictures show inline and open full size; video and
   audio play inline; PDFs open in a bundled pdf.js viewer (pages, zoom, Save);
   Markdown files render as sanitized HTML that never loads remote images or
@@ -347,16 +370,15 @@ upgrade/rollback and known limits.
   numbers. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
-- Link previews: the first link in a message gets a card (title,
-  description, site, small picture). When the server can reach the internet
-  it fetches the page for the sender; otherwise the card shows just the site
-  and link. Receivers never fetch anything, and links in messages open in a
-  new tab. `LINK_PREVIEWS=off` stops the server making any outside request.
+- The first link gets a local card. Rich previews default to off on `main`.
+  If the host sets `LINK_PREVIEWS=on`, the sender can press **Get link preview** to share
+  the URL, including its query, with the server and site. Receiving a card makes no site request.
+  On v0.13.0 set `LINK_PREVIEWS=off` to disable automatic website fetching.
 - Disappearing messages (direct chats): off, 5 minutes, 1 hour, 24 hours or
   7 days, set per chat from the timer button. Both people see a notice when
   it changes. Messages and files are deleted that long after delivery on
-  both devices, and are never exported.
-- Groups: any number of people (the limit is checked quietly when one is made),
+  both devices and omitted from chat exports. Copies, downloads and older backups can survive.
+- Groups: up to 100 people,
   no host. Every member sends to every other member; delivery is tracked for
   each person; a returning member is brought up to date by anyone who has what
   they missed (latest 500 messages). Files go from the sender to each member
@@ -380,8 +402,7 @@ upgrade/rollback and known limits.
 more formal) with a model you choose. It is off until the person who runs the
 server allows a model address with `AI_ORIGINS` (see `docs/OPERATOR_RUNBOOK.md`).
 
-- Your browser calls the model directly; the LAN Chat server never sees a draft,
-  an API key or an answer. Nothing is read until you press the button, and the
+- Your browser calls the model directly. AI requests bypass the LAN Chat server. Nothing is read until you press the button, and the
   result only fills the message box: you decide whether to send it.
 - Settings → AI assist: choose Ollama (on this device) or a cloud model with an
   OpenAI-style API, press Test connection, pick a model. A **Local** or
@@ -431,12 +452,12 @@ routed to one, is refused before any text is sent.
 
 ## Ground rules
 
-- Server = connection setup only. Chat/file/status payloads travel browser
+- The server manages room membership and connection setup. Chat, file and status payloads travel browser
   to browser over WebRTC DataChannels, host-candidate ICE, no STUN/TURN.
 - Rooms = signaling boundary (6-char code, made by the admin, saved on the
   server without any content).
-- Bounds: a message of any length (sent in pieces; refused quietly past 1 MiB); group files ≤25 MiB; 16 KiB chunks with bounded
-  bufferedAmount backpressure; offers expire after 60 s; delivery = receiver
+- Bounds: messages up to 1 MiB sent in pieces; group files ≤25 MiB; 16 KiB chunks with bounded
+  bufferedAmount backpressure; group offers expire after 60 s and direct offers after 5 min; delivery = receiver
   ack after durable local write.
 - Groups have no host (0.10): the person who made one is a member like any
   other. The server is still needed to find people and to join or reload, but

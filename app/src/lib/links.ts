@@ -1,4 +1,4 @@
-// Links in messages (0.5). The sender's browser asks this server for a
+// Links in messages (0.5). Only on request, the sender's browser asks this server for a
 // preview of the first link in a message and attaches the result as a card.
 // Without a preview (no internet, switched off, a private address, a slow
 // site) the card is plain: the site name and the link. Receivers draw the
@@ -32,7 +32,7 @@ function trimLink(raw: string): string {
 function usable(link: string): boolean {
   try {
     const url = new URL(link);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0;
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0 && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -154,6 +154,9 @@ export interface FetchCardOptions {
  */
 export async function fetchLinkCard(link: string, options: FetchCardOptions = {}): Promise<LinkCard> {
   const plain = plainCard(link);
+  if (!usable(link) || options.signal?.aborted) return plain;
+  const requestUrl = new URL(plain.url);
+  requestUrl.hash = "";
   const doFetch = options.fetch ?? fetch;
   // One signal for the wait limit and the caller's cancel (AbortSignal.any
   // is too new for some phones still in use).
@@ -167,7 +170,7 @@ export async function fetchLinkCard(link: string, options: FetchCardOptions = {}
     const res = await doFetch(LINK_PREVIEW_PATH, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url: plain.url }),
+      body: JSON.stringify({ url: requestUrl.href }),
       signal,
       credentials: "same-origin",
     });

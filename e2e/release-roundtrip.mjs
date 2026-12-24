@@ -1,0 +1,59 @@
+// Check one origin with two builds, the same room folder and three persistent browser profiles.
+import { check, createGroup, directChat, openGroup, ROOT, roomWith, run, setServerRoot, startServer, stopServer } from "./lib.mjs";
+import { resolve } from "node:path";
+
+if (!process.env.E2E_OLD_ROOT) throw new Error("Set E2E_OLD_ROOT to a built checkout of the preceding release");
+const previous = resolve(process.env.E2E_OLD_ROOT);
+const candidate = process.env.E2E_CANDIDATE_ROOT ? resolve(process.env.E2E_CANDIDATE_ROOT) : ROOT;
+if (previous === candidate) throw new Error("The previous checkout must be separate");
+process.env.LINK_PREVIEWS = "off";
+setServerRoot(previous);
+await run("release-roundtrip", async () => {
+  const people = await roomWith("UPG234", ["Ana", "Ben", "Cal"]);
+  const [ana, ben, cal] = people;
+  async function switchBuild(root) {
+    await stopServer();
+    setServerRoot(root);
+    await startServer();
+    for (const p of people) await p.reload();
+    for (const p of people) await p.has("Invite with QR code", 40000);
+    await directChat(ana, "Ben");
+    await directChat(ben, "Ana");
+  }
+
+  await directChat(ana, "Ben");
+  await directChat(ben, "Ana");
+  await ana.say("Before update");
+  await ben.has("Before update");
+  await ana.press("Pin chat");
+  await ana.until(`!!document.querySelector('[aria-label="Pinned"]')`, "pinned conversation");
+  await createGroup(ana, "Field crew");
+  for (const p of people) await openGroup(p, "Field crew");
+  await cal.say("Group before update");
+  await ana.has("Group before update");
+  await ben.has("Group before update");
+
+  await switchBuild(candidate);
+  check("upgrade preserves direct history and pin", (await ana.body()).includes("Before update") && await ana.can("Unpin chat"));
+  await ben.say("After update");
+  await ana.has("After update");
+  for (const p of people) await openGroup(p, "Field crew");
+  check("upgrade preserves group history", (await cal.body()).includes("Group before update"));
+  await ben.say("Group after update");
+  await ana.has("Group after update");
+  await cal.has("Group after update");
+
+  await switchBuild(previous);
+  for (const p of [ana, ben]) {
+    const chat = await p.body();
+    check(p.nick + " retains both direct messages after rollback", chat.includes("Before update") && chat.includes("After update"));
+  }
+  for (const p of people) {
+    await openGroup(p, "Field crew");
+    const chat = await p.body();
+    check(p.nick + " retains both group messages after rollback", chat.includes("Group before update") && chat.includes("Group after update"));
+  }
+  await ana.say("Back online after rollback");
+  await ben.has("Back online after rollback");
+  await cal.has("Back online after rollback");
+});

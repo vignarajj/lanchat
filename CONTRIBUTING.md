@@ -27,7 +27,7 @@ These are the lines the project holds, so a change that crosses one needs a disc
 You need Node.js 26 or newer, pnpm 12.21 (`corepack enable`), `bash`, `openssl` and `curl`.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm gen:certs        # a local authority and a server certificate in certs/ (gitignored)
 pnpm dev              # signaling server on https://localhost:8443
 pnpm app              # the app on https://localhost:5174, in another terminal
@@ -39,14 +39,16 @@ Open `https://localhost:5174`. Your browser will warn about the certificate unti
 ## Checks before a pull request
 
 ```sh
+pnpm test:reliability              # focused simulations without ports or devices
 pnpm test                          # unit and server tests
+pnpm test:ui                       # component tests
 pnpm typecheck                     # server types
 pnpm --filter @lanchat/app check   # app types (svelte-check)
 pnpm --filter @lanchat/app build   # the browser checks use the built app
 pnpm e2e                           # real app, real server, headless Chrome, several people
 ```
 
-CI runs all of them on every push, plus a service rehearsal on Linux. A change that alters behaviour comes with a
+CI runs these checks on pull requests and pushes to `main` and `release/**`, with Linux service and [packaged recovery tests](docs/LAUNCH_CHECKLIST.md#reliability-tests). A change that alters behaviour comes with a
 test, and with a line in the docs or [RELEASE_NOTES.md](RELEASE_NOTES.md) under "Not yet released" if people would
 notice it.
 

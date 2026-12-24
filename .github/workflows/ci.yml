@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      endurance:
+        description: Run three hours of recovery checks instead of 32 minutes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +29,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen:certs
       - run: pnpm test
+      - name: Test the recovery report against synthetic delivery failures
+        run: node --test e2e/soak-checks.test.mjs
+      - run: pnpm test:ui
       - run: pnpm backup:verify
       - run: pnpm typecheck
       - run: pnpm --filter @lanchat/app check
@@ -31,10 +39,26 @@ jobs:
       - run: pnpm network:audit
       - run: pnpm licenses:report
       - run: pnpm package
+      - run: pnpm package:npm
+      - run: pnpm npm:rehearse
+      - name: Verify and extract the release candidate
+        run: bash scripts/unpack-candidate.sh
+      - uses: actions/checkout@v4
+        with:
+          ref: e161c35b693c3c94fe92d975cf1b97276074126e # v0.13.0
+          path: .previous-release
+          persist-credentials: false
+      - run: pnpm install --frozen-lockfile && pnpm --filter @lanchat/app build
+        working-directory: .previous-release
+      - name: Check upgrade and rollback with three browsers
+        run: E2E_OLD_ROOT=.previous-release E2E_CANDIDATE_ROOT=release/candidate node e2e/release-roundtrip.mjs
+        timeout-minutes: 6
       - uses: actions/upload-artifact@v4
         with:
           name: lanchat-${{ github.sha }}
-          path: release/*.tar.gz
+          path: |
+            release/*.tar.gz
+            release/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
 
@@ -65,6 +89,7 @@ jobs:
 
   # The service on Linux: install it with systemd (user), kill the server hard, watch it come back.
   service:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -77,14 +102,91 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm package
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanchat-${{ github.sha }}
+          path: release
+      - name: Verify and extract the uploaded candidate
+        run: bash scripts/unpack-candidate.sh
       - name: Give the runner a systemd user session
         run: |
           sudo loginctl enable-linger "$USER"
           sudo systemctl start "user@$(id -u).service"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
-      - run: bash scripts/service-rehearsal.sh "$(ls -d release/lanchat-*/ | head -1)"
+      - run: bash scripts/service-rehearsal.sh release/candidate
       - name: What the service logged
         if: failure()
         run: journalctl --user -u lanchat-rehearsal.service -n 80 --no-pager || true
+
+  # Keep routine checks short. Reserve the three-hour run for release branches and manual opt-in.
+  recovery:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 225
+    env:
+      SOAK_ROOT: release/candidate
+      SOAK_LABEL: ci
+      SOAK_MINUTES: >-
+        ${{ (inputs.endurance || startsWith(github.ref, 'refs/heads/release/')) && '180' ||
+            (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')) && '32' || '5' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen:certs
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanchat-${{ github.sha }}
+          path: release
+      - name: Verify and extract the uploaded candidate
+        run: bash scripts/unpack-candidate.sh
+      - name: Exercise ten clients across three restarts on the packaged server
+        timeout-minutes: ${{ env.SOAK_MINUTES == '180' && 195 || env.SOAK_MINUTES == '32' && 45 || 15 }}
+        run: node e2e/soak.mjs
+      - name: Transfer and save 500 MB between two desktop browsers
+        if: env.SOAK_MINUTES != '5'
+        timeout-minutes: 16
+        run: node e2e/large-transfer.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-${{ github.sha }}
+          path: results/soak-ci.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen:certs
+      - run: pnpm --filter @lanchat/app build
+      - run: node e2e/workspace.mjs
+      - name: Capture the documentation gallery with sample accounts
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[x] Run extended launch checks')
+        run: node e2e/readme-shots.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-${{ github.sha }}
+          path: |
+            e2e-output/workspace/*.png
+            e2e-output/readme-shots/*.png
+          if-no-files-found: warn
+          retention-days: 7

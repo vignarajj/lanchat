@@ -22,6 +22,21 @@ const PNG = "data:image/png;base64,iVBORw0KGgo=";
 const WEBP = "data:image/webp;base64,UklGRg==";
 
 describe("finding links", () => {
+  it("keeps credentials and fragments out of preview requests and preserves the sender's link", async () => {
+    const bodies: string[] = [];
+    const fetcher: typeof fetch = async (_, init) => {
+      bodies.push(String(init?.body));
+      return new Response(JSON.stringify({ ok: true, card: { title: "Project" } }));
+    };
+    const url = "https://example.org/project?q=1#local";
+    expect((await fetchLinkCard(url, { fetch: fetcher })).url).toBe(url);
+    const privateUrl = "https://name:secret@example.org/";
+    expect(firstLink(privateUrl)).toBeNull();
+    await fetchLinkCard(privateUrl, { fetch: fetcher });
+    await fetchLinkCard(url, { fetch: fetcher, signal: AbortSignal.abort() });
+    expect(bodies).toEqual([JSON.stringify({ url: "https://example.org/project?q=1" })]);
+  });
+
   it("splits text into plain parts and http(s) links", () => {
     expect(linkify("see https://example.org/a?b=1 and http://x.test/y.")).toEqual([
       { text: "see " },

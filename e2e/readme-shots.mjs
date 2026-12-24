@@ -1,14 +1,13 @@
 // Screens for the README: made-up people and messages on a throwaway server, current build.
 //   pnpm --filter @lanchat/app build && node e2e/readme-shots.mjs
-// The pictures land in e2e-output/readme-shots/; copy the ones to change into docs/screenshots/:
-//   join-phone, join-phone-certificate -> same names; people -> people-desktop; chat -> chat-desktop;
-//   group -> group-desktop-dark; group-phone -> group-phone-dark; admin -> admin-desktop.
+// The pictures land in e2e-output/readme-shots/. Run e2e/workspace.mjs for the
+// main workspace, custom appearance and compact phone captures.
 import * as lib from "./lib.mjs";
 
 const { sleep } = lib;
 
 await lib.run("readme-shots", async () => {
-  const [ana, ben, cleo] = await lib.roomWith("TEAM42", ["Ana", "Ben", "Cleo"]);
+  const [ana, ben, cleo] = await lib.roomWith("TEAM42", ["Ana Lee", "Ben Wu", "Cleo Park"]);
 
   // The start screen on a phone, before joining.
   const dana = await lib.open("Dana", 390, 800, "light");
@@ -24,11 +23,11 @@ await lib.run("readme-shots", async () => {
   await ana.press("People");
   await ana.has("2 of 2 connected", 30000);
   await sleep(600);
-  await ana.shot("people");
+  await ana.shot("people-desktop");
 
   // A direct chat with a code block.
-  await lib.directChat(ana, "Ben");
-  await lib.directChat(ben, "Ana");
+  await lib.directChat(ana, "Ben Wu");
+  await lib.directChat(ben, "Ana Lee");
   await ana.say("Can you look at this before the stand-up?");
   await ben.has("Can you look at this");
   await ben.say("Sure. Which function?");
@@ -37,34 +36,59 @@ await lib.run("readme-shots", async () => {
   await ben.say("Looks right to me. Send it to the group too.");
   await ana.has("Looks right to me");
   await sleep(6000); // let "typing…" go
-  await ana.shot("chat");
+  await ana.shot("chat-desktop");
+  await ana.ev("document.querySelector('.code-bar button[data-code=save]').click()");
+  await ana.has("Saved to notes");
+  await ana.press("Pin chat");
+  await ana.press("Notes");
+  await ana.has("function total");
+  await ana.press("New note");
+  await ana.setByLabel("Note title", "Workshop checklist");
+  await ana.setByLabel("Note", "Bring the trail map and two water bottles.\n\nPrint a copy of the route for everyone.\nCheck the weather before we head out.");
+  await ana.until(`document.querySelector('[aria-label="Note title"]')?.parentElement.querySelector('[role="status"]')?.textContent === "Saved"`, "local note saved");
+  await ana.shot("notes-desktop");
 
   // A group of three, in the dark, then the same group on a phone.
   for (const p of [ana, ben, cleo]) await p.view(1280, 800, "dark");
   await lib.createGroup(ana, "Weekend hike", { expect: "2 of 2 connected" });
   for (const p of [ana, ben, cleo]) await lib.openGroup(p, "Weekend hike");
-  await ana.say("Trail head at 8, boots and water.");
-  await ben.has("Trail head at 8");
+  await ana.say("Meet at the trailhead at 8. Bring boots and water.");
+  await ben.has("trailhead at 8");
   await ben.say("I can bring the map.");
   await cleo.has("I can bring the map");
   await cleo.say("And snacks. See you there.");
   await ana.has("And snacks");
   await sleep(6000);
-  await ana.shot("group");
+  await ana.shot("group-desktop-dark");
 
   await cleo.view(390, 800, "dark");
   await sleep(1500);
-  await cleo.shot("group-phone");
+  await cleo.shot("group-phone-dark");
+
+  await ana.press("Start a poll");
+  await ana.setByLabel("Question", "Which route should we take?");
+  await ana.setByLabel("Choice 1", "Lakeside trail");
+  await ana.setByLabel("Choice 2", "Hilltop loop");
+  await ana.press("Send poll");
+  for (const p of [ana, ben]) {
+    await p.has("Lakeside trail");
+    await p.ev(`[...document.querySelectorAll('[aria-label="Poll"] li button')].find(b => b.textContent.includes("Lakeside trail")).click()`);
+  }
+  await cleo.until(`document.querySelector('[aria-label="Poll"] li button .tabular-nums')?.textContent.trim() === "2"`, "two votes");
+  await cleo.shot("poll-phone");
+  await ana.shot("poll-desktop");
 
   // The admin's screen: where people join, and the rooms. Ana set the server up, so her tab is signed in.
   await ana.view(1100, 900, "light");
   await ana.goto(`${lib.origin()}/admin`);
-  await ana.until(`document.body.innerText.includes("Where people join")`, "the admin screen");
+  // Navigation can return before the new document has a body. The address
+  // panel appears only once the signed-in admin's room data has loaded.
+  await ana.until(`!!document.querySelector('[aria-label="Where people join"]')`, "the admin address panel");
   // The browser-may-clear-chats notice a test browser always gets after a few opens sits behind the dialog.
   await ana.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Not now")?.click()`);
   // The test server's own address and port are replaced by an example one for the picture.
-  await ana.ev(`(() => { const row = document.querySelector('[aria-label="Where people join"] li .font-mono'); if (row) row.textContent = "https://192.168.1.20:8443"; })()`);
+  await ana.ev(`document.querySelectorAll('[aria-label="Where people join"] li .font-mono').forEach((row, i) => { row.textContent = "https://192.168.1." + (20 + i) + ":8443"; })`);
   await sleep(600);
-  await ana.shot("admin");
+  await ana.shot("admin-desktop");
   lib.check("the pictures were taken", true);
 });

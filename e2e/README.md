@@ -12,11 +12,24 @@ pnpm e2e group restart               # only files whose name contains one of the
 E2E_VERBOSE=1 pnpm e2e group         # print each check's output, not only failures
 ```
 
-CI runs `pnpm e2e` on every push and pull request. When a check fails there, the pictures taken at the moment
+CI runs `pnpm e2e` on pull requests and pushes to `main` and `release/**`. When a check fails there, the pictures taken at the moment
 of failure are in the run's `e2e-output-…` artifact.
 
 `pnpm pilot:android` is not one of these checks: it needs a real Android phone on USB and runs the steps of
 [the pilot script](../docs/PILOT_SCRIPT.md) with it. CI never runs it.
+
+## Reliability and screenshots
+
+Run `pnpm test:reliability` for the in-memory simulations and delivery report tests. The [launch checklist](../docs/LAUNCH_CHECKLIST.md#reliability-tests) describes the 5, 32 and 180 minute browser runs and the separate 500 MB transfer. Browser tests need a working local HTTPS listener.
+
+After building the app, run `node e2e/workspace.mjs` and `node e2e/readme-shots.mjs`. Review the captures before updating [the gallery](../docs/screenshots/). Use synthetic accounts and an example address. The phone views simulate screen sizes.
+
+| Capture under `e2e-output/` | Destination under `docs/screenshots/` |
+| --- | --- |
+| `workspace/desktop.png` | `workspace.png` |
+| `workspace/settings.png` | `appearance.png` |
+| `workspace/phone.png` | `phone-compact.png` |
+| `readme-shots/*.png` | Same filenames |
 
 ## How it works
 

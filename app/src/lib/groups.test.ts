@@ -142,6 +142,62 @@ function mesh(
 }
 
 describe("GroupManager", () => {
+  it("keeps a failed group send out of delivery and catch-up, even if a member reconnects mid-write", async () => {
+    const { peers } = mesh(2);
+    const sender = peers[0]!, receiver = peers[1]!;
+    const group = await sender.groups.createGroup("Workshop", [receiver.profile.id]);
+    await sender.groups.setDraft(group.id, "draft");
+    const before = group.lastPreview;
+    const save = sender.storage.saveGroupMessage.bind(sender.storage);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    sender.storage.saveGroupMessage = async () => {
+      await pending;
+      throw new Error("storage full");
+    };
+    const sending = sender.groups.sendText(group.id, "draft");
+    sender.groups.handlePeerOpen(receiver.profile.id);
+    receiver.groups.handlePeerOpen(sender.profile.id);
+    expect(receiver.groups.getMessages(group.id).filter((m) => !m.system)).toHaveLength(0);
+    release();
+    await expect(sending).rejects.toThrow(/storage/i);
+    expect(group.draft).toBe("draft");
+    expect(group.lastPreview).toBe(before);
+    sender.groups.handlePeerOpen(receiver.profile.id);
+    expect(sender.groups.getMessages(group.id).filter((m) => !m.system)).toHaveLength(0);
+    expect(receiver.groups.getMessages(group.id).filter((m) => !m.system)).toHaveLength(0);
+    sender.storage.saveGroupMessage = save;
+    const retry = await sender.groups.sendText(group.id, "draft");
+    await waitFor(() => retry.state === "delivered");
+    expect(receiver.groups.getMessages(group.id).filter((m) => !m.system)).toHaveLength(1);
+  });
+
+  it("acknowledges a duplicated incoming group message only after a successful write", async () => {
+    const { peers } = mesh(2);
+    const sender = peers[0]!, receiver = peers[1]!;
+    const group = await sender.groups.createGroup("Workshop", [receiver.profile.id]);
+    const initialUnread = receiver.groups.getGroup(group.id)!.unread;
+    const save = receiver.storage.saveGroupMessage.bind(receiver.storage);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    receiver.storage.saveGroupMessage = async () => {
+      await pending;
+      throw new Error("storage full");
+    };
+    const sent = await sender.groups.sendText(group.id, "Important");
+    sender.groups.handlePeerOpen(receiver.profile.id);
+    expect(sent.receipts?.[receiver.profile.id]).toBe("pending");
+    release();
+    await waitFor(() => receiver.groups.getGroup(group.id)?.unread === initialUnread);
+    expect(receiver.groups.getMessages(group.id).some((m) => m.id === sent.id)).toBe(false);
+    expect(await receiver.storage.getMessage(sent.id)).toBeUndefined();
+    receiver.storage.saveGroupMessage = save;
+    sender.groups.handlePeerOpen(receiver.profile.id);
+    await waitFor(() => sent.state === "delivered");
+    expect((await receiver.storage.getMessage(sent.id))?.text).toBe("Important");
+    expect(receiver.groups.getGroup(group.id)?.unread).toBe(initialUnread + 1);
+  });
+
   it("makes a group of three that every member has, with the maker only as the one who started it", async () => {
     const { peers } = mesh(3);
     const group = await peers[0]!.groups.createGroup("Weekend", ["profile-1", "profile-2"]);
@@ -476,6 +532,29 @@ describe("GroupManager catching up", () => {
     peers[b]!.groups.handlePeerOpen(`profile-${a}`);
   };
   const has = (peer: Peer, groupId: string, text: string) => peer.groups.getMessages(groupId).some((m) => m.text === text);
+
+  it.each([20, 50, 100])("converges after concurrent sends with one of %i members offline", async (count) => {
+    const { peers, setOffline } = mesh(count);
+    const group = await peers[0]!.groups.createGroup("Load", peers.slice(1).map((p) => p.profile.id));
+    await waitFor(() => peers.every((p) => !!p.groups.getGroup(group.id)));
+    const away = count - 1;
+    const online = peers.slice(0, away);
+    const rows = (p: Peer) => p.groups.getMessages(group.id).filter((m) => !m.system);
+    setOffline(away, true);
+    const sent = await Promise.all(online.map((p) => p.groups.sendText(group.id, "hello " + p.profile.id)));
+    await waitFor(() => online.every((p) => rows(p).length === sent.length), 10_000);
+    expect(rows(peers[away]!)).toHaveLength(0);
+
+    setOffline(away, false);
+    for (let i = 0; i < away; i++) connect(peers, away, i);
+    await waitFor(() => online.every((p, i) =>
+      p.groups.getMessages(group.id).some((m) => m.id === sent[i]!.id && m.state === "delivered")
+    ), 15_000);
+    const expected = sent.map((m) => [m.id, m.authorId, m.text]).sort();
+    for (const peer of peers) {
+      expect(rows(peer).map((m) => [m.id, m.authorId, m.text]).sort()).toEqual(expected);
+    }
+  }, 40_000);
 
   it("gets what was missed from a member who has it, with the author gone", async () => {
     const { peers, setOffline } = mesh(3);

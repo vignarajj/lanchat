@@ -1,4 +1,24 @@
-# Release readiness: LAN Chat 0.13.0
+# LAN Chat release readiness
+
+## Current source build
+
+[CI on 24 December 2026](https://github.com/vignarajj/lanchat/actions/runs/51539576238) passed all five jobs for [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb). The build still reports 0.13.0. Use the commit and checksum to distinguish it from the published package.
+
+| Evidence | Result |
+| --- | --- |
+| Verification | 861 unit and server tests, 18 UI tests, five delivery report tests, 13 backup checks, type checks, build, dependency reports and installation passed. |
+| Browser recovery | 29 Chrome scenarios passed, including three confirmed signaling rejoins within 15 seconds each. The direct channel stayed available during these outages. |
+| Packaged server | Ten profiles, two groups, 32 minutes, three restarts, eight page reloads. Every member retained the expected 256 or 128 messages with matching text and IDs. All 90 link ends recovered. |
+| Memory | Early and late median page heaps were 6.8 and 13.3 MiB. The limit was 13.6 MiB. Track longer runs before drawing conclusions about memory growth. |
+| Files and service | The saved 500 MB download matched the original SHA-256 on one host. All seven Linux service checks passed. Three profiles kept their history across upgrade and rollback. |
+
+The verify, service and recovery jobs used the same tarball with SHA-256 `4e89780adf537125c036dfba0d8fef25a93824dbc2b95c19bbf2c76280640c48`. This digest applies only to that build.
+
+**Release decision** · Keep public release approval separate from merging source. Follow the [launch checklist](LAUNCH_CHECKLIST.md) and [physical device pilot](PILOT_SCRIPT.md) on the selected release bundle. Phone suspension, actual Wi-Fi loss, host reboot and 100 physical devices remain unverified. The service assumes trusted participants.
+
+## Published release 0.13.0
+
+The remaining evidence and limitations describe the published release and earlier versions.
 
 Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 

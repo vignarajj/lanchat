@@ -94,3 +94,8 @@ export function isSilent(message: { app?: AppPayload }): boolean {
   const app = message.app;
   return app !== undefined && app.t !== "game-invite" && app.t !== "poll";
 }
+
+/** Older clients display this instead of the reaction. Never include the source message. */
+export function reactionText(emoji: string): string {
+  return emoji ? `Reacted ${emoji}` : "Removed a reaction";
+}

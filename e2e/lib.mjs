@@ -315,7 +315,17 @@ export async function personOn(nick, call) {
       await call("Page.navigate", { url });
     },
     async reload() {
+      // Page.reload returns before navigation commits. Matching the previous page's
+      // room header here can send the next keystroke to a document being discarded.
+      const loader = async () => (await call("Page.getFrameTree")).frameTree.frame.loaderId;
+      const previous = await loader();
       await call("Page.reload", {});
+      const deadline = Date.now() + 15000;
+      while (await loader() === previous) {
+        if (Date.now() > deadline) throw new Error(`${nick} timed out waiting for a new document`);
+        await sleep(50);
+      }
+      await me.until('document.readyState !== "loading"', "reloaded document");
     },
     async shot(name) {
       await sleep(200);

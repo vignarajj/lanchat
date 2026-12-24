@@ -134,6 +134,10 @@
     refresh();
     changed();
   }
+  // A click or a storage acknowledgement can arrive before the deferred input read.
+  export function flushInput(): void {
+    if (readTimer !== undefined) readNow();
+  }
   function inputEvent(): void {
     if (editing || readTimer !== undefined) return;
     readTimer = setTimeout(readNow, 0);

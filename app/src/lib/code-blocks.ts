@@ -113,7 +113,7 @@ export function codeBlocks(node: HTMLElement, content: CodeContent): { update(ne
   show();
   return {
     update(next) {
-      const same = next.html === current.html && (next.explain === undefined) === (current.explain === undefined);
+      const same = next.html === current.html && !!next.explain === !!current.explain && !!next.save === !!current.save;
       current = next;
       if (!same) show();
     },

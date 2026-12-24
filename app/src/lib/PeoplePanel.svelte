@@ -21,6 +21,7 @@
     room,
     channelStates,
     stuckLinks,
+    onretrylinks,
     profiles,
     offline,
     onmessageoffline,
@@ -48,6 +49,7 @@
     room: string;
     channelStates: Record<string, ChannelState>;
     stuckLinks: Record<string, true>;
+    onretrylinks: () => void;
     profiles: Record<string, RemotePeer>;
     /** People who have joined this room and are not connected now. */
     offline: KnownPerson[];
@@ -228,7 +230,10 @@
         </li>
         <li>Turn off any VPN and use the same Wi-Fi. Guest Wi-Fi often keeps devices apart.</li>
       </ol>
-      <p class="mt-2 text-xs text-ink-dim">LAN Chat keeps trying by itself.</p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <button class="btn btn-secondary btn-sm" onclick={onretrylinks}>Retry connection</button>
+        <span class="text-xs text-ink-dim">LAN Chat also retries automatically.</span>
+      </div>
     </div>
   {/if}
 

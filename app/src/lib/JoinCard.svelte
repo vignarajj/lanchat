@@ -4,7 +4,7 @@
   // bundled app already knows it (same origin).
   import { untrack } from "svelte";
   import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
-  import { roomFromSearch } from "./invite.ts";
+  import { roomFromSearch, validInviteCode } from "./invite.ts";
   import { forgetPeople } from "./known-people.ts";
   import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom, rememberCreated } from "./recent-rooms.ts";
   import type { ThemePref } from "./theme.ts";
@@ -125,10 +125,11 @@
 
   const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
+  const invalidCode = $derived(/[^a-zA-Z0-9]/.test(code.trim()) || cleanCode.length > 6);
   const ready = $derived(
     nick.trim().length > 0 &&
       !busy &&
-      (mode === "create" || (cleanCode.length === 6 && (!passcodeAsked || passcode.trim().length > 0))),
+      (mode === "create" || (!invalidCode && validInviteCode(cleanCode) && (!passcodeAsked || passcode.trim().length > 0))),
   );
 
   function submit(e: SubmitEvent): void {
@@ -169,7 +170,7 @@
     </div>
   </div>
 
-  <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
+  <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-4 sm:py-10">
     <div class="flex animate-rise flex-col items-center gap-3">
       <Logo px={56} />
       <h1 class="max-w-full text-center text-3xl font-bold tracking-[-0.03em] break-words">{brand.name}</h1>
@@ -182,7 +183,7 @@
       </p>
     {/if}
     <form
-      class="card mt-8 animate-rise space-y-5 bg-surface-1 p-5 sm:p-6"
+      class="card mt-4 animate-rise space-y-3 bg-surface-1 p-4 sm:mt-8 sm:space-y-5 sm:p-6"
       onsubmit={submit}
     >
       {#if canCreate}
@@ -209,52 +210,6 @@
       </div>
 
       <div class="space-y-5" hidden={mode !== "join"}>
-        {#if recent.length > 0}
-          <div class="space-y-1.5">
-            <h2 class="text-sm font-medium">Recent rooms</h2>
-            <ul class="card divide-y divide-line overflow-hidden bg-surface-0">
-              {#each recent as room (room.code)}
-                <li class="flex items-center gap-1 pr-1.5">
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 px-3 py-2.5 text-left transition hover:bg-surface-2 disabled:opacity-50"
-                    disabled={busy}
-                    aria-label={`Join ${room.name ?? "room"} ${room.code}`}
-                    onclick={() => rejoin(room)}
-                  >
-                    <span class="block truncate text-sm font-semibold">
-                      {#if room.name}{room.name}{:else}<span class="font-mono tracking-[0.18em]">{room.code}</span>{/if}
-                    </span>
-                    <span class="block truncate text-xs text-ink-dim">
-                      {room.name ? `${room.code} · ` : ""}{room.people.length > 0 ? `With ${room.people.join(", ")} · ` : ""}{timeAgo(room.at)}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn size-8"
-                    aria-label={`Forget room ${room.code}`}
-                    title="Forget this room"
-                    onclick={() => {
-                      forgetPeople(room.code);
-                      recent = forgetRoom(room.code);
-                    }}
-                  >
-                    <Icon name="x" size={14} />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-
-        <NearbyRooms
-          {url}
-          {nick}
-          {profileId}
-          disabled={busy}
-          onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
-        />
-
         <div class="space-y-1.5">
           <label class="block text-sm font-medium" for="code">Room code</label>
           <input
@@ -269,12 +224,13 @@
             placeholder="ABC234"
             spellcheck="false"
             autocomplete="off"
+            aria-invalid={invalidCode}
             aria-describedby="code-help"
           />
-          <p id="code-help" class="text-xs text-ink-dim">
-            {invited && cleanCode === invited
+          <p id="code-help" class="text-xs {invalidCode ? 'text-bad' : 'text-ink-dim'}" aria-live="polite">
+            {invalidCode ? "Use only letters A–Z and digits 0–9." : invited && cleanCode === invited
               ? "You were invited to this room. Check your name, then join."
-              : "Enter the code someone shared with you."}
+              : "Enter six letters or digits from your host."}
           </p>
         </div>
 
@@ -358,6 +314,54 @@
           {/if}
         </div>
       </details>
+      <p class="text-xs text-ink-dim">Use a trusted network. Names aren’t verified. Confirm who you’re chatting with before sharing files.</p>
+      {#if mode === "join"}
+        {#if recent.length > 0}
+          <div class="space-y-1.5">
+            <h2 class="text-sm font-medium">Recent rooms</h2>
+            <ul class="card divide-y divide-line overflow-hidden bg-surface-0">
+              {#each recent as room (room.code)}
+                <li class="flex items-center gap-1 pr-1.5">
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 px-3 py-2.5 text-left transition hover:bg-surface-2 disabled:opacity-50"
+                    disabled={busy}
+                    aria-label={`Join ${room.name ?? "room"} ${room.code}`}
+                    onclick={() => rejoin(room)}
+                  >
+                    <span class="block truncate text-sm font-semibold">
+                      {#if room.name}{room.name}{:else}<span class="font-mono tracking-[0.18em]">{room.code}</span>{/if}
+                    </span>
+                    <span class="block truncate text-xs text-ink-dim">
+                      {room.name ? `${room.code} · ` : ""}{room.people.length > 0 ? `With ${room.people.join(", ")} · ` : ""}{timeAgo(room.at)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-btn size-8"
+                    aria-label={`Forget room ${room.code}`}
+                    title="Forget this room"
+                    onclick={() => {
+                      forgetPeople(room.code);
+                      recent = forgetRoom(room.code);
+                    }}
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        <NearbyRooms
+          {url}
+          {nick}
+          {profileId}
+          disabled={busy}
+          onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
+        />
+      {/if}
     </form>
     <CertificateHelp />
     {#if error || taken || phase !== "idle"}

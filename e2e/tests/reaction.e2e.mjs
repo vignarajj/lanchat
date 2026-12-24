@@ -5,6 +5,19 @@ await run("reaction", async () => {
   const [ana, ben] = await roomWith("RCT234", ["Ana", "Ben"]);
   await directChat(ana, "Ben");
   await directChat(ben, "Ana");
+  await ana.press("Disappearing messages");
+  await ana.press("5 minutes");
+  await ben.has("set disappearing messages to 5 minutes");
+  await ana.say("Temporary note");
+  await ben.has("Temporary note");
+  await ana.press("Disappearing messages");
+  await ana.ev('document.querySelector("[role=menuitemradio]").click()');
+  await ben.has("turned off disappearing messages");
+  for (const peer of [ana, ben]) {
+    check("timer off still protects earlier timed messages", await peer.ev(`
+      !!document.querySelector('[aria-label="Disappearing message"]') &&
+      !document.querySelector('[aria-label="React"], [aria-label="Reply"], [aria-label="Save to notes"]')`));
+  }
   await ana.say("Pizza tonight?");
   await ben.has("Pizza tonight?");
   const chips = (who) => who.ev(`[...document.querySelectorAll("button.reaction")].map((b) => b.getAttribute("aria-label")).join("|")`);

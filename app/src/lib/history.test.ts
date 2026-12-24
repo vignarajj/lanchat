@@ -57,6 +57,26 @@ function bundle(extra: object = {}) {
 }
 
 describe("history files", () => {
+  it("restores pins and checked interactions without carrying an old reaction quote", () => {
+    const poll = { t: "poll", q: "When?", o: ["Now", "Later"] };
+    const data = parseHistory(bundle({
+      conversations: [conversation({ pinnedAt: 7 })],
+      groups: [{ ...bundle().groups[0], pinnedAt: 8 }],
+      messages: [
+        message("poll", { conversationId: "grp:g1", app: { ...poll, extra: true } }),
+        message("game", { app: { t: "game-invite", to: "bob", game: "ttt" } }),
+        message("react", { app: { t: "react", m: "game", e: "👍" }, text: "Reacted 👍 to: old quote" }),
+        message("invalid", { app: { t: "vote", p: "poll", c: -1 } }),
+      ],
+    })) as HistoryData;
+    expect(data.conversations[0]?.pinnedAt).toBe(7);
+    expect(data.groups[0]?.pinnedAt).toBe(8);
+    expect(data.messages[0]?.app).toEqual(poll);
+    expect(data.messages[1]?.app?.t).toBe("game-invite");
+    expect(data.messages[2]?.text).toBe("Reacted 👍");
+    expect(data.messages[3]?.app).toBeUndefined();
+  });
+
   it("refuses anything that is not a LAN Chat history", () => {
     expect(parseHistory({ app: "other", version: 1 })).toMatch(/not a LAN Chat history/);
     expect(parseHistory({ app: "lanchat", version: 2 })).toMatch(/not a LAN Chat history/);

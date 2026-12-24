@@ -28,12 +28,22 @@ commit renames that heading to the version. The published downloads are on
 
 ## Not yet released
 
+The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE.md) follow `main`. The published npm package remains on 0.13.0. Reload all browser clients after updating the host.
+
+- Stalled chats retry when you return to the tab or regain network access. You can also use **People → Retry connection** without reloading the room or interrupting working links.
+- A compact navigation rail, collapsible chat sections, a left-aligned timeline and conversation details make it easier to follow a busy room. Use Ctrl+K or ⌘K to search.
+- Under **Settings → Appearance**, choose a workspace palette, custom primary colour, message size, compact spacing and desktop previews. A live example shows the changes before you leave Settings.
+- A poll now keeps its question and choices when a send fails. The Send poll button waits for the first submission to finish before allowing a retry.
+- Link previews now require the host to set `LINK_PREVIEWS=on` and the sender to request a preview. Reload all clients after upgrading.
+- Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.
+- Failed sends retain drafts. Group delivery and receipts wait for local storage to succeed. Import restores chat pins and valid games, polls and reactions.
+- Join and admin forms check room codes locally. Narrow screens expose extra chat actions under **+**.
 - **Help when someone cannot be reached.** If a direct link has not opened after 20 seconds, People now says who it
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.
 - Your own name is no longer listed as an offline person after you join from another browser.
 
-Not tried: the advice on Windows and Android.
+**Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#current-source-build) include a 32-minute recovery run and a 500 MB transfer. The [device pilot](docs/PILOT_SCRIPT.md) remains open.
 
 ## 0.13.0
 
