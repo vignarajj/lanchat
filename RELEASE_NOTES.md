@@ -28,6 +28,7 @@ commit renames that heading to the version. The published downloads are on
 
 ## Not yet released
 
+- Stalled chats retry when you return to the tab or regain network access. You can also use **People → Retry connection** without reloading the room or interrupting working links.
 - A compact navigation rail, collapsible chat sections, a left-aligned timeline and conversation details make it easier to follow a busy room. Use Ctrl+K or ⌘K to search.
 - Under **Settings → Appearance**, choose a workspace palette, custom primary colour, message size, compact spacing and desktop previews. A live example shows the changes before you leave Settings.
 - A poll now keeps its question and choices when a send fails. The Send poll button waits for the first submission to finish before allowing a retry.

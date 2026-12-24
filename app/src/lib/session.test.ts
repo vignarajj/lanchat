@@ -191,6 +191,45 @@ describe("LanChatSession pair recovery", () => {
     expect(pcs.length).toBe(3);
   });
 
+  it("retries only stalled links once on wake and preserves the other conversations", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { session, socket, pcs } = await joinedSession();
+    pcs[0]!.channel!.readyState = "open";
+    pcs[0]!.channel!.onopen?.();
+    socket.push({ type: "peers", peers: [
+      { id: "p1", nick: "Bob" }, { id: "p2", nick: "Alice" }, { id: "p3", nick: "Cara" },
+    ] });
+    session.resumeConnections();
+    expect(pcs).toHaveLength(2);
+    expect(pcs[1]!.channels).toBe(0);
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(session.stuckLinks).toEqual({ p3: true });
+    session.resumeConnections();
+    session.resumeConnections();
+    expect(pcs).toHaveLength(3);
+    expect(pcs[0]!.closed).toBe(false);
+    expect(pcs[1]!.closed).toBe(true);
+    expect(pcs[2]!.channels).toBe(1);
+    expect(session.stuckLinks).toEqual({});
+    await session.leave();
+  });
+
+  it("takes over if the first offer never arrives, even without a wake event", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { session, socket, pcs } = await joinedSession();
+    socket.push({ type: "peers", peers: [{ id: "p2", nick: "Alice" }, { id: "p3", nick: "Cara" }] });
+    expect(pcs[1]!.channels).toBe(0);
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(pcs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(pcs).toHaveLength(3);
+    expect(pcs[1]!.closed).toBe(true);
+    expect(pcs[2]!.channels).toBe(1);
+    await session.leave();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(pcs).toHaveLength(3);
+  });
+
   it("leaves a link alone once it has opened", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { session, pcs } = await joinedSession();
@@ -199,6 +238,22 @@ describe("LanChatSession pair recovery", () => {
     await vi.advanceTimersByTimeAsync(300_000);
     expect(pcs.length).toBe(1);
     expect(pcs[0]!.closed).toBe(false);
+    await session.leave();
+  });
+
+  it("does not retry a removed peer while the roster still lists them", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { session, socket, pcs } = await joinedSession();
+    await vi.advanceTimersByTimeAsync(21_000);
+    pcs[0]!.fail();
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, removed: ["p1"] });
+    session.resumeConnections();
+    socket.push({ type: "peers", peers: [{ id: "p1", nick: "Bob" }, { id: "p2", nick: "Alice" }] });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pcs).toHaveLength(1);
+    expect(session.stuckLinks).toEqual({});
+    socket.push({ type: "room", owner: "p2", locked: false, passcode: false, removed: [] });
+    expect(pcs).toHaveLength(2);
     await session.leave();
   });
 

@@ -3,7 +3,7 @@ import { run, check, open, setUpAdmin, addRoom, joinRoom, setPageInit, sleep } f
 
 // Cara's browser may use no direct path, like one that is kept off the local network.
 const BLOCKED = `window.RTCPeerConnection = class extends RTCPeerConnection {
-  constructor(config) { super({ ...config, iceTransportPolicy: "relay" }); }
+  constructor(config) { super(window.allowDirectLinks ? config : { ...config, iceTransportPolicy: "relay" }); }
 };`;
 
 await run("link-help", async () => {
@@ -28,4 +28,20 @@ await run("link-help", async () => {
   await cara.goto("about:blank");
   await sleep(2000);
   check("the notice goes when that person leaves", !(await shows(ana, "Quit the browser completely")));
+
+  setPageInit(BLOCKED);
+  const dan = await open("Dan");
+  setPageInit("");
+  await joinRoom(dan, "LNK234");
+  await dan.press("People");
+  await dan.has("Retry connection", 30000);
+  await dan.ev(`(() => {
+    window.allowDirectLinks = true;
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("online"));
+  })()`);
+  await dan.has("2 of 2 connected", 20000);
+  await ana.has("2 of 2 connected", 20000);
+  check("network recovery restores both links without a reload", !(await shows(dan, "Retry connection")));
+  check("the warning clears for the other side too", !(await shows(ana, "Cannot connect to Dan")));
 });

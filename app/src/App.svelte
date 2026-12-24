@@ -594,18 +594,19 @@
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         void session.statusManager?.cleanupExpired().then(sync);
-        session.signaling.nudge();
+        session.resumeConnections();
       }
     };
-    // The network is back: try the server now rather than at the end of the wait.
-    const onOnline = () => session.signaling.nudge();
+    const onOnline = () => session.resumeConnections();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onOnline);
     return () => {
       media?.removeEventListener?.("change", onChange);
       sideBySide?.removeEventListener?.("change", onWidth);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onOnline);
     };
   });
 
@@ -1503,6 +1504,7 @@
                 room={view.room}
                 channelStates={view.channelStates}
                 stuckLinks={view.stuckLinks}
+                onretrylinks={() => session.resumeConnections()}
                 {profiles}
                 {offline}
                 onmessageoffline={messageOffline}
