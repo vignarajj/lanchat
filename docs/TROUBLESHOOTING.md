@@ -5,9 +5,11 @@ show `"ok":true`. Then find what you see below.
 
 ## Opening the app
 
+If the layout differs from the [screenshots](../README.md#a-look-at-it), check whether the host installed the published 0.13.0 package or built from `main`. Both currently report the same version. Reload all open clients after a server update.
+
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
-| Browser warns the connection is not private | The certificate is not installed on this device | Install it from `https://<address>:8443/lanchat.crt`. On iPhone also turn on full trust (user guide, step 1). |
+| Browser warns the connection is not private | The certificate is not installed on this device | Verify the address and certificate with the host separately before installing `https://<address>:8443/lanchat.crt`. On iPhone also turn on full trust (user guide, step 1). |
 | The same warning on a device that was fine | The server certificate ended, or the server's address changed | On the server: `bash scripts/gen-certs.sh --if-needed`. The running server takes the new one within 10 minutes. Devices need nothing. |
 | Page does not load on any other device | Server stopped, wrong address, or a firewall | Check `status` on the server, the address, and the firewall rule in [INSTALL.md](INSTALL.md). |
 | Loads on some devices, not this one | Different or guest Wi-Fi, or a VPN | Join the same network; turn the VPN off. |
@@ -30,8 +32,10 @@ show `"ok":true`. Then find what you see below.
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
 | People listed but never connected, on every device | Devices cannot reach each other: "client isolation" on the Wi-Fi, a guest network, a VPN, or two separate networks | Turn client isolation off, put everyone on one network, turn VPNs off. Messages go device to device, not through the server. |
-| One device connects to nobody while the others connect to each other | That browser is kept off the local network, or has stopped working with it after running for a long time | Quit the browser completely and open it again. Check it under **Privacy & Security > Local Network** (Mac, iPhone, iPad) or allow it through the firewall (Windows). If it still fails, restart the computer. |
+| One device connects to nobody while the others connect to each other | That browser is kept off the local network, or has stopped working with it after running for a long time | First try **People → Retry connection**. If the link still fails, quit the browser completely and reopen it. Check it under **Privacy & Security > Local Network** (Mac, iPhone, iPad) or allow it through the firewall (Windows). If it still fails, restart the computer. |
 | "Can't reach the room server" banner | Server stopped or the network blinked | People already connected keep chatting. It clears by itself; **Try now** tries at once. |
+| A message stays in the editor | The queue is full or the browser could not save it | Check storage and reconnect. Each direct chat holds up to 100 waiting messages. Export chats and notes before clearing browser data. |
+| A file transfer was interrupted | A device went offline | Reconnect and choose **Send again**. The transfer restarts from zero. |
 | "Waiting for …" under a message | That person is away | Nothing: it goes when they are back. |
 | "Not delivered" to someone on an iPhone | Safari was asleep in the background | Ask them to open the app; send again if it stays. |
 | A file is never offered or not received | Not accepted within 5 minutes (1 in a group), or the person went away | Send it again while both are on screen. |

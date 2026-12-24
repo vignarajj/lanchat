@@ -11,6 +11,8 @@ One computer runs the server; everyone else only needs a browser. No `sudo` is n
 
 ## 1. Get it running
 
+The [workspace screenshots](../README.md#a-look-at-it) show the source build on `main`. The published npm package and release archive are currently 0.13.0. To prevent automatic link requests on that release, set `LINK_PREVIEWS=off` before starting the server or installing the service.
+
 **The short way, from npm.** One command starts the server; your data and certificates are kept in `~/.lanchat`
 (`lanchat where` shows the folders), so upgrading never touches them:
 
@@ -35,10 +37,12 @@ tar -xzf lanchat-<version>.tar.gz
 cd lanchat-<version>
 ```
 
-Or from the source (also needs pnpm):
+For the source build, use Node.js 26 or newer and pnpm 12.21.0. Start in a fresh folder.
 
 ```sh
-pnpm install
+git clone --branch main https://github.com/vignarajj/lanchat.git lanchat-main
+cd lanchat-main
+pnpm install --frozen-lockfile
 pnpm --filter @lanchat/app build
 ```
 
@@ -70,7 +74,7 @@ open instead: `bash scripts/run-server.sh`.
    rooms there. The passcode cannot be recovered. The main page only joins a room; it has no Admin or
    Create button, so keep this address.
 2. Find the server's address: `ipconfig getifaddr en0` (macOS) or `hostname -I` (Linux).
-3. On **each** other device, once: open `https://<address>:8443/lanchat.crt` and install the certificate
+3. On **each** other device, once: open `https://<address>:8443/lanchat.crt` and verify the certificate with the host over a separate channel before installing it
    ([user guide, step 1](USER_GUIDE.md#1-open-the-app)). Then open `https://<address>:8443`. There should be
    no warning.
 

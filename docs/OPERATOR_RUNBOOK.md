@@ -3,7 +3,7 @@
 Applies to the versioned bundle `lanchat-<version>.tar.gz` (Phase 6). The
 bundle is a single HTTPS origin: static app + WSS signaling on one port.
 It has no cloud, CDN, telemetry, STUN or TURN dependency. The one outside
-request it can make is a link preview (§6). The next release disables previews by default.
+request it can make is a link preview (§6). On `main`, previews are off by default. With the published 0.13.0 release, set `LINK_PREVIEWS=off` explicitly.
 
 Short versions: [install](INSTALL.md), [troubleshooting](TROUBLESHOOTING.md). This page has the detail.
 
@@ -229,7 +229,7 @@ Rollback:
 
 ### Link previews (the one outside request)
 
-Previews default to off in the next release. Check `/health` for `"linkPreviews":false`.
+Previews default to off in the source build. Check `/health` for `"linkPreviews":false`.
 To enable them, set `LINK_PREVIEWS=on`, restart the server and reload clients. **Get link preview**
 sends the URL to `POST /link-preview`. The server can request the page and its picture. The site
 sees the server address and the URL query, which may contain secrets. The browser strips the fragment.

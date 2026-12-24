@@ -4,7 +4,9 @@
 
 Use one candidate commit throughout. Save the commit, bundle checksum, test date, device and browser versions, result, and a redacted failure note for each row. Never put room codes, keys, private messages or raw diagnostics in the public repository. A skipped check stays open. After a fix, repeat the failed scenario and all gates affected by that fix.
 
-## 1. Automated checks on the draft PR
+## 1. Automated checks on the candidate
+
+[Recorded CI results](RELEASE_READINESS.md#current-source-build) apply to the identified build. Confirm the checks again when selecting a new release archive.
 
 The verify job builds one server archive. Upgrade, rollback, Linux service and recovery checks use that same archive. Compare the **Candidate SHA-256** lines across the three jobs. Use the inner tarball checksum for the pilot, not the digest of the GitHub artifact ZIP. CI can use a temporary merge commit, so record both the PR head and the build identifier in `BUILD.json`.
 
@@ -64,6 +66,6 @@ SOAK_ROOT=release/candidate node e2e/large-transfer.mjs
 
 ## 3. Release decision and recovery
 
-- [ ] Resolve every data loss, privacy, installation and broken core flow issue. Record any lesser limitations. Review [operator settings](OPERATOR_RUNBOOK.md), the screenshots and the quick start against a clean install. Use synthetic demo data. If any required gate is red or unknown, keep the draft open and move the launch before its scheduled time.
-- [ ] After approval, choose a new version, rebuild and retest the exact release artifacts. Match the GitHub and npm versions, verify a fresh installation and check the public instructions before directing visitors there. The draft PR publishes nothing.
+- [ ] Resolve every data loss, privacy, installation and broken core flow issue. Record any lesser limitations. Review [operator settings](OPERATOR_RUNBOOK.md), the screenshots and the quick start against a clean install. Use synthetic demo data. If any required gate is red or unknown, hold publication until the relevant checks pass.
+- [ ] After approval, choose a new version, rebuild and retest the exact release artifacts. Match the GitHub and npm versions, verify a fresh installation and check the public instructions before directing visitors there. Merging source does not publish an npm package or a GitHub release.
 - [ ] Keep the previous bundle and protected host backup. If messages disappear, devices cannot join or previews leak, pause promotion, disable previews, stop the candidate and restore the known-good bundle on the same origin. Preserve browser storage and host data. Verify the room, history and test transfer before resuming. A server backup cannot restore client-only history.

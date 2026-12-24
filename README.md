@@ -8,13 +8,13 @@
 
 **Chat and share files with people on the same trusted Wi-Fi.** Run one small server on a Mac or Linux computer. Everyone else joins in a browser, without an account or a cloud service.
 
-[Quick start](#quick-start) · [Workspace](#workspace-preview) · [Screenshots](#a-look-at-it) · [How it works](#how-it-works) · [Test results](#how-far-to-trust-it) · [User guide](docs/USER_GUIDE.md)
+[Quick start](#quick-start) · [Workspace](#workspace) · [Screenshots](#a-look-at-it) · [How it works](#how-it-works) · [Test results](#how-far-to-trust-it) · [User guide](docs/USER_GUIDE.md)
 
 [![A workshop group planning a meeting in LAN Chat, with a pinned contact, direct messages and an unsent draft](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-> **Workspace preview** · These screenshots show the [next release in PR #3](https://github.com/vignarajj/lanchat/pull/3). The npm quick start installs the published version. To try the new design, [build this branch from source](#building-from-source-and-developing).
+> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace and recovery improvements. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
 
-## Workspace preview
+## Workspace
 
 Use **Chats** for conversations, **People** to see who's connected and **Files** to follow transfers. A group can keep talking while its creator is away. A returning member catches up from peers who have the messages.
 
@@ -108,24 +108,25 @@ The host manages rooms and introduces browsers. Messages and files travel direct
 
 **History lives in each browser.** Keep the same server address and browser profile to keep seeing the same history. Export important chats and notes before clearing browser data. Save file contents separately.
 
-**Optional requests can leave the network.** In this preview, rich link previews start off. The host must enable them and the sender must request a preview. The host and website then receive the URL including its query. Optional AI tools send selected content to the configured model. See [operator settings](docs/OPERATOR_RUNBOOK.md).
+**Optional requests can leave the network.** Rich link previews start off on `main`. On the published 0.13.0 release, set `LINK_PREVIEWS=off` to prevent automatic website requests. The host must enable them and the sender must request a preview. The host and website then receive the URL including its query. Optional AI tools send selected content to the configured model. See [operator settings](docs/OPERATOR_RUNBOOK.md).
 
 ## How far to trust it
 
 Use LAN Chat with people you trust. A room code controls entry, but a participant can attribute a message to somebody else. Confirm recipients before sharing sensitive files. Keep the server off the public internet. See [known limits](SECURITY.md).
 
-The [23 December 2026 CI run](https://github.com/vignarajj/lanchat/actions/runs/51251443025) tested the workspace preview at commit [1aef8ec](https://github.com/vignarajj/lanchat/commit/1aef8ec29f5238583d3e01cd4f75a882c3ae3dc4).
+The [24 December 2026 run](https://github.com/vignarajj/lanchat/actions/runs/51539576238) tested [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb) with synthetic accounts.
 
 | Check | Result |
 | --- | --- |
-| Automated tests | 853 tests, 16 UI tests and 13 backup checks passed. |
-| Browser sessions | 29 Chrome scenarios passed, plus workspace checks for keyboard search, draft retention, contrasting colours, small screens and per-browser preferences. The preview test simulated the website response. |
-| Recovery | Ten browser clients in two groups retained all 384 messages across three server restarts and seven reloads in 32 minutes. Median page heap rose from 6.6 to 13.2 MiB, exactly the test limit. |
-| Installation | Clean npm installation, Linux service recovery, and upgrade and rollback with v0.13.0 passed. |
+| Automated checks | 861 unit and server tests, 18 UI tests, 5 recovery report tests and 13 backup checks passed. |
+| Browser sessions | All 29 Chrome scenarios passed. A browser rejoined the server within 15 seconds on each of three simulated outages. Workspace checks included keyboard search, draft retention and a 320 px layout. |
+| Recovery | Ten clients in two groups retained all 384 messages with matching IDs and text across three server restarts and eight reloads in 32 minutes. Median page heap rose from 6.8 to 13.3 MiB, close to the 13.6 MiB test limit. |
+| Files | Two desktop profiles on one host transferred 500 MB. The saved file matched the source SHA-256. Interrupted transfers restart from zero. |
+| Installation | Clean npm installation, Linux service recovery and upgrade and rollback with 0.13.0 passed. Three browser profiles kept their history. |
 
-**Still open** · The [launch checklist](docs/LAUNCH_CHECKLIST.md) includes a [real-device pilot](docs/PILOT_SCRIPT.md), QR joining, phone photos, a 500 MB transfer, Wi-Fi interruptions, host reboot and checks in other browsers. Phone screenshots use emulated viewports. The room limit is 100 people. A full room on real devices remains untested.
+**Where testing stops** · The 100-member test uses simulated connections. Phone images use emulated viewports. The [device pilot](docs/PILOT_SCRIPT.md) still covers real Wi-Fi interruptions, phone sleep, QR joining, cross-device transfers and a physical host reboot. See the [launch checklist](docs/LAUNCH_CHECKLIST.md).
 
-See [earlier release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [how to report a device result](CONTRIBUTING.md).
+See [release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [how to report a device result](CONTRIBUTING.md).
 
 ## Requirements
 
@@ -159,7 +160,7 @@ joining and chatting, with screenshots.
 
 ## A look at it
 
-The screens below come from the working preview with sample conversations and an example host address. Open any picture at full size.
+These Chrome captures show the source build with sample conversations and an example host address. Open any picture at full size.
 
 <table>
   <tr>
@@ -201,7 +202,7 @@ The screens below come from the working preview with sample conversations and an
 
 ## What's new
 
-**In the preview** · A failed send keeps the draft, including when 100 direct messages are already queued. Delivery acknowledgements wait for local storage. Chat imports restore pins and supported reactions, polls and games. Timed messages stay protected from quoting, reactions and saving to notes even after the timer is switched off. See the [release notes](RELEASE_NOTES.md).
+**On main** · A failed send keeps the draft, including when 100 direct messages are already queued. Delivery acknowledgements wait for local storage. Chat imports restore pins and supported reactions, polls and games. Timed messages stay protected from quoting, reactions and saving to notes even after the timer is switched off. See the [release notes](RELEASE_NOTES.md).
 
 ### Published releases
 
@@ -287,18 +288,18 @@ scripts/  gen-certs.sh, package.mjs, verify-bundle.mjs, network-audit.mjs,
 
 ## Building from source and developing
 
-For the workspace preview, use a fresh checkout with Node.js 26 or later and pnpm 12.21.0. Use a separate folder and free port for testing. Building in the folder of a running installation will replace its web app.
+For the current workspace, use a fresh checkout with Node.js 26 or later and pnpm 12.21.0. Use a separate folder and free port for testing. Building in the folder of a running installation will replace its web app.
 
 ```sh
-git clone --branch codex/lan-chat-launch-readiness https://github.com/vignarajj/lanchat.git lanchat-preview
-cd lanchat-preview
+git clone --branch main https://github.com/vignarajj/lanchat.git lanchat-main
+cd lanchat-main
 pnpm install --frozen-lockfile
 pnpm gen:certs
 pnpm --filter @lanchat/app build
-PORT=18443 ONE_USER_PER_IP=off pnpm start
+PORT=18443 ONE_USER_PER_IP=off LINK_PREVIEWS=off pnpm start
 ```
 
-Open `https://localhost:18443/admin` on the host. Choose an admin passcode and create a room. Join at `https://localhost:18443/` using two different browser profiles and names. The one-person-per-address restriction is disabled for this test process. Stop it with **Ctrl+C**.
+Open `https://localhost:18443/admin` on the host. Choose an admin passcode and create a room. Join at `https://localhost:18443/` using two different browser profiles and names. Use this two-profile setup only on a trusted test network. The server listens on network interfaces and the one-person-per-address restriction is disabled for this test process. Stop it with **Ctrl+C**.
 
 For development, run `pnpm dev` and `pnpm app` in separate terminals on a machine with ports 8443 and 5174 free. The app is at `https://localhost:5174/`. Other devices must use the host's LAN address.
 
@@ -348,8 +349,7 @@ upgrade/rollback and known limits.
   downloaded and no animation library is used.
 - Offline delivery (direct chats): messages to someone offline wait on the
   sender's device, survive a reload, and go out in order when both are next
-  online in any room. Up to 100 can wait per chat. You can cancel them while waiting. Groups and files
-  still need the other side online.
+  online in any room. Up to 100 can wait per chat. You can cancel them while waiting. Group catch-up uses copies held by members. File transfers require both sides online.
 - JSON export per chat or all chats includes messages, file metadata and the
   profile (all chats also adds custom stickers), not bytes or statuses.
   Clear history preserves profile/theme.
@@ -362,7 +362,7 @@ upgrade/rollback and known limits.
 - Files: no app limit between computers, 100 MiB on phones, 25 MiB in groups;
   ≤16 KiB chunks, consent before bytes, 5 minute direct offers, 60 second group offers,
   SHA-256 integrity, one transfer per direction, bounded backpressure, retry
-  from zero. Completed files have an explicit Download action.
+  from zero. Use **Save** to download a completed file.
 - Previews: completed pictures show inline and open full size; video and
   audio play inline; PDFs open in a bundled pdf.js viewer (pages, zoom, Save);
   Markdown files render as sanitized HTML that never loads remote images or
@@ -370,7 +370,7 @@ upgrade/rollback and known limits.
   numbers. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
-- The first link gets a local card. Rich previews default to off in the next release.
+- The first link gets a local card. Rich previews default to off on `main`.
   If the host sets `LINK_PREVIEWS=on`, the sender can press **Get link preview** to share
   the URL, including its query, with the server and site. Receiving a card makes no site request.
   On v0.13.0 set `LINK_PREVIEWS=off` to disable automatic website fetching.
