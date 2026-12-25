@@ -116,7 +116,7 @@ const held = (p) =>
           const context = ["lanchat-content-2", "messages", m.id, m.conversationId, m.direction, m.senderId, m.authorId ?? null, m.seq];
           const additionalData = new TextEncoder().encode(JSON.stringify(context));
           const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, await unwrapped, bytes);
-          return [m.id, JSON.parse(new TextDecoder().decode(clear)).text];
+          return [m.id, JSON.parse(new TextDecoder().decode(clear)).text, m.state, m.receipts];
         };
         Promise.all(groups.result.map(async g => [g.name, await Promise.all(messages.result
           .filter(m => m.conversationId === g.id && !m.system).map(read))]))
@@ -149,6 +149,7 @@ await run(`soak-${LABEL}`, async () => {
   const reloadInterval = length / 8;
   let nextReload = reloadInterval / 2;
   let failures = 0;
+  const sentAt = new Map();
 
   while (Date.now() - started < length) {
     const at = Date.now() - started;
@@ -185,6 +186,7 @@ await run(`soak-${LABEL}`, async () => {
         await who.say(text);
       }
       sent[name].push(text);
+      sentAt.set(text, { s: Math.round(at / 1000), by: who.nick });
     } catch (error) {
       failures += 1;
       console.log(`  ${Math.round(at / 1000)}s: ${who.nick} could not send: ${String(error.message).split("\n")[0]}`);
@@ -221,6 +223,25 @@ await run(`soak-${LABEL}`, async () => {
     const report = auditDelivery(sent[name], copies);
     messages[name] = report;
     check(`${name}: all members hold exactly ${report.sent} intact messages with consistent ids`, Object.keys(report.issues).length === 0);
+    // Name what is missing: when it was sent, by whom, and what the sender's copy says about it.
+    const lost = [];
+    for (const nick of members) {
+      const have = new Set(copies[nick].map((row) => row[1]));
+      for (const text of sent[name]) {
+        if (have.has(text)) continue;
+        const { s, by } = sentAt.get(text);
+        const own = everything[by][name]?.find((row) => row[1] === text);
+        const receipts = Object.values(own?.[3] ?? {});
+        lost.push({ nick, text: text.slice(0, 30), by, s, senderState: own?.[2] ?? "not stored", pending: receipts.filter((r) => r !== "delivered").length });
+      }
+    }
+    if (lost.length) {
+      console.log(`  missing in ${name}: ${JSON.stringify(lost)}`);
+      await sleep(180_000);
+      const later = {};
+      for (const nick of new Set(lost.map((x) => x.nick))) later[nick] = new Set((await held(byNick[nick]))[name]?.map((row) => row[1].slice(0, 30)));
+      console.log(`  still missing three minutes later: ${lost.filter((x) => !later[x.nick].has(x.text)).length} of ${lost.length}`);
+    }
   }
   check("long messages exercised", longMessages > 0);
   check("nobody failed to send", failures === 0);
