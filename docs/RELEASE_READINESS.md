@@ -2,19 +2,20 @@
 
 ## Next source build: encrypted storage, app lock, encrypted exports
 
-Checked on 25 December 2026 on one Mac, on [160b118](https://github.com/vignarajj/lanchat/commit/160b118) and the package built from it. CI results are on [pull request 4](https://github.com/vignarajj/lanchat/pull/4). Repeat the launch checklist on the build you select.
+Checked on 25 December 2026 on one Mac, on [e1f2db0](https://github.com/vignarajj/lanchat/commit/e1f2db0) and the package built from it (SHA-256 `a3247b034be7ac1fb474e0a380934354d45a10a913b6601c49b285d1e8eef687`). CI results are on [pull request 4](https://github.com/vignarajj/lanchat/pull/4). Repeat the launch checklist on the build you select.
 
 | Evidence | Result |
 | --- | --- |
-| Unit, server and UI tests, types | 904 and 22 passed. No type or Svelte errors. |
+| Unit, server and UI tests, types | 905 and 22 passed in CI. No type or Svelte errors. One server test failed once on a heavily loaded computer and passed three times alone. |
 | Browser checks | All 32 Chrome scenarios passed, including the new app lock and trusted hostname checks. |
-| Upgrade from 0.13.0 | Three profiles kept their history after the upgrade, and after a server-only rollback with the upgraded browser bundle. |
+| Upgrade from 0.13.0 | Three profiles kept their history after the upgrade, and after a server-only rollback with the upgraded browser bundle. The app itself cannot be rolled back: 0.13.0 cannot open the upgraded storage. |
 | 500 MB file | The saved copy, read back from encrypted storage, matched the original SHA-256. |
-| Recovery run, **unsettled** | Packaged server, ten people, 32 minutes, three restarts, eight reloads, run twice. First run **failed**: in the group of ten, one member was missing 1 of 256 messages and another 4 (`results/soak-data-lock-failed.json`). Second run passed: nothing missing, all 90 link ends open, page memory 7.1 to 14.1 MiB (`results/soak-data-lock.json`). Cause not found. |
+| Recovery run | Packaged server, ten people, 32 minutes, three restarts, eight reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.2 to 14.2 MiB (`results/soak-data-lock.json`). Earlier runs found lost messages; see below. |
+| Reload loop | Six people, one reloading at a time, 600 reloads: every link was usable after each. Before the fix a link broke within 4 reloads in one run and 129 in another. |
 | Safari (before the review fixes) | iPhone **Simulator**, iOS 26.5: joined, received a message and a picture, turned the lock on, locked, unlocked, and got a message sent while locked. Not a real phone. |
-| Packaging | npm rehearsal, network audit, license report and backup self-test passed. |
+| Packaging | npm rehearsal, network audit, license report and backup self-test passed on [160b118](https://github.com/vignarajj/lanchat/commit/160b118), before the fix below. |
 
-**Messages missing in one recovery run.** Which messages they were is not known: the run only counted them. This change does not edit the code that sends, resends or receives group messages, but it does change how they are stored. By reading that code, a message the receiver drops while the connection stays open is not offered again until the connection reopens; whether that happened here is not proven. `e2e/soak.mjs` now names missing messages and looks again three minutes later.
+**Lost group messages, found and fixed.** Some recovery runs ended with two people missing each other's group messages, though everyone else had them. A new link could report open while the browser was still applying the connection details that the device proof is built from. Building the proof then failed, nothing tried again, and the two stayed silent to each other until one reloaded. The app now waits for those details ([cdcf226](https://github.com/vignarajj/lanchat/commit/cdcf226)). The first failed run (`results/soak-data-lock-failed.json`) did not record which messages were lost, so it is not proven to be the same fault; its pattern matches. The published 0.13.0 does not have the device proof.
 
 Still open: a [pilot on real phones](PILOT_SCRIPT.md), an [outside security review](SECURITY_REVIEW_BRIEF.md), and a trial of the trusted hostname with a real domain, public certificate and LAN DNS. The hostname check uses a test authority and tells Chrome where the name leads.
 

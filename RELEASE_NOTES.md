@@ -46,6 +46,8 @@ The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.
 - Your own name is no longer listed as an offline person after you join from another browser.
+- **Messages no longer stop between two people after a reconnection.** Now and then a new link opened but never
+  finished checking the other device, so those two missed each other's messages until one reloaded.
 
 **Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#current-source-build) include a 32-minute recovery run and a 500 MB transfer. The [device pilot](docs/PILOT_SCRIPT.md) remains open.
 
