@@ -64,6 +64,6 @@ await run("admin-page", async () => {
   // A name belongs to one person in a room.
   const second = await open("Ana");
   await joinRoom(second, "ADM234");
-  check("the same name is refused in the room, in plain words", await second.gets("already uses that name"));
+  check("the same name is refused in the room, in plain words", await second.gets("That name is in use"));
   check("and the first person is still alone in it", await first.gets("Only you so far", 3000));
 });

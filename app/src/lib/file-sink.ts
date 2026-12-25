@@ -3,8 +3,8 @@
 export interface FileSink {
   /** Resolves when the bytes have been taken, so the sender can be paced. */
   write(bytes: Uint8Array<ArrayBuffer>): Promise<void> | void;
-  /** Everything written, once, as one blob. */
-  finish(type: string): Promise<Blob>;
+  /** Everything written, once: as one blob, or only its size when it stays on disk. */
+  finish(type: string): Promise<Blob | { size: number }>;
   /** Drop what has been written. */
   abort(): Promise<void> | void;
 }

@@ -46,6 +46,8 @@ await lib.run("readme-shots", async () => {
   await ana.setByLabel("Note title", "Workshop checklist");
   await ana.setByLabel("Note", "Bring the trail map and two water bottles.\n\nPrint a copy of the route for everyone.\nCheck the weather before we head out.");
   await ana.until(`document.querySelector('[aria-label="Note title"]')?.parentElement.querySelector('[role="status"]')?.textContent === "Saved"`, "local note saved");
+  await ana.ev(`document.querySelector('[aria-label="Dismiss"]')?.click()`);
+  await sleep(400);
   await ana.shot("notes-desktop");
 
   // A group of three, in the dark, then the same group on a phone.
@@ -77,6 +79,24 @@ await lib.run("readme-shots", async () => {
   await cleo.until(`document.querySelector('[aria-label="Poll"] li button .tabular-nums')?.textContent.trim() === "2"`, "two votes");
   await cleo.shot("poll-phone");
   await ana.shot("poll-desktop");
+
+  // The app lock: its setting on a computer, and what a locked phone shows.
+  const PASS = "synthetic demo passphrase";
+  await ben.view(1100, 800, "light");
+  await ben.press("Settings");
+  await ben.ev(`document.querySelector('[aria-labelledby="lock-label"]').click()`);
+  await ben.until(`document.querySelectorAll('[aria-modal="true"] input[type="password"]').length === 2`, "the passphrase form");
+  await ben.ev(`document.querySelectorAll('[aria-modal="true"] input[type="password"]').forEach((i) => { i.value = ${JSON.stringify(PASS)}; i.dispatchEvent(new Event("input", { bubbles: true })); })`);
+  await ben.press("Turn on");
+  await ben.has("Lock when not used", 20000);
+  await ben.ev(`document.getElementById("lock-label").scrollIntoView({ block: "center" })`);
+  await sleep(400);
+  await ben.shot("app-lock-desktop");
+  await ben.view(390, 800, "light");
+  await ben.press("Lock now");
+  await ben.until(`!!document.getElementById("unlock-passphrase")`, "the locked screen");
+  await sleep(400);
+  await ben.shot("app-lock-phone");
 
   // The admin's screen: where people join, and the rooms. Ana set the server up, so her tab is signed in.
   await ana.view(1100, 900, "light");

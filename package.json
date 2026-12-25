@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "check": "vitest run && pnpm test:ui && tsc --noEmit && pnpm --filter @lanchat/app check",
     "gen:certs": "bash scripts/gen-certs.sh",
+    "check:hostname": "node scripts/check-hostname.mjs",
     "start": "tsx server/serve.ts",
     "admin": "tsx server/serve.ts admin",
     "package": "node scripts/package.mjs",

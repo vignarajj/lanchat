@@ -1,5 +1,6 @@
 <script lang="ts">
   import AppearancePanel from "./AppearancePanel.svelte";
+  import AppLockSection from "./AppLockSection.svelte";
   import { isPhone } from "./device.ts";
   import { canNotify, notifyWanted, setNotifyWanted } from "./offer-alert.ts";
   import { untrack } from "svelte";
@@ -15,7 +16,7 @@
   import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, onexport, onclear, onimport, onmove, onreport }: {
+  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, lockEnabled, onlockchange, onlock, onexport, onclear, onimport, onmove, onreport }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
@@ -24,6 +25,10 @@
     ai: AiService;
     onsave: (patch: { nick?: string; avatar?: string }) => Promise<void>;
     ontheme: (pref: ThemePref) => void;
+    /** A passphrase is needed to open the app. */
+    lockEnabled: boolean;
+    onlockchange: (current: string | null, next: string | null) => Promise<void>;
+    onlock: () => void;
     onexport: () => void;
     onclear: () => void;
     /** Merge an export file into this browser. */
@@ -248,10 +253,12 @@
 
   <AiSettingsSection {ai} />
 
+  <AppLockSection enabled={lockEnabled} onchange={onlockchange} {onlock} />
+
   <div>
     {@render sectionTitle("Data & history")}
     {#if storagePersisted !== null}
-      <p class="mb-2 px-1 text-xs text-ink-dim">This browser encrypts saved messages, chat previews and drafts. Anyone using this unlocked profile can read them.</p>
+      <p class="mb-2 px-1 text-xs text-ink-dim">Saved messages, files and notes are encrypted in this browser. {lockEnabled ? "Only your passphrase opens them." : "Turn on the app lock to stop other people using this browser from reading them."}</p>
       <p class="mb-2 px-1 text-xs text-ink-dim" data-storage-persisted={storagePersisted}>
         {storagePersisted
           ? "This browser has agreed to keep your chats."
@@ -263,7 +270,7 @@
         <span class="chip size-10"><Icon name="export" size={19} /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Export all chats</span>
-          <span class="block text-xs text-ink-dim">Unencrypted JSON with messages and file details. Keep it private.</span>
+          <span class="block text-xs text-ink-dim">A backup file with messages and file details, encrypted with a passphrase you choose</span>
         </span>
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
       </button>

@@ -27,6 +27,14 @@ export PORT=8443
 pnpm start
 ```
 
+Before `pnpm start`, check the setup with the same exports:
+
+```sh
+pnpm check:hostname
+```
+
+In an unpacked release, run `node scripts/check-hostname.mjs`. It confirms that the name leads to this computer on a private address, that the key file is private, and that a browser with only the public authorities will accept the certificate. It says what to correct for each failure. It does not test your phones or the router: open the address on one phone as well.
+
 For a persistent installation, run `bash scripts/service.sh install` instead of `pnpm start` with the same exports. Keep those exports for status checks. The service skips local certificate generation in this mode. Deploy renewed files in the same paths. The server checks every ten minutes and keeps its previous certificate if the replacement fails validation.
 
 On the host, open `https://chat.example.com:8443/admin`. Check `https://chat.example.com:8443/health` from a second device without ignoring TLS warnings. Share the hostname QR and verify a two-device chat. In this mode IP and localhost URLs are rejected, and `/lanchat.crt` is disabled. If you see a warning, check the DNS answer, full chain, hostname and expiry. Do not ask people to bypass it.

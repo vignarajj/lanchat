@@ -43,7 +43,7 @@ await run("release-roundtrip", async () => {
   await ana.has("Group after update");
   await cal.has("Group after update");
 
-  // IndexedDB v7 is a one-way migration. Revert the signaling service only,
+  // IndexedDB v8 is a one-way migration. Revert the signaling service only,
   // keeping the upgraded browser bundle on the original origin.
   await switchBuild(previous, { STATIC_DIR: resolve(candidate, "app/dist") });
   for (const p of [ana, ben]) {

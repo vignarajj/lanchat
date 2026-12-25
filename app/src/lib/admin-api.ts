@@ -127,6 +127,11 @@ export function loadAdminToken(base: string, storage: TokenStorage | null = tabS
   }
 }
 
+/** For the app lock: what is left in the tab must not open the server either. */
+export function forgetAdminToken(storage: TokenStorage | null = tabStorage()): void {
+  saveAdminToken("", "", storage);
+}
+
 export function saveAdminToken(base: string, token: string, storage: TokenStorage | null = tabStorage()): void {
   try {
     if (token) storage?.setItem(TOKEN_KEY, JSON.stringify({ server: base, token }));

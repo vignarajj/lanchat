@@ -1,5 +1,6 @@
 import type { IDBPDatabase } from "idb";
 import type { LanChatDB } from "./db.ts";
+import { vaultFor } from "./history-vault.ts";
 import type { MessageRecord } from "./storage.ts";
 import type { GroupMessageFrame, MessageFrame } from "./wire.ts";
 
@@ -29,10 +30,9 @@ export class DeviceIdentity {
   private constructor(private db: IDBPDatabase<LanChatDB>, private pair: CryptoKeyPair, readonly key: string) {}
 
   static async open(db: IDBPDatabase<LanChatDB>) {
-    const keys = await db.get("keys", "device");
-    if (!keys || keys === true) throw new Error("Missing signing key");
-    const key = encode(await crypto.subtle.exportKey("raw", keys.sender.publicKey));
-    const identity = new DeviceIdentity(db, keys.sender, key);
+    const { signer } = vaultFor(db);
+    const key = encode(await crypto.subtle.exportKey("raw", signer.publicKey));
+    const identity = new DeviceIdentity(db, signer, key);
     const tx = db.transaction("contacts");
     let cursor = await tx.store.openCursor();
     while (cursor) {

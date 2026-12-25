@@ -152,6 +152,11 @@ export class MemoryChatStorage implements ChatStorage {
     return clone(this.files.get(id));
   }
 
+  async fileBlob(id: string): Promise<Blob | undefined> {
+    this.guard("fileBlob");
+    return this.files.get(id)?.blob;
+  }
+
   async listAllFiles(): Promise<FileRecord[]> {
     this.guard("listFiles");
     return [...this.files.values()].map(clone);

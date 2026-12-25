@@ -32,7 +32,7 @@ await run("verified-history", async () => {
         db.close();
         done(messages.result.length === 1 && messages.result.every(m => !m.text && m.sealed?.bytes.byteLength > 0)
           && chats.result.length === 1 && chats.result.every(c => !c.lastPreview && !c.draft && c.previewBox && c.draftBox)
-          && !device.result.history.extractable && !device.result.sender.privateKey.extractable);
+          && !device.result.history && !device.result.sender && device.result.signer.box.bytes.byteLength > 0);
       };
     };
   })`);

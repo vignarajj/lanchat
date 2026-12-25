@@ -173,6 +173,8 @@ export interface FileRecord {
   progress: number;
   error?: string;
   blob?: Blob;
+  /** Read back from storage, where the bytes are sealed: ask `fileBlob` for them. */
+  saved?: boolean;
   /** The bytes are in private disk storage instead of `blob` (large files). */
   onDisk?: boolean;
   createdAt: number;
@@ -190,7 +192,7 @@ export interface FileRecord {
   expiresAt?: number;
 }
 
-export interface FileMetadata extends Omit<FileRecord, "blob"> {
+export interface FileMetadata extends Omit<FileRecord, "blob" | "saved"> {
   /** True when the bytes are present locally. Metadata may outlive a blob. */
   stored: boolean;
 }
@@ -255,7 +257,9 @@ export interface ChatStorage {
   putSticker(sticker: CustomSticker): Promise<void>;
   deleteSticker(id: string): Promise<void>;
   putFile(file: FileRecord): Promise<void>;
+  /** File records come back without their bytes, with `saved` set when there are any. */
   getFile(id: string): Promise<FileRecord | undefined>;
+  fileBlob(id: string): Promise<Blob | undefined>;
   listFiles(conversationId: string): Promise<FileRecord[]>;
   /** Every chat's files, for the Files list. */
   listAllFiles(): Promise<FileRecord[]>;

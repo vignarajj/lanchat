@@ -2,10 +2,14 @@
   // Your own notes. They stay in this browser and are never sent.
   import { onDestroy, onMount } from "svelte";
   import { highlightBlock } from "./code-blocks.ts";
+  import { beforeLock } from "./app-lock.ts";
+  import { decryptBackup, encryptBackup, isEncryptedBackup } from "./backup-crypto.ts";
   import { downloadJSON } from "./data-controls.ts";
+  import PassphraseDialog from "./PassphraseDialog.svelte";
+  import { EXPORT_ACCOUNT } from "./passphrase.ts";
   import { runTool } from "./devtools.ts";
   import Icon from "./Icon.svelte";
-  import { deleteNote, listNotes, newNote, NOTE_TITLE_MAX, saveNote, searchNotes, type Note, type NoteKind } from "./notes-db.ts";
+  import { deleteNote, importNotes, listNotes, newNote, NOTE_TITLE_MAX, saveNote, searchNotes, type Note, type NoteKind } from "./notes-db.ts";
   import { listStamp } from "./time.ts";
   import { now } from "./today.svelte.ts";
 
@@ -30,6 +34,7 @@
   }
   onMount(() => void refresh());
   onDestroy(() => void flush());
+  onDestroy(beforeLock(flush));
 
   async function flush(): Promise<void> {
     clearTimeout(timer);
@@ -103,8 +108,35 @@
     }
   }
 
-  function exportNotes(): void {
-    downloadJSON("lanchat-notes.json", `${JSON.stringify({ notes: $state.snapshot(notes) }, null, 2)}\n`);
+  let asking = $state<{ kind: "export" } | { kind: "import"; text: string } | null>(null);
+  let fileInput = $state<HTMLInputElement | null>(null);
+
+  async function exportNotes(passphrase: string | null): Promise<void> {
+    const json = `${JSON.stringify({ notes: $state.snapshot(notes) }, null, 2)}\n`;
+    downloadJSON(passphrase === null ? "lanchat-notes.json" : "lanchat-notes.encrypted.json", passphrase === null ? json : await encryptBackup(json, passphrase));
+    asking = null;
+  }
+
+  async function addFrom(text: string): Promise<void> {
+    const added = await importNotes(text);
+    asking = null;
+    problem = "";
+    status = `Added ${added} note${added === 1 ? "" : "s"}.`;
+    await refresh();
+  }
+
+  async function picked(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      if (isEncryptedBackup(text)) asking = { kind: "import", text };
+      else await addFrom(text);
+    } catch (error) {
+      fail(error);
+    }
   }
 
   function highlighted(node: HTMLPreElement, value: { body: string; lang: string }) {
@@ -161,9 +193,12 @@
   <div class="flex flex-wrap gap-2">
     <button type="button" class="btn btn-primary" onclick={add}><Icon name="plus" size={16} stroke={2.2} /> New note</button>
     {#if notes.length > 0}
-      <button type="button" class="btn btn-secondary" onclick={exportNotes}>Export notes</button>
+      <button type="button" class="btn btn-secondary" onclick={() => (asking = { kind: "export" })}>Export notes</button>
     {/if}
+    <input bind:this={fileInput} type="file" accept=".json,application/json" class="hidden" onchange={picked} aria-label="Notes file" />
+    <button type="button" class="btn btn-secondary" onclick={() => fileInput?.click()}>Import notes</button>
   </div>
+  {#if status}<p class="mt-2 text-xs text-ink-dim" role="status">{status}</p>{/if}
   {#if notes.length > 0}
     <input type="search" class="field mt-3 w-full" aria-label="Search notes" placeholder="Search notes" bind:value={query} />
   {/if}
@@ -182,4 +217,28 @@
       <li class="py-10 text-center text-sm text-ink-dim">{notes.length > 0 ? "No note has those words." : "No notes yet. Write one, or save a message from a chat."}</li>
     {/each}
   </ul>
+{/if}
+
+{#if asking?.kind === "export"}
+  <PassphraseDialog
+    account={EXPORT_ACCOUNT}
+    title="Export notes"
+    body="The file is encrypted with this passphrase. It cannot be recovered, so keep it somewhere safe."
+    create
+    confirmLabel="Save encrypted"
+    plainLabel="Save without encryption"
+    onsubmit={exportNotes}
+    onplain={() => void exportNotes(null)}
+    oncancel={() => (asking = null)}
+  />
+{:else if asking?.kind === "import"}
+  {@const text = asking.text}
+  <PassphraseDialog
+    account={EXPORT_ACCOUNT}
+    title="Open encrypted notes"
+    body="Enter the passphrase this file was saved with."
+    confirmLabel="Import"
+    onsubmit={async (passphrase) => addFrom(await decryptBackup(text, passphrase))}
+    oncancel={() => (asking = null)}
+  />
 {/if}

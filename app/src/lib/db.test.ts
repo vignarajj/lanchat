@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLanChatDB, DB_VERSION } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
 import type { Conversation, FileRecord, MessageRecord } from "./storage.ts";
@@ -172,13 +172,16 @@ describe("IndexedDB schema", () => {
         db.createObjectStore("statuses", { keyPath: "authorId" });
       },
     });
-    await old.put("statuses", { authorId: "a", expiresAt: 1 });
+    await old.put("statuses", { id: "s", authorId: "a", caption: "hi", mime: "image/png", expiresAt: 1, blob: new Blob(["pic"]) });
     old.close();
     const db = await openLanChatDB({ name: fresh });
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
-    expect(await db.get("statuses", "a")).toMatchObject({ authorId: "a" });
+    expect(await db.get("statuses", "a")).toMatchObject({ authorId: "a", caption: "" });
     const storage = new IdbChatStorage(db);
+    const status = await storage.getStatus("a");
+    expect(status?.caption).toBe("hi");
+    expect(await status?.blob.text()).toBe("pic");
     await storage.putSticker({ id: "s2", data: "data:image/png;base64,BB==", createdAt: 2 });
     await storage.putSticker({ id: "s1", data: "data:image/png;base64,AA==", createdAt: 1 });
     expect((await storage.listStickers()).map((s) => s.id)).toEqual(["s1", "s2"]);
@@ -202,8 +205,7 @@ describe("IndexedDB schema", () => {
     });
     let blocked = false;
     const pending = openLanChatDB({ name, onBlocked: () => { blocked = true; } });
-    await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(blocked).toBe(true);
+    await vi.waitFor(() => expect(blocked).toBe(true));
     raw.close();
     const db = await pending;
     openDbs.push(db);
@@ -311,7 +313,9 @@ describe("IndexedDB schema", () => {
     };
     await storage.putFile(file);
     await storage.patchFile("t1", { progress: 3, state: "complete" });
-    expect((await storage.getFile("t1"))?.blob).toBeDefined();
+    expect(await storage.getFile("t1")).toMatchObject({ saved: true, name: "a.txt" });
+    expect(new Uint8Array(await (await storage.fileBlob("t1"))!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    await expect(storage.patchFile("t1", { name: "b.txt" })).rejects.toThrow();
   });
 
   it("does not recreate a cleared message from a delayed patch", async () => {
@@ -345,7 +349,7 @@ describe("local history protection", () => {
     expect((await db.get("groups", "grp:demo"))?.lastPreview).toBe("");
     expect((await db.get("conversations", c.id))?.draft).toBe("");
     const original = await db.get("messages", "2");
-    await db.delete("keys", "sealed");
+    await db.delete("keys", "sealed-8");
     db.close();
     const again = await openLanChatDB({ name });
     openDbs.push(again);

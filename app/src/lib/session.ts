@@ -19,7 +19,11 @@ import {
 import { PROTOCOL_VERSION, ROOM_NAME_MAX, validFileLimit, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
 import { DeviceIdentity } from "./device-identity.ts";
-import { openLanChatDB, type OpenDbOptions } from "./db.ts";
+import { deleteDB } from "idb";
+import { DB_NAME, openLanChatDB, type OpenDbOptions } from "./db.ts";
+import { changeLock, hasLock, vaultFor } from "./history-vault.ts";
+import { SealedFileStore } from "./file-store-sealed.ts";
+import { eraseNotes, openNotesWith, sealNotes } from "./notes-db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
 import type {
   ChatStorage,
@@ -111,7 +115,12 @@ export interface SessionOptions {
 
 export class LanChatSession {
   /** Disk storage for large received files, where the browser has it. */
-  readonly fileStore: FileStore | undefined;
+  fileStore: FileStore | undefined;
+  /** An app lock is on for this browser. */
+  lockEnabled = false;
+  /** Set while the app waits for the passphrase: try one, and hear whether it was right. */
+  unlock: ((passphrase: string) => Promise<boolean>) | null = null;
+  private db: Awaited<ReturnType<typeof openLanChatDB>> | null = null;
   readonly phone: boolean;
   readonly signaling: SignalingClient;
   profile: Profile;
@@ -197,6 +206,43 @@ export class LanChatSession {
     this.wireSignaling();
   }
 
+  /** Turn the app lock on, change its passphrase, or (null) turn it off. */
+  async setLock(current: string | null, next: string | null): Promise<void> {
+    if (!this.db) throw new Error("Local storage is not available.");
+    if (next !== null && !this.lockEnabled) {
+      // A lock over readable leftovers from an older version would promise too much.
+      await sealNotes();
+      const left = this.fileStore instanceof SealedFileStore ? await this.sealDisk(this.fileStore) : 0;
+      if (left) {
+        throw new Error(`${left} large ${left === 1 ? "file" : "files"} from an older version could not be encrypted, so the lock would not protect ${left === 1 ? "it" : "them"}. Free some space on this device, or remove large files under Files, then try again.`);
+      }
+    }
+    await changeLock(this.db, current, next);
+    this.lockEnabled = next !== null;
+    this.emit();
+  }
+
+  /** Another tab may have changed the lock. */
+  async refreshLock(): Promise<void> {
+    if (!this.db) return;
+    this.lockEnabled = await hasLock(this.db);
+    this.emit();
+  }
+
+  /** For a forgotten passphrase: remove what it protects. Nothing can open it. */
+  async eraseLocked(): Promise<void> {
+    await this.fileStore?.list().then((ids) => Promise.all(ids.map((id) => this.fileStore!.remove(id)))).catch(() => {});
+    await eraseNotes();
+    // Other tabs let go of it when they hear of the deletion.
+    await deleteDB(this.openDbOptions.name ?? DB_NAME);
+  }
+
+  /** The bytes of a file kept in this browser. */
+  async fileBlob(file: FileRecord): Promise<Blob | undefined> {
+    if (file.onDisk) return this.fileStore?.get(file.id);
+    return file.blob ?? this.storage?.fileBlob(file.id);
+  }
+
   /** Remove files on disk that no chat entry points at any more. */
   private async sweepDisk(): Promise<void> {
     const storage = this.storage;
@@ -206,6 +252,14 @@ export class LanChatSession {
     } catch (error) {
       this.storageError("sweep", error);
     }
+  }
+
+  private sealing: Promise<unknown> = Promise.resolve();
+  /** Files on disk from before they were sealed, one tab at a time. Returns how many are left. */
+  private sealDisk(store: SealedFileStore): Promise<number> {
+    const work = this.sealing.then(async (): Promise<number> => (navigator.locks ? await navigator.locks.request("lanchat-seal-files", () => store.sealOld()) : store.sealOld()));
+    this.sealing = work.catch(() => {});
+    return work;
   }
 
   async init(): Promise<void> {
@@ -224,12 +278,34 @@ export class LanChatSession {
             this.storageWarning = "A newer tab of this app needs this one closed to upgrade storage.";
             this.emit();
           },
+          unlock: async (attempt) => {
+            this.lockEnabled = true;
+            await new Promise<void>((resolve) => {
+              this.unlock = async (passphrase) => {
+                const right = await attempt(passphrase);
+                if (right) {
+                  this.unlock = null;
+                  resolve();
+                }
+                return right;
+              };
+              this.emit();
+            });
+            this.emit();
+          },
           onTerminated: () => {
             this.storageWarning = "Local storage connection was lost — reload to continue.";
             this.emit();
           },
         });
         this.identity = await DeviceIdentity.open(db);
+        this.db = db;
+        this.lockEnabled = await hasLock(db);
+        const vault = vaultFor(db);
+        const sealed = this.fileStore && new SealedFileStore(this.fileStore, vault);
+        this.fileStore = sealed;
+        openNotesWith(vault);
+        await sealNotes().catch((error) => this.storageError("notes", error));
         this.storage = new IdbChatStorage(db);
         if (this.storageWarning) {
           this.storageWarning = "";
@@ -252,7 +328,13 @@ export class LanChatSession {
         } catch (error) {
           this.storageError("expire", error);
         }
-        void this.sweepDisk();
+        // What is not worth keeping goes first, so it is not sealed for nothing.
+        void this.sweepDisk()
+          .then(async () => {
+            const left = sealed ? await this.sealDisk(sealed) : 0;
+            if (left) throw new Error(`${left} files not sealed`);
+          })
+          .catch((error) => this.storageError("seal", error));
         } catch (error) {
           this.dbReady = null;
           this.storageError("openDB", error);
@@ -911,6 +993,8 @@ export class LanChatSession {
     };
     const introduce = async () => {
       if (!identity) return;
+      await pair.whenBindable();
+      if (this.pairs.get(peerId) !== pair) return;
       const proof = await identity.introduction(room, me, peerId, pair.identityBinding(true));
       if (this.pairs.get(peerId) === pair && pair.dataChannel?.readyState === "open")
         pair.dataChannel.send(proof);

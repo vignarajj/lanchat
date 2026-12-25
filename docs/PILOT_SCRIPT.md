@@ -73,6 +73,18 @@ wait two minutes first and write down whether it recovered by itself.
 | 9 | 25–28 | Stop the test server (Ctrl+C). Send messages between laptop and phone. Wait 1 minute. Run `node server.mjs` again in the same terminal and folder. | Messages still move while it is down and the warning clears automatically. |
 | 10 | 28–30 | Close the laptop's tab, open the address again and tap the room under **Recent rooms**. | It is back in the room with its chats and the group. |
 
+## After the session: app lock and backups (about 5 minutes)
+
+Do these on the phone, and on the iPhone if you have one. Use a test passphrase.
+
+| # | Do this | It passes when |
+| --- | --- | --- |
+| A | **Settings > App lock**, choose a passphrase. Press **Lock now**. | Only the passphrase screen shows. A wrong one is refused; the right one opens the chats and returns to the room. |
+| B | Set the time without use to 1 minute. Lock the phone for 2 minutes, then return to the browser. | It asks for the passphrase before any chat is seen. |
+| C | While it is locked, send it a message and a small photo offer from the laptop. Unlock it. | The message arrives within 30 seconds. The photo needs sending again if it was not accepted. |
+| D | Open the photo from step 6 after unlocking. | It opens. |
+| E | **Settings > Export all chats** with a passphrase. Move the file to the laptop and import it there in a private window. | The import asks for the passphrase and adds the chats. |
+
 ## What to send back
 
 1. On **every** device: **Settings > Save diagnostics**. Phones can send their file to the server computer

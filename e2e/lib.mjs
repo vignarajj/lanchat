@@ -23,7 +23,12 @@ let testName = "test";
 let server;
 let port = 0;
 let dataDir = "";
-export const origin = () => `https://localhost:${port}`;
+let host = "localhost";
+/** Open the app by another name (the browser must be told where it leads; see hostname.e2e.mjs). */
+export function setHost(name) {
+  host = name;
+}
+export const origin = () => `https://${host}:${port}`;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -56,7 +61,7 @@ export async function startServer({ fresh = false, env = {} } = {}) {
   const entry = existsSync(path.join(serverRoot, "server.mjs")) ? ["server.mjs"] : ["--import", "tsx", "server/serve.ts"];
   server = spawn("node", entry, {
     cwd: serverRoot,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: path.join(ROOT, "certs"), ONE_USER_PER_IP: "off", ...env },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dataDir, CERT_DIR: process.env.E2E_CERT_DIR ?? path.join(ROOT, "certs"), ONE_USER_PER_IP: "off", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -187,9 +192,13 @@ export function setPageInit(source) {
 async function person(nick) {
   const { browserContextId } = await send("Target.createBrowserContext");
   await send("Browser.grantPermissions", { browserContextId, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  return personOn(nick, (method, params) => send(method, params, sessionId));
+  const newTab = async () => {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    return personOn(nick, (method, params) => send(method, params, sessionId));
+  };
+  // `newTab` opens a second tab of the same browser: the same storage and identity.
+  return Object.assign(await newTab(), { newTab });
 }
 
 /**
