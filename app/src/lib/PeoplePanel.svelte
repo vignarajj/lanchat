@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DeviceInfo } from "./device-identity.ts";
   import { linkTrouble } from "./link-trouble.ts";
   import { PASSCODE_MAX, PASSCODE_MIN, ROOM_NAME_MAX, validPasscode, validRoomName, type PeerInfo } from "@protocol";
   import { untrack } from "svelte";
@@ -14,6 +15,7 @@
   import { carriesFiles, filesFrom } from "./send-files.ts";
   import { admin } from "./admin.svelte.ts";
 
+  let comparing = $state("");
   let {
     peers,
     selfId,
@@ -23,6 +25,10 @@
     stuckLinks,
     onretrylinks,
     profiles,
+    deviceInfo,
+    identityProblems,
+    onverify,
+    onresetdevice,
     offline,
     onmessageoffline,
     copied,
@@ -51,6 +57,10 @@
     stuckLinks: Record<string, true>;
     onretrylinks: () => void;
     profiles: Record<string, RemotePeer>;
+    deviceInfo: Record<string, DeviceInfo>;
+    identityProblems: Record<string, string>;
+    onverify: (id: string, code: string) => Promise<void>;
+    onresetdevice: (id: string) => void;
     /** People who have joined this room and are not connected now. */
     offline: KnownPerson[];
     onmessageoffline: (person: KnownPerson) => void;
@@ -75,7 +85,7 @@
   } = $props();
 
   const others = $derived(peers.filter((p) => p.id !== selfId));
-  const onlineCount = $derived(others.filter((p) => channelStates[p.id] === "open").length);
+  const onlineCount = $derived(others.filter((p) => channelStates[p.id] === "open" && profiles[p.id] && !identityProblems[p.id]).length);
   const trouble = $derived(linkTrouble(others.map((p) => p.id), channelStates, stuckLinks));
   const troubleNames = $derived(
     new Intl.ListFormat("en").format(
@@ -257,7 +267,9 @@
     {#each others as peer (peer.id)}
       {@const profile = profiles[peer.id]}
       {@const state = channelStates[peer.id] ?? "connecting"}
-      {@const ready = !!profile && state === "open"}
+      {@const device = deviceInfo[peer.id]}
+      {@const problem = identityProblems[peer.id]}
+      {@const ready = !!profile && state === "open" && !problem}
       {@const stuck = !!trouble?.ids.includes(peer.id)}
       <li
         class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3 {dropOn === peer.id ? 'bg-surface-2' : ''}"
@@ -282,9 +294,15 @@
               <span class="shrink-0 text-ink-dim" title={ownerWord} aria-label={ownerWord}><Icon name="crown" size={14} /></span>
             {/if}
           </span>
-          <span class="block text-xs {state === 'open' ? 'text-good' : stuck || state === 'unstable' ? 'text-warn' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
-            {state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : stuck ? "Cannot connect yet, still trying" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
+          <span class="block text-xs {problem ? 'text-warn' : state === 'open' ? 'text-good' : stuck || state === 'unstable' ? 'text-warn' : state === 'failed' ? 'text-bad' : 'text-ink-dim'}">
+            {problem ? "Verification failed" : state === "open" && !ready ? "Checking device…" : state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : stuck ? "Cannot connect yet, still trying" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
+          {#if device?.code && state === "open" && !problem}
+            <button class="flex items-center gap-1 text-xs font-semibold underline underline-offset-2"
+              aria-expanded={comparing === peer.id} onclick={() => comparing = comparing === peer.id ? "" : peer.id}>
+              <Icon name="shield" size={13} /> {device.verified ? "Device verified" : "Verify device"}
+            </button>
+          {/if}
         </span>
         <button
           class="btn btn-primary btn-sm max-sm:size-11 max-sm:px-0"
@@ -315,6 +333,30 @@
           </button>
         {/if}
       </li>
+      {#if problem}
+        <li class="space-y-2 bg-surface-2 p-4 text-sm text-warn">
+          <p>{problem}</p>
+          {#if device?.previousKey && state === "open"}
+            <button class="btn btn-secondary btn-sm" aria-expanded={comparing === peer.id}
+              onclick={() => comparing = comparing === peer.id ? "" : peer.id}>Review device change</button>
+          {/if}
+        </li>
+      {/if}
+      {#if device?.code && state === "open" && comparing === peer.id && (!problem || device.previousKey)}
+        <li class="space-y-3 bg-surface-2 p-4 text-sm">
+          <p>Ask {profile?.nick ?? peer.nick} to open People and select your device. Compare all eight groups in person or on a trusted call.</p>
+          <p class="font-mono text-base font-semibold tracking-wide select-all">{device.code}</p>
+          <p class="text-xs text-ink-dim">If any group differs, stop. Do not send the code through this chat.</p>
+          <div class="flex flex-wrap gap-2">
+            {#if !device.verified}
+              <button class="btn btn-primary btn-sm" onclick={async () => { await onverify(peer.id, device.code); comparing = ""; }}>{device.previousKey ? "Codes match, trust new device" : "Codes match"}</button>
+            {:else}
+              <button class="btn btn-secondary btn-sm" onclick={() => onresetdevice(peer.id)}>Forget verification</button>
+            {/if}
+            <button class="btn btn-secondary btn-sm" onclick={() => comparing = ""}>Close</button>
+          </div>
+        </li>
+      {/if}
     {/each}
     {#each offline as person (person.profileId)}
       <li class="flex items-center gap-3 px-4 py-3 max-sm:gap-2 max-sm:px-3">

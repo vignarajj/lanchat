@@ -9,8 +9,10 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check w
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
-| Browser warns the connection is not private | The certificate is not installed on this device | Verify the address and certificate with the host separately before installing `https://<address>:8443/lanchat.crt`. On iPhone also turn on full trust (user guide, step 1). |
-| The same warning on a device that was fine | The server certificate ended, or the server's address changed | On the server: `bash scripts/gen-certs.sh --if-needed`. The running server takes the new one within 10 minutes. Devices need nothing. |
+| Connection refused | No service listening at this address and port | Check the server window and the URL it printed. A localhost-only preview cannot accept Wi-Fi connections. Installing a certificate cannot start the server. |
+| Warning on a managed hostname or HTTP 421 | Wrong name, DNS answer or incomplete certificate chain | Use the configured name and port. Have the operator [verify hostname setup](INSTALL.md#trusted-hostname). Do not install a local certificate. |
+| Browser warns the connection is not private in local IP mode | The certificate is not installed on this device | Verify the address and certificate with the host separately before installing `https://<address>:8443/lanchat.crt`. On iPhone also turn on full trust (user guide, step 1). |
+| The same warning in local IP mode on a device that was fine | The server certificate ended, or the server's address changed | On the server: `bash scripts/gen-certs.sh --if-needed`. The running server takes the new one within 10 minutes. Devices need nothing. |
 | Page does not load on any other device | Server stopped, wrong address, or a firewall | Check `status` on the server, the address, and the firewall rule in [INSTALL.md](INSTALL.md). |
 | Loads on some devices, not this one | Different or guest Wi-Fi, or a VPN | Join the same network; turn the VPN off. |
 | "This page is out of date" | The server was updated | Reload. |
@@ -22,8 +24,10 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check w
 | "Couldn't reach the room server" | Server stopped, or the certificate is not trusted | Check `status`; install the certificate; reload. |
 | "There is no room with that code" | Typo, or the room was deleted | Ask the admin for the code. |
 | "This room is locked" or a passcode question | The admin set it | Ask the admin. |
-| "Someone in that room already uses that name" | A name belongs to one person in a room, and someone there has it | Pick another name. If it was you, close the other tab and wait a minute. |
-| "This computer or phone is already in this room under another name" | The server keeps one person per device, and another browser on this device is in the room under a different name | Use that browser, or close it and wait a minute. To allow several people on one computer, the admin starts the server with `ONE_USER_PER_IP=off`. |
+| Name already in use | Another profile is using that name | Use the suggested name or return to the original browser. |
+| One session per IP | The operator enabled a shared-address restriction | Changing names will not help. Ask the operator to set `ONE_USER_PER_IP=off` and restart. |
+| Device key changed | A browser profile has a different key | Confirm the change independently, then compare codes under People. Stop if they differ. |
+| Could not verify connection | An older client may still be open | Close old tabs and reload both devices. Keep site data intact. |
 | "You opened this room in another tab or on another device" | Only one seat per person | Use that tab, or join again here. |
 | Admin passcode forgotten | It cannot be recovered | Stop the server, run `node server.mjs admin reset` (source: `pnpm admin reset`). Rooms and settings are erased; chats on devices stay. |
 

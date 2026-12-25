@@ -207,6 +207,12 @@ function cleanMessage(o: unknown): MessageRecord | null {
     if (app) message.app = app;
     if (app?.t === "react") message.text = reactionText(app.e);
   }
+  // A backup is untrusted input. Never sign or transmit its pending content
+  // automatically under the receiving device's identity.
+  if (message.direction === "out" && message.state !== "delivered") {
+    message.state = "failed";
+    message.error = "Imported message. Review before retrying.";
+  }
   return message;
 }
 

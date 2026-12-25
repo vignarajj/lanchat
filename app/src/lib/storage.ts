@@ -36,6 +36,7 @@ export interface Conversation {
 }
 
 export interface MessageRecord {
+  proof?: { key: string; signature: string };
   id: string;
   conversationId: string;
   direction: "out" | "in";

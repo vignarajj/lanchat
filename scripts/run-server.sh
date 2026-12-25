@@ -12,6 +12,8 @@ cd "$(dirname "$0")/.."
 
 export CERT_DIR="${CERT_DIR:-$PWD/certs}"
 renew() {
+  # A separate issuer manages the full chain and private key for DNS mode.
+  [ -z "${LANCHAT_HOSTNAME:-}" ] || return 0
   if ! bash scripts/gen-certs.sh --if-needed; then
     echo "[lanchat] could not renew the certificate; keeping the one there is" >&2
   fi

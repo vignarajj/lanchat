@@ -13,7 +13,14 @@
   import { admin } from "./admin.svelte.ts";
   import { brand } from "./brand.svelte.ts";
   import NearbyRooms from "./NearbyRooms.svelte";
+  import { loadAppearance, updateAppearance } from "./appearance.ts";
   import CertificateHelp from "./CertificateHelp.svelte";
+
+  let motion = $state(loadAppearance().motion);
+  function toggleMotion(): void {
+    motion = !motion;
+    updateAppearance({ ...loadAppearance(), motion });
+  }
 
   let {
     phase,
@@ -119,10 +126,24 @@
     "passcode-locked-out": "Too many wrong passcodes. Wait a minute, then try again.",
     removed: "You were removed from this room.",
     "room-deleted": "That room was deleted.",
-    "nick-taken": "Someone in that room already uses that name. Pick a different name.",
-    "address-in-use": "This computer or phone is already in this room under another name. Use that one, or close it and try again.",
+    "nick-taken": "That name is in use. Return to the original tab or join with a different name.",
+    "address-in-use": "This server allows one session per IP. Close the other session or ask the host to allow shared connections. Changing your name won’t help.",
   };
 
+  let rejected = $state("");
+  // Increment the existing suffix on repeated conflicts, keeping the 32-character limit.
+  const suggestion = $derived.by(() => {
+    const name = nick.trim();
+    const match = / (\d{1,6})$/.exec(name);
+    const suffix = " " + (match ? Number(match[1]) + 1 : 2);
+    const base = match ? name.slice(0, match.index) : name;
+    return base.slice(0, 32 - suffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + suffix;
+  });
+  $effect(() => {
+    if (errorCode === "nick-taken" || errorCode === "address-in-use") {
+      rejected = untrack(() => nick.trim() + "|" + cleanCode);
+    } else rejected = "";
+  });
   const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
   const invalidCode = $derived(/[^a-zA-Z0-9]/.test(code.trim()) || cleanCode.length > 6);
@@ -152,7 +173,12 @@
 </script>
 
 <div class="flex min-h-full flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-  <div class="flex items-center justify-end">
+  <div class="flex items-center justify-end gap-2">
+    <button type="button" class="icon-btn motion-control" onclick={toggleMotion}
+      aria-label={motion ? "Pause background animation" : "Play background animation"}
+      title={motion ? "Pause background animation" : "Play background animation"}>
+      <Icon name={motion ? "pause" : "play"} size={16} />
+    </button>
     <div class="segmented" role="radiogroup" aria-label="Theme">
       {#each themes as option (option.id)}
         <button
@@ -183,7 +209,7 @@
       </p>
     {/if}
     <form
-      class="card mt-4 animate-rise space-y-3 bg-surface-1 p-4 sm:mt-8 sm:space-y-5 sm:p-6"
+      class="join-form card mt-4 animate-rise space-y-3 bg-surface-1 p-4 sm:mt-8 sm:space-y-5 sm:p-6"
       onsubmit={submit}
     >
       {#if canCreate}
@@ -285,7 +311,20 @@
       {#if taken}
         <p class="flex items-start gap-2 text-sm text-warn" role="alert"><Icon name="info" size={18} /> {taken}</p>
       {/if}
-      {#if error}
+      {#if error && (error.code === "address-in-use" || error.code === "nick-taken")}
+        {#if error.code === "address-in-use" ? rejected.endsWith("|" + cleanCode) : rejected === nick.trim() + "|" + cleanCode}
+          <div class="rounded-control bg-surface-2 p-3 text-sm" role="status">
+            <p>{ERROR_TEXT[error.code]}</p>
+            {#if error.code === "nick-taken"}
+              <button type="button" class="btn btn-secondary mt-2 w-full" disabled={!ready}
+                onclick={() => {
+                  nick = suggestion;
+                  onjoin(url.trim(), cleanCode, nick, passcodeAsked ? passcode.trim() : undefined);
+                }}>Join as {suggestion}</button>
+            {/if}
+          </div>
+        {/if}
+      {:else if error}
         <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> {ERROR_TEXT[error.code] ?? error.message}
         </p>
@@ -314,7 +353,7 @@
           {/if}
         </div>
       </details>
-      <p class="text-xs text-ink-dim">Use a trusted network. Names aren’t verified. Confirm who you’re chatting with before sharing files.</p>
+      <p class="text-xs text-ink-dim">Messages and files are encrypted in transit. Verify sender devices in People.</p>
       {#if mode === "join"}
         {#if recent.length > 0}
           <div class="space-y-1.5">
@@ -363,7 +402,7 @@
         />
       {/if}
     </form>
-    <CertificateHelp />
+    {#if admin.config && !admin.config.managedTls}<CertificateHelp />{/if}
     {#if error || taken || phase !== "idle"}
       <button type="button" class="btn btn-ghost btn-sm mx-auto mt-2" onclick={onreport}>
         <Icon name="file" size={14} /> Save diagnostics

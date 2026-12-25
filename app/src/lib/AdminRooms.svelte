@@ -21,7 +21,7 @@
   let discovery = $state(true);
   let certificate = $state<CertificateReport | undefined>(undefined);
   let addresses = $state<JoinAddressReport[] | undefined>(undefined);
-  const certificateLines = $derived(certificateNotice(certificate));
+  const certificateLines = $derived(certificateNotice(certificate, admin.config?.managedTls));
   let error = $state("");
   let busy = $state(false);
   let openCode = $state("");

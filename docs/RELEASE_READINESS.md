@@ -87,8 +87,7 @@ real phone.** The real-device results further down are from 0.11.0 and earlier. 
 
 ## Accepted risks
 
-- A member of a room can write a message in another member's name, or say another member left. Fixing it
-  needs per-person keys and a new protocol version.
+- The source build verifies device signatures. First-contact identities still depend on independent code comparison. Older clients must reload. See [security limits](../SECURITY.md).
 - A member can send as fast as the connection allows; the remedy is the admin's Remove.
 - Browsers may delete stored chats when space runs low. The app asks them not to and says when they refuse.
 - The server must be running for anyone to join or reload. People already connected carry on without it.

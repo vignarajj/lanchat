@@ -14,7 +14,9 @@ await run("long-history", async () => {
     const open = indexedDB.open("lanchat");
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(["groups", "messages"], "readwrite");
+      const tx = db.transaction(["groups", "messages", "keys"], "readwrite");
+      // Simulate a pending upgrade of legacy plaintext history on next open.
+      tx.objectStore("keys").delete("sealed");
       const groups = tx.objectStore("groups").getAll();
       groups.onsuccess = () => {
         const id = groups.result.find((g) => g.name === "Long").id;

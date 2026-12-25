@@ -12,7 +12,7 @@
 
 [![A workshop group planning a meeting in LAN Chat, with a pinned contact, direct messages and an unsent draft](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace and recovery improvements. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
+> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace, recovery improvements, signed messages and encrypted local chat history. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
 
 ## Workspace
 
@@ -48,8 +48,10 @@ npm install -g lanchat-wifi
 lanchat service install
 ```
 
+**Skip certificate installation on phones and computers.** The updated source supports a hostname such as `https://chat.example.com:8443` with a trusted certificate and local DNS. [Set up a hostname](docs/INSTALL.md#trusted-hostname). The default IP setup below uses a local authority.
+
 <details>
-<summary><strong>On every other device, once: install the certificate</strong></summary>
+<summary><strong>IP mode only · Install the local certificate once per device</strong></summary>
 
 The host creates a local certificate authority. **Verify the certificate with the host through a separate channel before trusting it.** Installing a certificate authority can affect trust beyond LAN Chat.
 
@@ -62,8 +64,7 @@ The host creates a local certificate authority. **Verify the certificate with th
 <details>
 <summary><strong>Trying it alone, with two browsers on one computer</strong></summary>
 
-The server allows one name per device by default, so a second name from the same computer is refused. Start it with
-the check off in a separate test installation. Use two different browser profiles so they have independent identities.
+The source build allows several profiles to share an IP. Each needs a distinct name in the room. When a name is taken, select the suggested alternative. If you use the older npm release, enable shared connections explicitly.
 
 ```sh
 ONE_USER_PER_IP=off npx lanchat-wifi
@@ -104,7 +105,7 @@ The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md)
   <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
 </p>
 
-The host manages rooms and introduces browsers. Messages and files travel directly between devices over WebRTC. Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
+The host manages rooms and introduces browsers. Messages and files travel directly between devices over encrypted WebRTC data channels. This protects them in transit. The source build signs direct and group messages. In **People → Verify device**, compare the codes in person or on a trusted call before selecting **Codes match**. A shield identifies messages from a device you verified. Saved chat bodies, drafts and previews are encrypted in this browser. See [storage and verification limits](SECURITY.md#what-encryption-protects). Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
 
 **History lives in each browser.** Keep the same server address and browser profile to keep seeing the same history. Export important chats and notes before clearing browser data. Save file contents separately.
 
@@ -112,7 +113,7 @@ The host manages rooms and introduces browsers. Messages and files travel direct
 
 ## How far to trust it
 
-Use LAN Chat with people you trust. A room code controls entry, but a participant can attribute a message to somebody else. Confirm recipients before sharing sensitive files. Keep the server off the public internet. See [known limits](SECURITY.md).
+Use LAN Chat with people you trust. A room code controls entry. Anyone can choose an available name, so compare device codes independently. Confirm recipients before sharing sensitive files. Keep the server off the public internet. See [known limits](SECURITY.md).
 
 The [24 December 2026 run](https://github.com/vignarajj/lanchat/actions/runs/51539576238) tested [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb) with synthetic accounts.
 
@@ -140,7 +141,7 @@ See [release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBL
   ([details](docs/SERVER_OPERATIONS.md)).
 - Port 8443 (HTTPS and WSS) open in its firewall. Do not expose it to the internet.
 
-**Everyone else** needs only a browser, and nothing installed beyond the certificate below.
+**Everyone else** needs a browser that trusts the server certificate. On a trusted hostname, no manual installation is needed.
 
 - HTTPS is required on every device (the app needs a secure context).
 - Earlier releases were tried with Chrome 159 on macOS and on Android 15 (a Pixel 3), Edge 159, and Safari on iPhone (iOS 18: the simulator,
@@ -151,7 +152,7 @@ See [release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBL
 - Everyone on one LAN. Chats and files go straight from device to device (WebRTC), with no cloud and no
   STUN or TURN, so guest networks, "client isolation" and VPNs that block device-to-device traffic stop it
   working.
-- A certificate installed **once per device**. The server makes its own local authority (`pnpm gen:certs`); the
+- **Local IP mode only** requires a certificate installed once per device. The server makes its own local authority (`pnpm gen:certs`); the
   main page has a collapsed "Install the certificate" section with a download (`/lanchat.crt`) and steps for
   Mac, Windows, iPhone/iPad and Android. Until then the browser shows "Not secure".
 
@@ -245,7 +246,7 @@ There are no accounts. People log in with a name and a room code; the admin logs
 | --- | --- |
 | The page | `https://<address>:8443/`: a name and a room code (and the room's passcode, if the admin set one), then **Join room**. The invite link `https://<address>:8443/?room=CODE`, which the QR code carries, fills the code in. The page has no Create or Admin button |
 | The call it makes | It opens `wss://<address>:8443/` and sends one frame, `{"type":"join","room":"CODE","nick":"Ana","pv":3,"pid":"<browser profile id>","passcode":"…"}`. The server answers `joined`, or `error` with a code: `no-room`, `passcode-required`, `passcode-wrong`, `room-locked`, `room-full`, `removed`, `nick-taken`, `address-in-use`. Every frame is in [docs/protocol-events.md](docs/protocol-events.md) |
-| The rules | A name belongs to one person in a room: the same name from another browser profile is refused (`nick-taken`). The same browser profile takes its own seat over, with the same name or a new one. One device is one user: a second name from an address that is already in the room is refused (`address-in-use`); `ONE_USER_PER_IP=off` allows it |
+| The rules | One seat per browser profile. A different profile can use the same IP with a different name. Set `ONE_USER_PER_IP=on` for a strict per-room IP limit. |
 | Public, no login | `GET /lanchat.crt` (the certificate, never the key), `GET /health`, `GET /config`, `GET /lan-addresses`, `POST /link-preview` |
 
 **The admin**
@@ -442,8 +443,7 @@ routed to one, is refused before any text is sent.
 - a join from the same browser profile (persistent profile id) **takes over**
   that seat, with the same name or a new one (old socket gets `session-taken`);
   the new tab continues cleanly. A name belongs to one person: the same name
-  from another browser profile is refused, and so is a second name from an
-  address that is already in the room (one device, one user)
+  from another browser profile gets a one-tap alternative. IP limits are opt-in.
 - rooms come back after a server restart; meanwhile people already connected
   keep chatting, and the app keeps trying (backoff up to 15 s) for as long as
   it takes, rejoining by itself and straight away when the network returns

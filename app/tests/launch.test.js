@@ -107,6 +107,20 @@ it("prevents duplicate polls and ignores a late completion after leaving the for
   expect(onclose).not.toHaveBeenCalled();
 });
 
+it.each([false, true])("shows local certificate setup only when required (managed %s)", async (managedTls) => {
+  const { admin } = await import("../src/lib/admin.svelte.ts");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ admin: true, setUp: true, managedTls }))));
+  view = mount(Join, {
+    target: document.body,
+    props: { phase: "idle", error: null, initialNick: "Ana", profileId: "ana",
+      onjoin: noop, ontheme: noop, onreport: noop, themePref: "system" },
+  });
+  flushSync();
+  await vi.waitFor(() => expect(admin.config?.managedTls ?? false).toBe(managedTls));
+  await vi.waitFor(() => expect(!!document.querySelector("[data-certificate-help]")).toBe(!managedTls));
+  expect(document.body.textContent).toContain("encrypted in transit");
+});
+
 it("validates a typed code locally, with case folding for a valid code", () => {
   const onjoin = vi.fn();
   view = mount(Join, {
@@ -266,4 +280,25 @@ it("cancels an old preview and does not attach it to a different URL", async () 
   click("Send message");
   expect(onlinkpreview).toHaveBeenCalledTimes(1);
   expect(onsend.mock.calls[0][1]).toEqual({ url: "https://example.org/two", site: "example.org" });
+});
+
+it.each(["nick-taken", "address-in-use"])("offers a new name only when it can help with %s", code => {
+  const onjoin = vi.fn();
+  view = mount(Join, {
+    target: document.body,
+    props: { phase: "dead", error: { code, message: "conflict" }, initialNick: "Ana", initialCode: "ABC123", profileId: "ana",
+      onjoin, ontheme: noop, onreport: noop, themePref: "system" },
+  });
+  flushSync();
+  const retry = [...document.querySelectorAll("button")].find(b => b.textContent.includes("Join as Ana 2"));
+  if (code === "nick-taken") {
+    expect(retry).toBeDefined();
+    retry.click();
+    flushSync();
+    expect(onjoin).toHaveBeenCalledTimes(1);
+    expect(onjoin.mock.calls[0].slice(1, 3)).toEqual(["ABC123", "Ana 2"]);
+  } else {
+    expect(retry).toBeUndefined();
+    expect(onjoin).not.toHaveBeenCalled();
+  }
 });

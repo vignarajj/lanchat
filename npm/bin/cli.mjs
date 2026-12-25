@@ -78,7 +78,7 @@ export function plan(argv, env, ctx) {
       args: [path.join(ctx.pkgRoot, "scripts", "run-server.sh")],
       cwd: ctx.pkgRoot,
       env: childEnv,
-      note: `LAN Chat ${ctx.version}. Data and certificates are in ${home}.\nWhen it says it is listening, open https://localhost:${env.PORT || 8443}/admin on this computer.`,
+      note: `LAN Chat ${ctx.version}. Data and certificates are in ${home}.\nWhen it says it is listening, open https://${env.LANCHAT_HOSTNAME || "localhost"}:${env.PORT || 8443}/admin on this computer.`,
     };
   }
 

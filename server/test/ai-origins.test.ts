@@ -138,7 +138,7 @@ describe("serve.ts startup", () => {
 
   function run(env: Record<string, string>): Promise<{ code: number | null; out: string; err: string; stop: () => void }> {
     return new Promise((resolve) => {
-      const child = spawn(path.join(root, "node_modules", ".bin", "tsx"), [path.join(root, "server", "serve.ts")], {
+      const child = spawn(process.execPath, ["--import", "tsx", path.join(root, "server", "serve.ts")], {
         env: { ...process.env, LANCHAT_ROOT: scratch, PORT: "0", NODE_TLS_REJECT_UNAUTHORIZED: "0", ...env },
         stdio: ["ignore", "pipe", "pipe"],
       });

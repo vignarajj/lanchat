@@ -6,6 +6,7 @@ import { validAppName, validFileLimit, validLogo } from "@protocol";
 export interface ServerConfig {
   /** The server has an admin: only they make rooms. */
   admin: boolean;
+  managedTls?: boolean;
   /** A passcode has been set. */
   setUp: boolean;
   /** This browser is on the server computer and may set the first one. */
@@ -45,9 +46,10 @@ export function apiBase(signalingUrl: string): string | null {
 
 export function parseConfig(body: unknown): ServerConfig | null {
   if (!body || typeof body !== "object" || typeof (body as ServerConfig).admin !== "boolean") return null;
-  const { admin, setUp, canSetUp, name, logo, maxFileBytes } = body as ServerConfig;
+  const { admin, managedTls, setUp, canSetUp, name, logo, maxFileBytes } = body as ServerConfig;
   return {
     admin,
+    ...(managedTls === true ? { managedTls: true } : {}),
     setUp: setUp === true,
     canSetUp: canSetUp === true,
     ...(validAppName(name) ? { name } : {}),

@@ -13,7 +13,7 @@ export interface CertificateReport {
 export const CERTIFICATE_WARN_DAYS = 14;
 
 /** Plain sentences for the admin; empty when the certificate is fine or unknown. */
-export function certificateNotice(report: CertificateReport | undefined | null): string[] {
+export function certificateNotice(report: CertificateReport | undefined | null, managed = false): string[] {
   if (!report) return [];
   const out: string[] = [];
   if (report.daysLeft < 0) {
@@ -24,7 +24,7 @@ export function certificateNotice(report: CertificateReport | undefined | null):
   if (!report.coversAddresses && report.missingAddresses.length > 0) {
     out.push(`The certificate does not name ${report.missingAddresses.join(", ")}, so people opening the app there see a warning.`);
   }
-  if (out.length > 0) out.push("On the server computer run: pnpm gen:certs --if-needed. Devices need nothing.");
+  if (out.length > 0) out.push(managed ? "Ask the operator to renew the hostname certificate with its issuer." : "On the server computer run: pnpm gen:certs --if-needed. Devices need nothing.");
   return out;
 }
 

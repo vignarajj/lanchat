@@ -100,14 +100,24 @@ const held = (p) =>
     open.onerror = () => fail(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(["groups", "messages"]);
+      const tx = db.transaction(["groups", "messages", "keys"]);
+      const device = tx.objectStore("keys").get("device");
       const groups = tx.objectStore("groups").getAll();
       const messages = tx.objectStore("messages").getAll();
+      tx.onabort = () => fail(tx.error);
       tx.oncomplete = () => {
-        const out = {};
-        for (const g of groups.result) out[g.name] = messages.result.filter((m) => m.conversationId === g.id && !m.system).map((m) => [m.id, m.text]);
         db.close();
-        done(out);
+        const read = async m => {
+          if (!m.sealed || m.text !== "") throw Error("Expected encrypted message");
+          const { iv, bytes } = m.sealed;
+          const context = ["lanchat-history-1", "messages", m.id, m.conversationId, m.direction, m.senderId, m.authorId ?? null, m.seq];
+          const additionalData = new TextEncoder().encode(JSON.stringify(context));
+          const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, device.result.history, bytes);
+          return [m.id, JSON.parse(new TextDecoder().decode(clear)).text];
+        };
+        Promise.all(groups.result.map(async g => [g.name, await Promise.all(messages.result
+          .filter(m => m.conversationId === g.id && !m.system).map(read))]))
+          .then(entries => done(Object.fromEntries(entries)), fail);
       };
     };
   })`);

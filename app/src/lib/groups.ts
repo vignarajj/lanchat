@@ -1,3 +1,4 @@
+import type { DeviceIdentity } from "./device-identity.ts";
 // Groups without a relay (0.10).
 //
 // Every member sends to every other member over the existing pairwise
@@ -59,6 +60,7 @@ export interface GroupEvents {
 
 export interface GroupManagerOptions {
   storage: ChatStorage;
+  identity?: DeviceIdentity;
   profile: Profile;
   room: string;
   transport: GroupTransport;
@@ -92,6 +94,7 @@ export const INFO_CLOCK_SKEW_MS = 5 * 60_000;
 
 export class GroupManager {
   private readonly storage: ChatStorage;
+  private readonly identity?: DeviceIdentity;
   profile: Profile;
   room: string;
   private readonly transport: GroupTransport;
@@ -114,6 +117,7 @@ export class GroupManager {
 
   constructor(options: GroupManagerOptions) {
     this.storage = options.storage;
+    this.identity = options.identity;
     this.profile = options.profile;
     this.room = options.room;
     this.transport = options.transport;
@@ -132,7 +136,15 @@ export class GroupManager {
       if (group.state === "unavailable") group.state = "active";
       await this.storage.putGroup(group);
       this.groups.set(group.id, group);
-      if (group.state !== "left") this.messages.set(group.id, await this.storage.listMessages(group.id));
+      if (group.state !== "left") {
+        const messages = await this.storage.listMessages(group.id);
+        for (const message of messages) {
+          if (this.identity && message.direction === "out" && message.senderId === this.profile.id &&
+              !message.system && !message.expired && (message.state === "queued" || message.state === "sent" || message.state === "pending"))
+            message.proof = await this.identity.signMessage("group-msg", this.room, message);
+        }
+        this.messages.set(group.id, messages);
+      }
     }
     this.emitChange();
   }
@@ -189,7 +201,14 @@ export class GroupManager {
     const { lastMessageAt, lastPreview, unread } = group;
     this.persisting.add(message);
     this.upsertMessage(message);
-    const saved = await this.saveMessage(message, group);
+    let saved = false;
+    try {
+      if (this.identity && message.direction === "out" && !message.system)
+        message.proof = await this.identity.signMessage("group-msg", this.room, message);
+      if (this.groups.get(group.id) === group) saved = await this.saveMessage(message, group);
+    } catch (error) {
+      this.events.onStorageError?.("signGroupMessage", error);
+    }
     this.persisting.delete(message);
     if (this.groups.get(group.id) !== group) return false;
     if (saved) return true;
@@ -539,6 +558,7 @@ export class GroupManager {
       seq: message.seq,
       relaySeq: message.relaySeq ?? 0,
       text: message.app?.t === "react" ? reactionText(message.app.e) : message.text,
+      ...(message.proof ? { proof: message.proof } : {}),
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
       ...(message.rich ? { rich: message.rich } : {}),
@@ -557,7 +577,7 @@ export class GroupManager {
    * A member who is away is tried again when their link opens.
    */
   private deliver(group: GroupRecord, message: MessageRecord, onlyProfileId?: string): void {
-    if (!message.receipts || this.persisting.has(message)) return;
+    if (!message.receipts || this.persisting.has(message) || (this.identity && !message.proof)) return;
     const encoded = this.messageFrames(group, message);
     let reached = false;
     for (const [profileId, receipt] of Object.entries(message.receipts)) {
@@ -576,6 +596,7 @@ export class GroupManager {
       if (!message || message.direction !== "out" || message.state !== "failed") continue;
       const group = this.groups.get(groupId);
       if (!group || group.state !== "active") return message;
+      if (this.identity) message.proof = await this.identity.signMessage("group-msg", this.room, message);
       message.state = "queued";
       message.error = undefined;
       await this.storage.patchMessage(message.id, { state: "queued", error: undefined });
@@ -613,7 +634,13 @@ export class GroupManager {
           // Pieces of one message are put together per sender of the pieces, so two members passing
           // on the same message never mix.
           const whole = this.pieces.add(`${peerProfileId}|${frame.sender}`, frame, peerProfileId);
-          if (whole) this.handleMessage(group, whole);
+          if (whole && this.identity) {
+            void this.identity.accepts(whole).catch(() => false).then((valid) => {
+              if (this.groups.get(group.id) !== group || group.state === "left") return;
+              if (valid) this.handleMessage(group, whole);
+              else this.events.onNotice?.("Blocked a group message with an unknown or invalid signature.");
+            });
+          } else if (whole) this.handleMessage(group, whole);
         }
         break;
       case "group-ack":
@@ -731,6 +758,7 @@ export class GroupManager {
       text: frame.app?.t === "react" ? reactionText(frame.app.e) : frame.text,
       state: "delivered",
       ackedAt: now,
+      ...(frame.proof ? { proof: frame.proof } : {}),
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
       ...(frame.link ? { link: frame.link } : {}),
       ...(frame.rich ? { rich: frame.rich } : {}),
@@ -950,12 +978,14 @@ export class GroupManager {
   private handleHave(group: GroupRecord, frame: GroupHaveFrame, fromProfileId: string): void {
     if (frame.sender !== fromProfileId) return;
     for (const profileId of frame.left) {
+      if (this.identity && profileId !== fromProfileId) continue;
       if (profileId === this.profile.id) continue;
       const member = group.members.find((m) => m.profileId === profileId);
       if (member && !member.left) this.markLeft(group, member, `gsys-member-left-${group.id}-${profileId}`, this.now());
     }
     const has = new Set(frame.have);
     for (const message of this.latest(group.id)) {
+      if (this.identity && !message.proof) continue;
       if (has.has(message.id) || (message.authorId ?? message.senderId) === fromProfileId) continue;
       // Sent as it was written: the author's id, time and counter, and mine as the one passing it on.
       if (!this.sendEncodedAll(fromProfileId, this.messageFrames(group, message))) break;

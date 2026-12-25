@@ -11,10 +11,10 @@ setServerRoot(previous);
 await run("release-roundtrip", async () => {
   const people = await roomWith("UPG234", ["Ana", "Ben", "Cal"]);
   const [ana, ben, cal] = people;
-  async function switchBuild(root) {
+  async function switchBuild(root, env = {}) {
     await stopServer();
     setServerRoot(root);
-    await startServer();
+    await startServer({ env });
     for (const p of people) await p.reload();
     for (const p of people) await p.has("Invite with QR code", 40000);
     await directChat(ana, "Ben");
@@ -43,7 +43,9 @@ await run("release-roundtrip", async () => {
   await ana.has("Group after update");
   await cal.has("Group after update");
 
-  await switchBuild(previous);
+  // IndexedDB v7 is a one-way migration. Revert the signaling service only,
+  // keeping the upgraded browser bundle on the original origin.
+  await switchBuild(previous, { STATIC_DIR: resolve(candidate, "app/dist") });
   for (const p of [ana, ben]) {
     const chat = await p.body();
     check(p.nick + " retains both direct messages after rollback", chat.includes("Before update") && chat.includes("After update"));

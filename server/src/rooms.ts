@@ -422,23 +422,22 @@ export class RoomStore {
       room.ownerNick = nick;
       this.rooms.set(code, room);
     }
-    // A name belongs to one person: someone else here already uses it, so it is refused. Only the same browser
-    // profile takes its own seat over (a reconnect, a reload, a new name). Clients that send no profile id are
-    // told apart by name alone, so for them the same name still takes the seat over, below.
-    for (const peer of room.peers.values()) {
-      if (!peer.alive || peer.id === id) continue;
-      const knownProfiles = pid !== undefined && peer.pid !== undefined;
-      if (knownProfiles && peer.pid !== pid && peer.nick.toLowerCase() === nick.toLowerCase()) {
-        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
-      }
-    }
-    // One device, one user: someone else is already here from this device, and this is neither their browser
-    // profile nor their name (the same profile takes the seat over, below).
+    // An IP can be shared by several people. If the operator explicitly limits
+    // it, report that first so we never suggest a rename that cannot work.
     if (options.device !== undefined) {
       for (const peer of room.peers.values()) {
-        if (peer.alive && peer.id !== id && peer.device === options.device && !(pid !== undefined && peer.pid === pid) && peer.nick !== nick) {
-          return { ok: false, code: "address-in-use", message: `this device is already in the room as ${peer.nick}` };
+        if (!peer.alive || peer.id === id || peer.device !== options.device) continue;
+        const reconnect = pid !== undefined ? pid === peer.pid : peer.pid === undefined && peer.nick === nick;
+        if (!reconnect) {
+          return { ok: false, code: "address-in-use", message: "this address already has a session in this room" };
         }
+      }
+    }
+    // Only two legacy clients without profile IDs can reconnect by name alone.
+    for (const peer of room.peers.values()) {
+      if (!peer.alive || peer.id === id) continue;
+      if (peer.pid !== pid && peer.nick.toLowerCase() === nick.toLowerCase()) {
+        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
       }
     }
     let evictedId: string | undefined;

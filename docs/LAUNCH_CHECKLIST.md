@@ -1,6 +1,6 @@
 # LAN Chat launch checklist
 
-**Decision — hold the public launch until the candidate passes.** Scope the first release to small groups on a trusted LAN. A participant can claim another member’s name. Do not promise verified identities, tamper-proof messages, guaranteed deletion or a tested 100-person room. See [known limits](../SECURITY.md).
+**Decision — hold the public launch until the candidate passes.** Scope the first release to small groups on a trusted LAN. Device verification requires comparing codes independently. Avoid claims of verified legal identities, guaranteed deletion, protection from an unlocked browser or tested capacity for 100 physical devices. See [known limits](../SECURITY.md).
 
 Use one candidate commit throughout. Save the commit, bundle checksum, test date, device and browser versions, result, and a redacted failure note for each row. Never put room codes, keys, private messages or raw diagnostics in the public repository. A skipped check stays open. After a fix, repeat the failed scenario and all gates affected by that fix.
 
@@ -14,7 +14,7 @@ The verify job builds one server archive. Upgrade, rollback, Linux service and r
 | --- | --- |
 | Build and packaging | Green verify job including unit and UI tests, type checks, production build, backup self-test, network and license reports, distribution archive and clean npm install with HTTPS smoke checks. Check the reports for unexpected changes. |
 | Browser flows | Green e2e and workspace jobs with the complete Chrome suite. Inspect the desktop, settings and phone screenshots in the workspace artifact. Check join, admin, direct and group chat, attachments, storage, reconnect, interactions and mobile layouts. Preview consent uses a stub website response. |
-| Upgrade and rollback | On the same origin, go from v0.13.0 to the candidate and back. Three browser profiles retain their messages and can chat after rollback. Explicitly keep LINK_PREVIEWS=off on the old version. |
+| Upgrade and server-only rollback | Upgrade three profiles from v0.13.0 and verify chat history. Keep the v7 client bundle when reverting the signaling server, with `LINK_PREVIEWS=off`. Never downgrade the browser database. |
 | Host recovery | Green Linux service rehearsal, including automatic recovery after a forced stop. A physical reboot is a separate check. |
 | Chat recovery | Check the [recovery report](#reliability-tests) for the same archive. Review the heap and link counts. Extended runs also check a 500 MB download. |
 
@@ -68,4 +68,4 @@ SOAK_ROOT=release/candidate node e2e/large-transfer.mjs
 
 - [ ] Resolve every data loss, privacy, installation and broken core flow issue. Record any lesser limitations. Review [operator settings](OPERATOR_RUNBOOK.md), the screenshots and the quick start against a clean install. Use synthetic demo data. If any required gate is red or unknown, hold publication until the relevant checks pass.
 - [ ] After approval, choose a new version, rebuild and retest the exact release artifacts. Match the GitHub and npm versions, verify a fresh installation and check the public instructions before directing visitors there. Merging source does not publish an npm package or a GitHub release.
-- [ ] Keep the previous bundle and protected host backup. If messages disappear, devices cannot join or previews leak, pause promotion, disable previews, stop the candidate and restore the known-good bundle on the same origin. Preserve browser storage and host data. Verify the room, history and test transfer before resuming. A server backup cannot restore client-only history.
+- [ ] Keep the previous bundle and protected host backup. If messages disappear, devices cannot join or previews leak, pause promotion, disable previews, stop the candidate and use a verified compatible server rollback or a forward fix on the same origin. Keep the v7 client bundle and never downgrade the browser database. Preserve browser storage and host data. Verify the room, history and test transfer before resuming. A server backup cannot restore client-only history.

@@ -9,6 +9,30 @@ One computer runs the server; everyone else only needs a browser. No `sudo` is n
 - **A fixed address for it** (reserve one in your router). Browsers keep chats per address, so a server that
   moves to a new address looks empty to everyone until it moves back.
 
+## Trusted hostname
+
+The updated source supports access without per-device certificate installation. Use this path for teams with a domain and managed DNS. The published 0.13.0 package predates this option. The default installation below still works with a local authority.
+
+1. Reserve the host IP. Point a name you control, such as `chat.example.com`, to that private IP in your LAN DNS. Confirm that the server and phones on Wi-Fi resolve it. Keep port 8443 private and do not forward it from the internet.
+2. Obtain a publicly trusted certificate for that DNS name. [ACME DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) proves control with a public TXT record while the chat host stays private. Configure automatic renewal with your issuer. A public certificate can disclose the hostname through certificate transparency.
+3. Use a separate directory readable only by the service account. Place the full PEM chain (leaf first) in `cert.pem` and its matching private key in `key.pem`. Keep the key off client devices and out of Git. The app checks the DNS name and dates at startup and on reload. Browsers validate the trust chain.
+4. Before changing an existing address, export any history you need on each device. A new origin has separate browser storage, credentials and settings. Keep the same server `DATA_DIR` for rooms and admin settings. Stop the old server before starting another with the same data.
+5. From a built source checkout with dependencies installed, use the following example. Replace the name and directories with yours.
+
+```sh
+export LANCHAT_HOSTNAME=chat.example.com
+export CERT_DIR="$HOME/lanchat/managed-tls"
+export DATA_DIR="$HOME/lanchat/data"
+export PORT=8443
+pnpm start
+```
+
+For a persistent installation, run `bash scripts/service.sh install` instead of `pnpm start` with the same exports. Keep those exports for status checks. The service skips local certificate generation in this mode. Deploy renewed files in the same paths. The server checks every ten minutes and keeps its previous certificate if the replacement fails validation.
+
+On the host, open `https://chat.example.com:8443/admin`. Check `https://chat.example.com:8443/health` from a second device without ignoring TLS warnings. Share the hostname QR and verify a two-device chat. In this mode IP and localhost URLs are rejected, and `/lanchat.crt` is disabled. If you see a warning, check the DNS answer, full chain, hostname and expiry. Do not ask people to bypass it.
+
+To switch back, stop the hostname instance, unset `LANCHAT_HOSTNAME`, restore the original `CERT_DIR` and restart with the same data directory. Reinstall the service with the restored environment if applicable.
+
 ## 1. Get it running
 
 The [workspace screenshots](../README.md#a-look-at-it) show the source build on `main`. The published npm package and release archive are currently 0.13.0. To prevent automatic link requests on that release, set `LINK_PREVIEWS=off` before starting the server or installing the service.
@@ -80,14 +104,9 @@ open instead: `bash scripts/run-server.sh`.
 
 ### Trying it alone
 
-By default the server lets one device be one person in a room, so a second name from the same computer (another
-browser, another profile) is refused with "This computer or phone is already in this room under another name".
-To try it by yourself with two browsers, install with the check off, and turn it back on for real use:
+Use two browser profiles with distinct names. The updated source allows them to share an IP by default. Set `ONE_USER_PER_IP=on` only if every participant has a distinct address. Older installations can set `ONE_USER_PER_IP=off` explicitly.
 
-```sh
-ONE_USER_PER_IP=off bash scripts/service.sh install    # to try it alone
-bash scripts/service.sh install                          # back to the default
-```
+Before upgrading, read the [storage and rollback instructions](OPERATOR_RUNBOOK.md#5-upgrade-and-rollback).
 
 ## 3. Check and look after it
 

@@ -14,6 +14,7 @@
     withHostname,
   } from "./invite.ts";
   import Icon from "./Icon.svelte";
+  import { admin } from "./admin.svelte.ts";
   import { brand } from "./brand.svelte.ts";
   import { moveUrl, type MoveSendState } from "./move.ts";
 
@@ -71,7 +72,7 @@
   const roomLink = $derived(loopback && address ? withHostname(inviteUrl(origin, room), address) : inviteUrl(origin, room));
   const link = $derived(move ? moveUrl(roomLink, move.secret) : roomLink);
   const linkQr = $derived(qrPath(link));
-  const baseCertLink = $derived(certificateUrl(serverUrl));
+  const baseCertLink = $derived(admin.config && !admin.config.managedTls ? certificateUrl(serverUrl) : null);
   const certLink = $derived(
     baseCertLink && loopback && address && isLoopbackHost(new URL(baseCertLink).hostname)
       ? withHostname(baseCertLink, address)
@@ -159,7 +160,7 @@
         {@render qr(certQr, "QR code to download the server certificate")}
         <p class="mt-3 text-center font-mono text-xs break-all text-ink-dim">{certLink}</p>
         <ol class="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-ink-dim">
-          <li>Scan this on the new device. The browser warns that the connection is not private: continue to download <span class="font-mono">lanchat.crt</span>.</li>
+          <li>Verify the address and certificate with your host through a separate channel before installing <span class="font-mono">lanchat.crt</span>. Stop if you cannot verify them.</li>
           <li><span class="font-medium text-ink">Android:</span> Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate, then pick the file.</li>
           <li><span class="font-medium text-ink">iPhone / iPad:</span> allow the profile, install it in Settings → General → VPN &amp; Device Management, then turn on full trust in Settings → General → About → Certificate Trust Settings.</li>
           <li>Reload the room link. It should open with no warning.</li>

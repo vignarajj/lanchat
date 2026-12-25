@@ -162,7 +162,7 @@ describe("merging history", async () => {
     });
   }
 
-  it("moves a chat to a new browser, which carries on as the same person", async () => {
+  it("moves a chat without silently sending content from an untrusted backup", async () => {
     // Old device: a delivered message and one still waiting for Bob.
     const old = new MemoryChatStorage();
     const a = new Messenger({ storage: old, profile: me, room: "ABC234", transport: { isOpen: () => false, send: () => false } });
@@ -184,9 +184,11 @@ describe("merging history", async () => {
     });
     await b.init();
     expect(b.getMessages(conv).map((m) => m.text)).toEqual(["see you later"]);
-    // The waiting message goes out from the new device when Bob is back.
+    // A backup must not make this device send anything until the user reviews it.
     b.receive("pBob", JSON.stringify({ v: 1, kind: "hello", room: "XYZ789", sender: "bob", id: "h", ts: 1, conversationId: "", nick: "Bob", avatar: "" }));
-    await new Promise((r) => setTimeout(r, 10));
+    expect(b.getMessages(conv)[0]?.state).toBe("failed");
+    expect(sent.some(d => JSON.parse(d).kind === "msg")).toBe(false);
+    await b.retry(waiting.id);
     expect(sent.map((d) => JSON.parse(d)).some((f) => f.kind === "msg" && f.id === waiting.id)).toBe(true);
     sent = [];
     a.dispose();

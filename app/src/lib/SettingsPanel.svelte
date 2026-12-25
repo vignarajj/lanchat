@@ -251,6 +251,7 @@
   <div>
     {@render sectionTitle("Data & history")}
     {#if storagePersisted !== null}
+      <p class="mb-2 px-1 text-xs text-ink-dim">This browser encrypts saved messages, chat previews and drafts. Anyone using this unlocked profile can read them.</p>
       <p class="mb-2 px-1 text-xs text-ink-dim" data-storage-persisted={storagePersisted}>
         {storagePersisted
           ? "This browser has agreed to keep your chats."
@@ -262,7 +263,7 @@
         <span class="chip size-10"><Icon name="export" size={19} /></span>
         <span class="min-w-0 flex-1">
           <span class="block font-medium">Export all chats</span>
-          <span class="block text-xs text-ink-dim">Messages and file details as a JSON file</span>
+          <span class="block text-xs text-ink-dim">Unencrypted JSON with messages and file details. Keep it private.</span>
         </span>
         <span class="text-ink-faint"><Icon name="chevron" size={18} /></span>
       </button>

@@ -92,6 +92,10 @@
     Show message previews in the desktop sidebar
     <input type="checkbox" class="size-5 shrink-0" checked={prefs.previews} onchange={(e) => choose({ previews: e.currentTarget.checked })} />
   </label>
+  <label class="flex cursor-pointer items-center justify-between gap-3 text-sm font-medium">
+    <span>Animate backgrounds <small class="block text-ink-dim">Follows your device’s reduced motion setting.</small></span>
+    <input type="checkbox" class="size-5 shrink-0" checked={prefs.motion} onchange={(e) => choose({ motion: e.currentTarget.checked })} />
+  </label>
   <p class="text-xs text-ink-dim" role="status">
     {stored ? "Changes apply immediately in this browser." : "Browser storage is unavailable. Changes last until you reload."}
   </p>

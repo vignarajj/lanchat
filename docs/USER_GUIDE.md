@@ -1,8 +1,7 @@
 # LAN Chat user guide
 
-LAN Chat runs in your browser. There is nothing to install and no account to
-create. Your phone or computer must be on the **same network** as the computer
-running LAN Chat. Only join trusted rooms. Names are not verified. Confirm the recipient before sending a file.
+LAN Chat runs in your browser without an account. Your phone or computer must be on the **same network** as the computer
+running LAN Chat. Only join trusted rooms. Display names are self-selected. Compare device codes before sharing private information.
 
 > This guide follows the source build on `main`. The published 0.13.0 release has the earlier layout. On 0.13.0 the host must set `LINK_PREVIEWS=off` to disable automatic site requests.
 
@@ -17,6 +16,8 @@ a manual copy. Existing notes, downloads and older backups remain on their devic
 
 ## Personalise the workspace
 
+Pause the animated background beside the theme buttons on the join screen or turn off **Settings → Appearance → Animate backgrounds**. Your choice stays in this browser. The device’s reduced motion preference takes priority.
+
 On a computer, the left rail switches between chats, groups, people, files, notes and settings. In Chats, collapse a section by clicking its heading. Pinned conversations appear only once. Use **+** by Groups or Direct messages to start a conversation. **Ctrl+K** or **⌘K** focuses search. Tap the conversation name for group members or a contact’s shared files. On phones use the back arrow to return to the list.
 
 In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. To change just the primary colour, use the picker or paste a six-digit hex value such as `#007C66`. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
@@ -25,7 +26,9 @@ In **Settings → Appearance**, choose light, dark or system mode. Pick a palett
 
 ## 1. Open the app
 
-Open the address you were given, for example `https://192.168.1.20:8443`.
+Open the exact HTTPS link from your host. A trusted hostname opens without installing anything. If it shows a certificate warning, stop and contact the host. Keep using the same address to see your existing history.
+
+**The following installation steps apply only if your host uses a local certificate**, typically at an address like `https://192.168.1.20:8443`.
 
 **Verify the address and certificate with your host through a separate channel before installing it.** Trusting a local authority can affect other sites. If you cannot verify it, stop and contact the host.
 
@@ -82,8 +85,11 @@ straight in, unless the admin has set a passcode or locked the room.
 
 ## 3. Start chatting
 
-There is no single chat for the whole room. You chat with one person, or with a
-small group.
+If a name is taken, select **Join as** with the suggested name or type another one. Each browser profile has its own identity. Rejoining from another tab in the same profile moves the session there.
+
+**Verify a sender.** Both people open **People → Verify device** beside each other’s name. Compare all eight groups in person or over a trusted call. If they match, each person selects **Codes match**. The shield marks messages signed by that device. If a device changes, use **Review device change** and compare again. Stop if the codes differ.
+
+**Keep history safe.** Messages, drafts and previews are encrypted automatically in this browser. Use the same browser profile and address to return. An unlocked profile can still read them. Exports are plain JSON. Imported messages that were waiting to send require a manual retry.
 
 **One person:** open **People** and press **Message** next to their name (on a phone, the speech bubble). Type in
 the **Message** box and send. Your conversations stay under **Chats**.

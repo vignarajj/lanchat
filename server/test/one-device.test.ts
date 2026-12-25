@@ -14,13 +14,13 @@ import { RoomStore } from "../src/rooms.ts";
 const DEVICE = "10.0.0.5";
 
 describe("RoomStore", () => {
-  it("refuses a different name and profile from a device that is already in the room, naming who is there", () => {
+  it("refuses a different name and profile from a device that is already in the room without disclosing a name", () => {
     const store = new RoomStore();
     expect(store.join("ABC123", "a", "test", "pid-1", { device: DEVICE }).ok).toBe(true);
     const second = store.join("ABC123", "b", "other", "pid-2", { device: DEVICE });
     expect(second).toMatchObject({ ok: false, code: "address-in-use" });
     if (second.ok) throw new Error("expected a refusal");
-    expect(second.message).toContain("test");
+    expect(second.message).not.toContain("test");
   });
 
   it("is a join error the client does not retry", () => {
@@ -41,10 +41,10 @@ describe("RoomStore", () => {
     expect(again).toMatchObject({ ok: true, takeover: { evictedId: "a" } });
   });
 
-  it("says the name is taken, not the device, when the name is the same from another browser", () => {
+  it("reports the strict IP policy first even for duplicate names", () => {
     const store = new RoomStore();
     store.join("ABC123", "a", "test", "pid-1", { device: DEVICE });
-    expect(store.join("ABC123", "b", "test", "pid-2", { device: DEVICE })).toMatchObject({ ok: false, code: "nick-taken" });
+    expect(store.join("ABC123", "b", "test", "pid-2", { device: DEVICE })).toMatchObject({ ok: false, code: "address-in-use" });
   });
 
   it("lets the device in again once its first seat has gone", () => {
@@ -74,6 +74,12 @@ describe("one name, one person", () => {
     store.join("ABC123", "a", "Ana", "pid-1");
     const second = store.join("ABC123", "b", "Ana", "pid-2");
     expect(second).toMatchObject({ ok: false, code: "nick-taken", message: "someone in that room already uses that name" });
+  });
+
+  it("does not evict a profile when a legacy client omits its id", () => {
+    const store = new RoomStore();
+    store.join("ABC123", "a", "Ana", "pid-1");
+    expect(store.join("ABC123", "b", "Ana")).toMatchObject({ ok: false, code: "nick-taken" });
   });
 
   it("counts a name the same in any case", () => {

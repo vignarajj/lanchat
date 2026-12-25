@@ -1,3 +1,4 @@
+import type { DeviceIdentity } from "./device-identity.ts";
 // Durable direct messaging (plan §9 Phase 2).
 //
 // Contract implemented here:
@@ -76,6 +77,7 @@ export interface MessengerEvents {
 
 export interface MessengerOptions {
   storage: ChatStorage;
+  identity?: DeviceIdentity;
   profile: Profile;
   room: string;
   transport: MessageTransport;
@@ -110,6 +112,7 @@ const TIMEOUT_MAX = 2 ** 31 - 1;
 
 export class Messenger {
   readonly storage: ChatStorage;
+  private readonly identity?: DeviceIdentity;
   profile: Profile;
   room: string;
   private readonly transport: MessageTransport;
@@ -140,6 +143,7 @@ export class Messenger {
 
   constructor(options: MessengerOptions) {
     this.storage = options.storage;
+    this.identity = options.identity;
     this.profile = options.profile;
     this.room = options.room;
     this.transport = options.transport;
@@ -159,6 +163,9 @@ export class Messenger {
       // again (same id) when the person is next connected, never shown as
       // delivered without an ack.
       for (const message of messages) {
+        if (this.identity && message.direction === "out" && message.senderId === this.profile.id &&
+            !message.expired && message.state !== "delivered" && message.state !== "failed")
+          message.proof = await this.identity.signMessage("msg", this.room, message);
         if (message.direction === "out" && (message.state === "pending" || message.state === "sent")) {
           message.state = "queued";
           message.error = undefined;
@@ -411,6 +418,8 @@ export class Messenger {
     this.emitChange();
 
     try {
+      if (this.identity) message.proof = await this.identity.signMessage("msg", this.room, message);
+      if (generation !== this.globalGeneration + this.generation(conversationId)) return message;
       await this.storage.saveOutgoing(message, updatedConversation);
     } catch (error) {
       message.state = "failed";
@@ -469,6 +478,7 @@ export class Messenger {
       ts: message.ts,
       seq: message.seq,
       text: message.app?.t === "react" ? reactionText(message.app.e) : message.text,
+      ...(message.proof ? { proof: message.proof } : {}),
       ...(message.sticker ? { sticker: message.sticker } : {}),
       ...(message.link ? { link: message.link } : {}),
       ...(message.rich ? { rich: message.rich } : {}),
@@ -617,6 +627,7 @@ export class Messenger {
     this.persisting.add(message.id);
     this.emitChange();
     try {
+      if (this.identity) message.proof = await this.identity.signMessage("msg", this.room, message);
       await this.storage.patchMessage(message.id, { state: "queued", error: undefined, ts: message.ts });
     } catch (error) {
       message.state = "failed";
@@ -715,6 +726,7 @@ export class Messenger {
       return;
     }
     if (frame.kind === "hello") {
+      if (this.identity && frame.sender !== peerId) return;
       this.handleHello(peerId, frame);
       return;
     }
@@ -805,6 +817,13 @@ export class Messenger {
   }
 
   private async handleMessage(peer: RemotePeer, frame: MessageFrame): Promise<void> {
+    if (this.identity) {
+      if (!await this.identity.accepts(frame).catch(() => false)) {
+        this.events.onNotice?.("Blocked a message with an unknown or invalid signature.");
+        return;
+      }
+      if (this.disposed || this.peers.get(peer.peerId)?.profileId !== peer.profileId) return;
+    }
     const conversationId = frame.conversationId;
     const list = this.messages.get(conversationId) ?? [];
     const duplicate = list.find((m) => m.id === frame.id);
@@ -858,6 +877,7 @@ export class Messenger {
       text: frame.app?.t === "react" ? reactionText(frame.app.e) : frame.text,
       state: "delivered",
       ackedAt: now,
+      ...(frame.proof ? { proof: frame.proof } : {}),
       ...(frame.sticker ? { sticker: frame.sticker } : {}),
       ...(frame.link ? { link: frame.link } : {}),
       ...(frame.rich ? { rich: frame.rich } : {}),
@@ -940,6 +960,7 @@ export class Messenger {
       ackedAt: now,
       timer,
       timerVersion: version,
+      ...(frame.proof ? { proof: frame.proof } : {}),
     };
     try {
       await this.storage.saveIncoming(message, conversation);

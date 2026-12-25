@@ -67,7 +67,7 @@ documented separately in `payload-events.md`.
 | closed | sender is not in a room | error only |
 | room-locked | the room is locked and this profile has never been in it | join rejected |
 | nick-taken (join) | the name (any case) is used by someone live in the room, from another `pid` | join rejected; client must stop and retry manually. Also a `request-join` error, below. Added in 0.10.3 |
-| address-in-use | one user per device is on, and another person is already in the room from this address under another name and browser profile (the same profile, or the same name, takes the seat over instead) | join rejected; client must stop and retry manually. Added in 0.10.3; protocol version unchanged |
+| address-in-use | Optional one-profile-per-IP limit reached. Takes precedence over a name collision. | Stop retrying and explain the server policy. |
 | passcode-required | the room has a passcode and the join carried none | join rejected |
 | passcode-wrong | the passcode does not match | join rejected; counts towards the limit |
 | passcode-locked-out | 5 wrong passcodes from this address in 60 s | join rejected until the window passes |

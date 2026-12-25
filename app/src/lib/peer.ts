@@ -284,6 +284,16 @@ export class PeerPair {
     }
   }
 
+  /** Bind proof of possession to this specific DTLS association and both connection attempts. */
+  identityBinding(outgoing: boolean): string {
+    const fingerprint = (sdp?: string) => /^a=fingerprint:sha-256 ([a-f0-9:]+)\r?$/im.exec(sdp ?? "")?.[1]?.toUpperCase();
+    const local = fingerprint(this.pc.localDescription?.sdp);
+    const remote = fingerprint(this.pc.remoteDescription?.sdp);
+    if (!local || !remote || !this.remote) throw new Error("Missing WebRTC identity binding");
+    const ends = [[this.instance, local], [this.remote, remote]];
+    return JSON.stringify(outgoing ? ends : ends.reverse());
+  }
+
   get dataChannel(): RTCDataChannel | null {
     return this.dc;
   }

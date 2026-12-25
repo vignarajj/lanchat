@@ -412,7 +412,8 @@ describe("FileTransferManager", () => {
   }, 20_000);
 
   it("withholds completion when the receiver cannot persist the blob", async () => {
-    const h = fileHarness();
+    // This test injects a storage failure. Keep the network timer outside the assertion window.
+    const h = fileHarness({ stallMs: 5_000 });
     h.sb.failNextMatching("putFile", (file: FileRecord) => file.state === "complete");
     const bytes = pattern(5000);
     const record = await h.a.sendFile(h.convA, "pB", new TestFile("quota.bin", bytes));

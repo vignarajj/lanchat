@@ -2,6 +2,7 @@
   import { eraseNotes, kindOf, newNote, saveNote } from "./lib/notes-db.ts";
   import { byListOrder, PINS_MAX } from "./lib/pins.ts";
   import type { AppPayload } from "./lib/app-message.ts";
+  import Backdrop from "./lib/Backdrop.svelte";
   import { applyAppearance, loadAppearance } from "./lib/appearance.ts";
   import { onMount, tick, untrack } from "svelte";
   import {
@@ -23,6 +24,7 @@
   import type { LinkCard, Sticker } from "./lib/wire.ts";
   import { fetchLinkCard } from "./lib/links.ts";
   import { loadTheme, saveTheme, applyTheme, type ThemePref } from "./lib/theme.ts";
+  import type { DeviceInfo } from "./lib/device-identity.ts";
   import { profileSaved } from "./lib/profile.ts";
   import { downloadBlob, downloadJSON } from "./lib/data-controls.ts";
   import { makeReport, reportName } from "./lib/diagnostics.ts";
@@ -96,6 +98,23 @@
   let statuses = $state<StatusRecord[]>([]);
   let messages = $state<MessageRecord[]>([]);
   let files = $state<FileRecord[]>([]);
+  let deviceInfo = $state<Record<string, DeviceInfo>>({});
+  let identityProblems = $state<Record<string, string>>({});
+  async function compareDevice(id: string, code: string) {
+    try {
+      await session.confirmDevice(id, code);
+    } catch { notice = "Could not save verification. Compare the codes again."; }
+  }
+
+  function resetDevice(id: string) {
+    confirm = {
+      title: "Remove the verified badge?",
+      body: "This device will still be recognized. You can compare codes again in People.",
+      label: "Remove verification",
+      action: async () => session.forgetDevice(id),
+    };
+  }
+
   let profiles = $state<Record<string, RemotePeer>>({});
   let online = $state(false);
   /** Direct conversations whose person is connected, for the list's dots. */
@@ -485,6 +504,8 @@
       if (remote) nextProfiles[peer.id] = remote;
     }
     profiles = nextProfiles;
+    identityProblems = Object.fromEntries(session.identityProblems);
+    deviceInfo = session.identity?.contacts() ?? {};
     notePeople();
     statuses = session.statusManager?.list(session.room) ?? [];
     if (statusViewer && !statuses.some((s) => s.authorId === statusViewer)) statusViewer = null;
@@ -1122,7 +1143,8 @@
   </div>
 {/snippet}
 
-<div class="lan-app flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
+<div class="lan-app isolate flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
+  <Backdrop quiet={!!view.self} />
   {#if !view.self && resuming}
     <div class="grid flex-1 place-items-center p-6 text-center">
       <div class="flex flex-col items-center gap-3" role="status">
@@ -1379,6 +1401,7 @@
                     {jumpTo}
                     onjumped={() => (jumpTo = null)}
                     {messages}
+                    {deviceInfo}
                     {files}
                     group={activeGroup}
                     selfProfileId={session.profile.id}
@@ -1506,6 +1529,10 @@
                 stuckLinks={view.stuckLinks}
                 onretrylinks={() => session.resumeConnections()}
                 {profiles}
+                {deviceInfo}
+                {identityProblems}
+                onverify={compareDevice}
+                onresetdevice={resetDevice}
                 {offline}
                 onmessageoffline={messageOffline}
                 {copied}

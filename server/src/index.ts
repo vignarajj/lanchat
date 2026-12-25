@@ -296,6 +296,8 @@ export interface ServerOptions {
   maxConnectionsPerIp?: number;
   /** LAN addresses reported to the invite dialog; tests inject fixed ones. */
   lanAddresses?: () => string[];
+  /** Serve only this DNS name when using operator-managed TLS. */
+  joinHost?: string;
   /** Link previews (POST /link-preview). Absent means switched off. */
   linkPreviewer?: LinkPreviewer;
   /**
@@ -307,7 +309,7 @@ export interface ServerOptions {
   admin?: AdminHttpOptions;
   /**
    * One device, one user: a second person from an address that is already in the room is refused with
-   * `address-in-use`. The shipped server turns this on (ONE_USER_PER_IP=off turns it off); the library
+   * `address-in-use`. Set ONE_USER_PER_IP=on to opt in. The library
    * default is off, because tests put many people on one address.
    */
   onePerDevice?: boolean;
@@ -329,11 +331,25 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
   return new Promise((resolve, reject) => {
     const staticHandler = options.staticHandler ?? serveStatic();
     let trustCert = options.trustCert ?? options.cert;
+    const hostMatches = (req: IncomingMessage): boolean => {
+      if (!options.joinHost) return true;
+      const port = req.socket.localPort;
+      const host = req.headers.host?.toLowerCase();
+      return host === options.joinHost + ":" + port || (port === 443 && host === options.joinHost);
+    };
     const httpsServer = createHttps({
       key: options.key,
       cert: options.cert,
     }, (req, res) => {
+      if (!hostMatches(req)) {
+        res.writeHead(421, SECURITY_HEADERS).end("Use the configured LAN Chat hostname.");
+        return;
+      }
       if (isCertificateRequest(req)) {
+        if (options.joinHost) {
+          res.writeHead(404, SECURITY_HEADERS).end("No local certificate installation.");
+          return;
+        }
         sendCertificate(res, trustCert);
         return;
       }
@@ -352,7 +368,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           "content-type": "application/json",
           "cache-control": "no-store",
         });
-        res.end(JSON.stringify({ addresses: (options.lanAddresses ?? hostLanAddresses)() }));
+        res.end(JSON.stringify({ addresses: options.joinHost ? [options.joinHost] : (options.lanAddresses ?? hostLanAddresses)() }));
         return;
       }
       if (isAdminRequest(req)) {
@@ -365,6 +381,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         }
         void handleAdmin(req, res, {
           ...options.admin,
+          managedTls: !!options.joinHost,
           originAllowed,
           headers: SECURITY_HEADERS,
           rooms: store,
@@ -516,7 +533,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
     };
 
     wss.on("connection", (socket: WebSocket, req: IncomingMessage) => {
-      if (!originAllowed(req)) {
+      if (!hostMatches(req) || !originAllowed(req)) {
         socket.close(1008, "origin not allowed");
         return;
       }

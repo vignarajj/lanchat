@@ -18,6 +18,7 @@ import {
 } from "./peer.ts";
 import { PROTOCOL_VERSION, ROOM_NAME_MAX, validFileLimit, validRoomName, type PeerInfo } from "@protocol";
 import { cleanText } from "./rooms-wire.ts";
+import { DeviceIdentity } from "./device-identity.ts";
 import { openLanChatDB, type OpenDbOptions } from "./db.ts";
 import { IdbChatStorage } from "./idb-storage.ts";
 import type {
@@ -115,6 +116,9 @@ export class LanChatSession {
   readonly signaling: SignalingClient;
   profile: Profile;
   storage: ChatStorage | null;
+  identity?: DeviceIdentity;
+  readonly identityProblems = new Map<string, string>();
+  private readonly authenticated = new WeakSet<PeerPair>();
   messenger: Messenger | null = null;
   files: FileTransferManager | null = null;
   groupManager: GroupManager | null = null;
@@ -225,6 +229,7 @@ export class LanChatSession {
             this.emit();
           },
         });
+        this.identity = await DeviceIdentity.open(db);
         this.storage = new IdbChatStorage(db);
         if (this.storageWarning) {
           this.storageWarning = "";
@@ -385,16 +390,17 @@ export class LanChatSession {
   }
 
   private startRoom(room: string): void {
-    if (this.messenger && this.room === room) return;
+    if (this.messenger && this.messenger.room === room) return;
     this.messenger?.dispose();
     this.files?.dispose();
     if (!this.storage) return;
     this.messenger = new Messenger({
+      identity: this.identity,
       storage: this.storage,
       profile: this.profile,
       room,
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         isAway: (peerId) => this.departures.has(peerId),
       },
@@ -429,7 +435,7 @@ export class LanChatSession {
       profile: this.profile,
       room,
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         bufferedAmount: (peerId) => this.pairs.get(peerId)?.dataChannel?.bufferedAmount ?? 0,
         waitForDrain: (peerId, highWater) => this.waitForDrain(peerId, highWater),
@@ -463,12 +469,13 @@ export class LanChatSession {
       },
     });
     this.groupManager = new GroupManager({
+      identity: this.identity,
       storage: this.storage,
       profile: this.profile,
       room,
       now: () => this.signaling.serverNow(),
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         peerIdForProfile: (profileId) => this.peerIdForProfile(profileId),
         peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
@@ -491,7 +498,7 @@ export class LanChatSession {
       profile: this.profile,
       room,
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         bufferedAmount: (peerId) => this.pairs.get(peerId)?.dataChannel?.bufferedAmount ?? 0,
         waitForDrain: (peerId, highWater) => this.waitForDrain(peerId, highWater),
@@ -516,7 +523,7 @@ export class LanChatSession {
       profile: this.profile,
       room,
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         bufferedAmount: (peerId) => this.pairs.get(peerId)?.dataChannel?.bufferedAmount ?? 0,
         waitForDrain: (peerId, highWater) => this.waitForDrain(peerId, highWater),
@@ -551,7 +558,7 @@ export class LanChatSession {
       room,
       profileId: this.profile.id,
       transport: {
-        isOpen: (peerId) => this.pairs.get(peerId)?.channelState === "open",
+        isOpen: (peerId) => this.linkReady(peerId),
         send: (peerId, data) => this.sendOnChannel(peerId, data),
         peers: () => this.peers.filter((p) => p.id !== this.self?.id).map((p) => p.id),
         peerProfileId: (peerId) => this.messenger?.getPeer(peerId)?.profileId,
@@ -696,8 +703,15 @@ export class LanChatSession {
     return undefined;
   }
 
+  private linkReady(peerId: string): boolean {
+    const pair = this.pairs.get(peerId);
+    return pair?.channelState === "open" && (!this.identity || this.authenticated.has(pair));
+  }
+
   private sendOnChannel(peerId: string, data: string | ArrayBuffer): boolean {
-    const channel = this.pairs.get(peerId)?.dataChannel;
+    const pair = this.pairs.get(peerId);
+    if (!pair || (this.identity && !this.authenticated.has(pair))) return false;
+    const channel = pair.dataChannel;
     if (!channel || channel.readyState !== "open") return false;
     try {
       if (typeof data === "string") channel.send(data);
@@ -859,10 +873,48 @@ export class LanChatSession {
     if (changed) this.emit();
   }
 
+  async forgetDevice(id: string): Promise<void> {
+    await this.identity?.forget(id);
+    this.emit();
+  }
+
+  async confirmDevice(id: string, code: string): Promise<void> {
+    const changed = await this.identity?.confirm(id, code);
+    if (!changed) {
+      this.emit();
+      return;
+    }
+    this.identityProblems.delete(id);
+    const pair = this.pairs.get(id);
+    if (pair) this.dropPair(id, pair);
+    if (this.self && this.rosterKeys.has(id)) this.createPair(id, true);
+    this.emit();
+  }
+
   /** Build, wire and register a pair for one room peer. */
   private createPair(peerId: string, offer: boolean): PeerPair {
     if (!this.self) throw new Error("not in a room");
     this.clearRestartTimer(peerId);
+    const identity = this.identity;
+    const me = this.profile.id;
+    const room = this.room;
+    let sent: Promise<void> | undefined;
+    let checking: Promise<void> | undefined;
+    const failed = (err: unknown) => {
+      if (this.pairs.get(peerId) !== pair) return;
+      const problem = err instanceof Error && err.message === "Device key changed"
+        ? "Device key changed. Verify the change with this person before trusting a new key."
+        : "Could not verify this connection. Both people should reload the latest app.";
+      this.identityProblems.set(peerId, problem);
+      this.notice(problem);
+      this.emit();
+    };
+    const introduce = async () => {
+      if (!identity) return;
+      const proof = await identity.introduction(room, me, peerId, pair.identityBinding(true));
+      if (this.pairs.get(peerId) === pair && pair.dataChannel?.readyState === "open")
+        pair.dataChannel.send(proof);
+    };
     const pair: PeerPair = new PeerPair(
       {
         relay: (to, kind, payload) => {
@@ -905,11 +957,35 @@ export class LanChatSession {
           this.restartAttempts.delete(id);
           this.clearStuck(id);
           channel.bufferedAmountLowThreshold = 256 * 1024;
-          this.messenger?.announce(id);
-          this.moveReceiver?.handlePeerOpen(id);
+          if (identity) {
+            sent ??= introduce();
+            void sent.catch(failed);
+          } else {
+            this.messenger?.announce(id);
+            this.moveReceiver?.handlePeerOpen(id);
+          }
         },
-        onData: (id, data) => {
+        onData: async (id, data) => {
           if (this.pairs.get(id) !== pair) return;
+          if (identity && !this.authenticated.has(pair)) {
+            if (!checking) {
+              checking = (async () => {
+                if (typeof data !== "string") throw new Error("Missing device proof");
+                sent ??= introduce();
+                await sent;
+                await identity.authenticate(data, room, id, me, pair.identityBinding(false));
+                if (this.pairs.get(id) !== pair || pair.dataChannel?.readyState !== "open") return;
+                this.authenticated.add(pair);
+                this.identityProblems.delete(id);
+                this.emit();
+                this.messenger?.announce(id);
+                this.moveReceiver?.handlePeerOpen(id);
+              })().catch(failed);
+              return;
+            }
+            await checking;
+            if (!this.authenticated.has(pair) || this.pairs.get(id) !== pair) return;
+          }
           // History-move frames are for this device's move only; nobody else
           // needs to see them.
           if (typeof data === "string" && isMoveFrame(data)) {
@@ -1116,6 +1192,7 @@ export class LanChatSession {
       pair.dispose();
     }
     this.pairs.clear();
+    this.identityProblems.clear();
     for (const id of [...this.departures.keys()]) this.clearDeparture(id);
     for (const id of [...this.restartTimers.keys()]) this.clearRestart(id);
     this.restartAttempts.clear();
@@ -1256,7 +1333,7 @@ export class LanChatSession {
 
   isProfileOnline(profileId: string): boolean {
     const peerId = this.peerIdForProfile(profileId);
-    return peerId !== undefined && this.pairs.get(peerId)?.channelState === "open";
+    return peerId !== undefined && this.linkReady(peerId);
   }
 
   /** For the problem report: how the links and messages stand, as numbers and states only. */
@@ -1376,7 +1453,7 @@ export class LanChatSession {
     });
     // Peers already connected get asked straight away.
     for (const [peerId, pair] of this.pairs) {
-      if (pair.channelState === "open") this.moveReceiver.handlePeerOpen(peerId);
+      if (this.linkReady(peerId)) this.moveReceiver.handlePeerOpen(peerId);
     }
     this.emit();
   }

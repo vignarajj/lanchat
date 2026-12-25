@@ -26,11 +26,13 @@ it("previews custom colours, spacing and size, then restores defaults", () => {
   button("18 px").click();
   document.querySelectorAll("input[type=checkbox]").forEach((box) => box.click());
   flushSync();
-  expect(loadAppearance()).toEqual({ palette: "Lagoon", primary: "#ffffdd", size: 18, previews: false, compact: true });
+  expect(loadAppearance()).toEqual({ palette: "Lagoon", primary: "#ffffdd", size: 18, previews: false, compact: true, motion: false });
   expect(document.documentElement.style.getPropertyValue("--primary-ink")).toBe("#000000");
+  expect(document.documentElement.dataset.motion).toBe("off");
   button("Reset workspace").click();
   flushSync();
   expect(loadAppearance()).toEqual(defaults);
+  expect(document.documentElement.dataset.motion).toBe("on");
 });
 
 it("accepts pasted hex colours and leaves the last valid choice intact while editing", () => {

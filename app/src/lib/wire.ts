@@ -197,6 +197,7 @@ export function parseLinkCard(value: unknown): LinkCard | null {
 
 export interface MessageFrame extends EnvelopeBase {
   kind: "msg";
+  proof?: { key: string; signature: string };
   seq: number;
   text: string;
   sticker?: Sticker;
@@ -332,6 +333,7 @@ export interface GroupInfoFrame extends GroupFrameBase {
 
 export interface GroupMessageFrame extends GroupFrameBase {
   kind: "group-msg";
+  proof?: { key: string; signature: string };
   seq: number;
   relaySeq: number;
   text: string;

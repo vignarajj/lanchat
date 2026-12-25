@@ -14,11 +14,12 @@ export interface Appearance {
   primary: string;
   compact: boolean;
   previews: boolean;
+  motion: boolean;
   size: 14 | 16 | 18;
 }
 
 export const defaults: Appearance = {
-  palette: palettes[0].name, primary: palettes[0].primary, compact: false, previews: true, size: 16,
+  palette: palettes[0].name, primary: palettes[0].primary, compact: false, previews: true, motion: true, size: 16,
 };
 
 export function cleanAppearance(value: unknown): Appearance {
@@ -29,6 +30,7 @@ export function cleanAppearance(value: unknown): Appearance {
     primary: typeof raw.primary === "string" && /^#[a-f0-9]{6}$/i.test(raw.primary) ? raw.primary.toLowerCase() : preset.primary,
     compact: raw.compact === true,
     previews: raw.previews !== false,
+    motion: raw.motion !== false,
     size: raw.size === 14 || raw.size === 18 ? raw.size : 16,
   };
 }
@@ -61,6 +63,7 @@ export function applyAppearance(value: Appearance): void {
   style.setProperty("--primary", settings.primary);
   style.setProperty("--primary-ink", buttonInk(settings.primary));
   style.setProperty("--message-size", settings.size + "px");
+  root.dataset.motion = settings.motion ? "on" : "off";
   root.dataset.density = settings.compact ? "compact" : "comfortable";
   root.dataset.previews = settings.previews ? "show" : "hide";
 }

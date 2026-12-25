@@ -14,7 +14,7 @@ import { AiOriginsError, parseAiOrigins } from "./src/ai-origins.ts";
 import { AdminAuth } from "./src/admin.ts";
 import { runAdminCli, writePidFile } from "./src/admin-cli.ts";
 import { AdminStore, AdminStoreError } from "./src/admin-store.ts";
-import { certificateStatus, certificateWarnings, joinAddresses, type CertificateStatus, type JoinAddress } from "./src/certificate.ts";
+import { joinHostname, checkHostnameCertificate, certificateStatus, certificateWarnings, joinAddresses, type CertificateStatus, type JoinAddress } from "./src/certificate.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root =
@@ -29,6 +29,7 @@ if (process.argv[2] === "admin") {
 }
 
 const port = Number(process.env.PORT ?? 8443);
+const joinHost = joinHostname(process.env.LANCHAT_HOSTNAME);
 const certDir = process.env.CERT_DIR ?? path.join(root, "certs");
 const staticDir = process.env.STATIC_DIR ?? path.join(root, "app", "dist");
 const version = process.env.LANCHAT_VERSION ?? "0.13.0";
@@ -53,6 +54,7 @@ const readCertificates = () => {
   const cert = readFileSync(certFiles[1]!);
   // With a local authority (scripts/gen-certs.sh), devices are given the authority's certificate, so a
   // renewed server certificate needs nothing done on them.
+  if (joinHost) checkHostnameCertificate(cert, joinHost);
   let trust: Buffer | undefined;
   try {
     trust = readFileSync(certFiles[2]!);
@@ -68,7 +70,7 @@ let loadedStamp = certStamp();
 // How the certificate stands, against the addresses this computer has now. Recomputed when asked, not
 // stored, so the day count is never stale.
 let currentCert = cert;
-const lanNow = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal && !isLinkLocal(i.address)).map((i) => i!.address);
+const lanNow = () => joinHost ? [joinHost] : Object.values(networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal && !isLinkLocal(i.address)).map((i) => i!.address);
 const addresses = (): JoinAddress[] => {
   try {
     return joinAddresses(currentCert, lanNow(), running.port);
@@ -86,8 +88,8 @@ const certificate = (): CertificateStatus | undefined => {
 
 const linkPreviews = process.env.LINK_PREVIEWS?.toLowerCase() === "on";
 const roomDiscovery = (process.env.ROOM_DISCOVERY ?? "on").toLowerCase() !== "off";
-// One device, one user: a second person joining from an address already in the room is refused.
-const onePerDevice = (process.env.ONE_USER_PER_IP ?? "on").toLowerCase() !== "off";
+// An IP can represent many people behind NAT. Restrict it only by explicit operator choice.
+const onePerDevice = process.env.ONE_USER_PER_IP?.toLowerCase() === "on";
 // Open signaling sockets allowed per address. The default suits a LAN; one machine running many
 // test browsers needs more.
 const maxSocketsPerIp = Number(process.env.MAX_SOCKETS_PER_IP) || 0;
@@ -127,6 +129,7 @@ const running = await startServer(store, {
   cert,
   ...(trust ? { trustCert: trust } : {}),
   port,
+  ...(joinHost ? { joinHost } : {}),
   linkPreviewer: new LinkPreviewer({ enabled: linkPreviews }),
   roomDiscovery,
   onePerDevice,
@@ -158,33 +161,30 @@ const running = await startServer(store, {
   },
 });
 
-const lanAddresses = Object.values(networkInterfaces())
-  .flat()
-  .filter((iface) => iface && iface.family === "IPv4" && !iface.internal && !isLinkLocal(iface.address))
-  .map((iface) => iface?.address);
+const appHost = joinHost ?? "localhost";
 
 console.log(`[lanchat] v${version} protocol v${PROTOCOL_VERSION}`);
-console.log(`[lanchat] app + signaling on https://localhost:${running.port}`);
+console.log(`[lanchat] app + signaling on https://${appHost}:${running.port}`);
 console.log(`[lanchat] link previews ${linkPreviews ? "on (set LINK_PREVIEWS=off to stop all outbound requests)" : "off"}`);
 console.log(`[lanchat] nearby rooms ${roomDiscovery ? "on (the admin opts each room in; set ROOM_DISCOVERY=off to disable)" : "off"}`);
-console.log(`[lanchat] one user per device ${onePerDevice ? "on (a second name from the same address is refused; set ONE_USER_PER_IP=off to allow it)" : "off"}`);
+console.log(`[lanchat] one user per IP ${onePerDevice ? "on (a second name from the same address is refused; set ONE_USER_PER_IP=off to allow it)" : "off"}`);
 console.log(
   `[lanchat] AI assist ${aiOrigins.length > 0 ? `allowed for ${aiOrigins.join(", ")}` : "off (set AI_ORIGINS to allow a model origin; see OPERATOR_RUNBOOK)"}`,
 );
-for (const address of lanAddresses) {
+for (const address of lanNow()) {
   console.log(`[lanchat] on the LAN: https://${address}:${running.port}`);
 }
 
 console.log(
   auth.isSetUp
     ? `[lanchat] admin passcode set; settings in ${dataDir}`
-    : `[lanchat] no admin passcode yet: open https://localhost:${running.port}/admin on this computer`,
+    : `[lanchat] no admin passcode yet: open https://${appHost}:${running.port}/admin on this computer`,
 );
 
 const warnAboutCertificate = (): void => {
   const status = certificate();
   if (!status) return console.warn("[lanchat] the certificate could not be read");
-  for (const line of certificateWarnings(status)) console.warn(`[lanchat] ${line}`);
+  for (const line of certificateWarnings(status, !!joinHost)) console.warn(`[lanchat] ${line}`);
 };
 warnAboutCertificate();
 

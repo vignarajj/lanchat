@@ -18,6 +18,7 @@ const BODY_MAX = 100_000;
 
 export interface AdminHttpOptions {
   auth: AdminAuth;
+  managedTls?: boolean;
   /** Is this request from the server computer itself? */
   isLocal?: (req: IncomingMessage) => boolean;
   /** One line per sign-in problem; never the passcode. */
@@ -182,7 +183,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
 
     if (req.method === "GET") {
       if (path === CONFIG_PATH) {
-        return reply(200, { admin: true, setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding, maxFileBytes: ctx.auth.maxFileBytes });
+        return reply(200, { admin: true, ...(ctx.managedTls ? { managedTls: true } : {}), setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding, maxFileBytes: ctx.auth.maxFileBytes });
       }
       if (path === "/admin/session" || path === ROOMS_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");

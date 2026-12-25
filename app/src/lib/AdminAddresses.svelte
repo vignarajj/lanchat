@@ -4,6 +4,7 @@
   // Read-only: renewing the certificate is not something a web page can start. The service renews it
   // by itself (scripts/run-server.sh checks daily); by hand it is a command on the server computer.
   import { joinAddressNotes, joinAddressRows, type JoinAddressReport } from "./admin-certificate.ts";
+  import { admin } from "./admin.svelte.ts";
   import { qrPath } from "./invite.ts";
   import Icon from "./Icon.svelte";
 
@@ -36,7 +37,7 @@
             <span class="min-w-[15rem] flex-1">
               <span class="block break-all font-mono text-sm font-semibold select-all">{row.url}</span>
               <span class="mt-0.5 flex items-center gap-1 text-xs {row.covered ? 'text-good' : 'text-warn'}">
-                <Icon name={row.covered ? "check" : "alert"} size={13} /> {row.status}
+                <Icon name={row.covered ? "check" : "alert"} size={13} /> {admin.config?.managedTls && row.covered ? "Certificate names this host" : row.status}
               </span>
             </span>
             <button type="button" class="btn btn-ghost btn-sm" onclick={() => copy(row.url)}>
@@ -64,6 +65,10 @@
     <p class="flex items-start gap-2 text-xs {rows.length === 0 ? 'text-warn' : 'text-ink-dim'}"><Icon name="alert" size={14} class="mt-px shrink-0" /> {note}</p>
   {/each}
   <p class="text-xs text-ink-dim">
+    {#if admin.config?.managedTls}
+      Share this hostname on the local network. If the browser warns, stop and check DNS and the certificate chain with the operator.
+    {:else}
     Give this computer a fixed address in your router (a DHCP reservation) so these stay the same. Run as a service, it checks its certificate every day and renews it by itself; devices need nothing.
+    {/if}
   </p>
 </section>

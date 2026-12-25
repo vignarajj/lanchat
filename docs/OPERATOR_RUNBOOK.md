@@ -49,7 +49,8 @@ Environment overrides:
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `off` | Set `on` to allow explicit preview requests. On v0.13.0 set `off` explicitly. |
 | `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
-| `ONE_USER_PER_IP` | `on` | One device, one user: a second person joining a room from an address already in it, under another name and browser profile, is refused ("This computer or phone is already in this room under another name"). The same browser, or the same name, takes its seat over as before. `off` allows several people from one address, for a shared computer or for testing. Everything this computer reaches itself by counts as one device, and two phones behind one shared address look like one |
+| `LANCHAT_HOSTNAME` | unset | [Trusted hostname](INSTALL.md#trusted-hostname) for the updated source. Use a DNS name without scheme or port. Supply the full chain and key in a separate `CERT_DIR`. Use the issuer for renewal. |
+| `ONE_USER_PER_IP` | `off` | Set to `on` to restrict each IP to one profile per room. Shared addresses can represent multiple people. The same profile can reconnect. |
 | `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. The admin must opt each room in even when it is on |
 
 Health check (no message content, room codes or tokens):
@@ -184,8 +185,7 @@ file is damaged the server says so and does not start: restore it, or reset.
    with no passcode and no rooms.
 5. Start `node server.mjs`; confirm `/health` reports the expected version and
    protocol.
-6. Open the app, confirm history is readable, then rejoin rooms. Tabs left
-   open on the old version are told to reload.
+6. Close old tabs on every device, then open the same URL. Allow time for the encrypted history migration. Check old messages and drafts, then compare device codes in People. Old clients cannot complete the new handshake. Store any JSON exports privately.
 
 **Upgrading from 0.8:** rooms were not saved before, so none are carried over.
 Set the admin passcode, then add each room again with **the code people already
@@ -193,9 +193,7 @@ use** (Admin → Rooms → Add), and their recent rooms keep working.
 
 Rollback:
 
-- Restore the previous bundle **and** its matching protocol/schema together.
-- Never downgrade to a build that cannot read the current IndexedDB schema
-  (v6 from 0.5; 0.4.0 used v4). If no compatible rollback exists, use a forward fix.
+- IndexedDB v7 cannot be opened by v6 clients. Keep the upgraded browser bundle. For a compatible v0.13.0 signaling rollback only, set `STATIC_DIR` to the absolute path of the upgraded `app/dist` directory and set `LINK_PREVIEWS=off ONE_USER_PER_IP=off`. Verify compatibility before deploying. Otherwise use a forward fix. Never clear site data to roll back.
 - Going back from 0.10 to 0.9: no schema change (the database stays at version
   6). Groups of more than five people do not work there. Groups made under 0.10 have no host, so 0.9 shows them as hosted by
   whoever made them and unavailable while that person is away; messages sent

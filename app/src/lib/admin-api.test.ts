@@ -30,6 +30,8 @@ describe("admin api", () => {
   });
 
   it("reads the server's settings, and nothing from anything else", () => {
+    expect(parseConfig({ admin: true, managedTls: true })?.managedTls).toBe(true);
+    expect(parseConfig({ admin: true, managedTls: "yes" })?.managedTls).toBeUndefined();
     expect(parseConfig({ admin: false })).toEqual({ admin: false, setUp: false, canSetUp: false });
     expect(parseConfig({ admin: true, setUp: true, canSetUp: "yes" })).toEqual({ admin: true, setUp: true, canSetUp: false });
     expect(parseConfig("<!doctype html>")).toBeNull();

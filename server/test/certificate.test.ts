@@ -8,8 +8,10 @@ import path from "node:path";
 import { TLSSocket, connect as tlsConnect } from "node:tls";
 import { X509Certificate } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RENEW_WARNING_DAYS, certificateStatus, certificateWarnings, joinAddresses } from "../src/certificate.ts";
+import { checkHostnameCertificate, joinHostname, RENEW_WARNING_DAYS, certificateStatus, certificateWarnings, joinAddresses } from "../src/certificate.ts";
 import { CERT_PATH, startServer, type RunningServer } from "../src/index.ts";
+import { AdminAuth } from "../src/admin.ts";
+import { AdminStore } from "../src/admin-store.ts";
 import { RoomStore } from "../src/rooms.ts";
 
 let scratch: string;
@@ -24,6 +26,7 @@ function makeCert(name: string, days: number, san: string): void {
 
 beforeAll(() => {
   scratch = mkdtempSync(path.join(tmpdir(), "lanchat-cert-"));
+  makeCert("host", 10, "DNS:chat.example.com,DNS:*.team.example.com");
   makeCert("fine", 365, "DNS:localhost,IP:127.0.0.1,IP:192.168.1.20");
   makeCert("soon", 5, "DNS:localhost,IP:127.0.0.1");
   makeCert("fresh", 365, "DNS:localhost,IP:127.0.0.1");
@@ -31,6 +34,32 @@ beforeAll(() => {
 });
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+describe("managed hostname", () => {
+  it("only accepts a DNS name and keeps IP mode opt-in free", () => {
+    expect(joinHostname(undefined)).toBeUndefined();
+    expect(joinHostname("Chat.Example.com")).toBe("chat.example.com");
+    for (const name of ["", "localhost", "chat.local", "chat.localhost", "192.0.2.10", "127.1", "https://chat.example.com", "a.b:443", "a.b/c", "a..b", "a@b.c", "-a.b", "*.example.org"]) {
+      expect(() => joinHostname(name)).toThrow(/LANCHAT_HOSTNAME/);
+    }
+  });
+
+  it("requires a matching DNS SAN and valid dates, including on replacement", () => {
+    const leaf = file("host.pem");
+    const host = "chat.example.com";
+    checkHostnameCertificate(leaf, host);
+    checkHostnameCertificate(leaf, "chat.team.example.com");
+    expect(() => checkHostnameCertificate(leaf, "a.b.team.example.com")).toThrow(/cover/);
+    expect(() => checkHostnameCertificate(file("fine.pem"), host)).toThrow(/cover/);
+    expect(() => checkHostnameCertificate(leaf, host, 0)).toThrow(/validity/);
+    expect(() => checkHostnameCertificate(leaf, host, Date.now() + 11 * 86400000)).toThrow(/validity/);
+    expect(joinAddresses(leaf, [host], 8443)).toEqual([{ address: host, url: "https://chat.example.com:8443", covered: true }]);
+    const status = certificateStatus(leaf, [host]);
+    expect(status.coversAddresses).toBe(true);
+    expect(certificateWarnings(status, true).join(" ")).toContain("issuer");
+    expect(certificateWarnings(status, true).join(" ")).not.toContain("gen:certs");
+  });
+});
 
 describe("joinAddresses", () => {
   it("lists each address as people open it and says which the certificate names", () => {
@@ -82,6 +111,37 @@ describe("certificateStatus", () => {
 
   it("refuses something that is not a certificate", () => {
     expect(() => certificateStatus(Buffer.from("nope"), [])).toThrow();
+  });
+});
+
+describe("hostname HTTPS endpoints", () => {
+  it("serves the configured hostname and omits the local trust download", async () => {
+    const host = "chat.example.com";
+    const cert = file("host.pem");
+    const server = await startServer(new RoomStore(), {
+      key: file("host-key.pem"), cert, joinHost: host,
+      admin: { auth: new AdminAuth(AdminStore.memory()) },
+    });
+    const get = (url: string, authority = host) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = request({
+        hostname: "127.0.0.1", servername: host, port: server.port, path: url,
+        ca: cert, headers: { host: authority + ":" + server.port },
+      }, (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => resolve({ status: res.statusCode!, body }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    try {
+      expect(JSON.parse((await get("/config")).body).managedTls).toBe(true);
+      expect(JSON.parse((await get("/lan-addresses")).body).addresses).toEqual([host]);
+      expect((await get(CERT_PATH)).status).toBe(404);
+      expect((await get("/config", "another.example.com")).status).toBe(421);
+    } finally {
+      await server.stop();
+    }
   });
 });
 

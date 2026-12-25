@@ -14,9 +14,12 @@ await run("one-device", async () => {
   check("the first person is in the room", await ana.gets("Only you so far"));
 
   // Another browser profile on the same computer, under another name.
+  const other = await open("Ana");
+  await joinRoom(other, "DEV234");
+  check("strict policy never suggests a futile rename", await other.gets("one session per IP") && !(await other.can("Join as Ana 2")));
   const ben = await open("Ben");
   await joinRoom(ben, "DEV234");
-  check("a second name from the same address is refused, in plain words", await ben.gets("already in this room under another name"));
+  check("a second name from the same address is refused, in plain words", await ben.gets("one session per IP"));
   check("the first person is still alone in it", await ana.gets("Only you so far"));
   await ben.shot("refused");
 });

@@ -51,7 +51,7 @@ describe("IndexedDB schema", () => {
     const db = await openLanChatDB({ name: uniqueName() });
     openDbs.push(db);
     expect(db.version).toBe(DB_VERSION);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses", "stickers"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["contacts", "conversations", "files", "groups", "keys", "messages", "statuses", "stickers"]);
     const tx = db.transaction(["messages", "files"], "readonly");
     expect([...tx.objectStore("messages").indexNames].sort()).toEqual(["byConversation", "byConversationSeq", "byExpiry"]);
     expect([...tx.objectStore("files").indexNames].sort()).toEqual(["byConversation", "byExpiry"]);
@@ -75,7 +75,7 @@ describe("IndexedDB schema", () => {
     old.close();
     const db = await openLanChatDB({ name });
     openDbs.push(db);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(DB_VERSION);
     const storage = new IdbChatStorage(db);
     expect((await storage.getMessage("m1"))?.text).toBe("message 0");
     // Old records have no expiry and are never swept.
@@ -154,7 +154,7 @@ describe("IndexedDB schema", () => {
 
     const db = await openLanChatDB({ name });
     openDbs.push(db);
-    expect([...db.objectStoreNames].sort()).toEqual(["conversations", "files", "groups", "messages", "statuses", "stickers"]);
+    expect([...db.objectStoreNames].sort()).toEqual(["contacts", "conversations", "files", "groups", "keys", "messages", "statuses", "stickers"]);
     const storage = new IdbChatStorage(db);
     expect((await storage.getConversation("dm:a|b"))?.nick).toBe("Peer");
     expect((await storage.listMessages("dm:a|b")).map((m) => m.id)).toEqual(["m1"]);
@@ -323,5 +323,91 @@ describe("IndexedDB schema", () => {
     await storage.clearConversation(conv.id);
     await storage.patchMessage("m1", { state: "delivered" });
     expect(await storage.getMessage("m1")).toBeUndefined();
+  });
+});
+describe("local history protection", () => {
+  it("migrates multiple batches of v6 messages, groups and drafts and resumes safely", async () => {
+    const name = uniqueName();
+    const old = await openDB(name, 6, {
+      upgrade(db) {
+        for (const table of ["groups", "conversations", "messages"])
+          db.createObjectStore(table, { keyPath: "id" });
+      },
+    });
+    const c = { ...conversation("dm:me|peer"), draft: "old draft", lastPreview: "old preview" };
+    await old.put("conversations", c);
+    await old.put("groups", { ...c, id: "grp:demo", name: "Team" });
+    for (let i = 0; i < 67; i++) await old.put("messages", message(String(i), c.id, i));
+    old.close();
+    const db = await openLanChatDB({ name });
+    openDbs.push(db);
+    expect((await db.getAll("messages")).every(row => row.text === "" && row.sealed)).toBe(true);
+    expect((await db.get("groups", "grp:demo"))?.lastPreview).toBe("");
+    expect((await db.get("conversations", c.id))?.draft).toBe("");
+    const original = await db.get("messages", "2");
+    await db.delete("keys", "sealed");
+    db.close();
+    const again = await openLanChatDB({ name });
+    openDbs.push(again);
+    const storage = new IdbChatStorage(again);
+    expect((await storage.getMessage("66"))?.text).toBe("message 66");
+    expect(await again.get("messages", "2")).toEqual(original);
+    expect((await storage.getGroup("grp:demo"))?.lastPreview).toBe(c.lastPreview);
+    expect((await storage.getConversation(c.id))?.draft).toBe(c.draft);
+  });
+
+  it("seals messages, drafts and previews, then reads them after reopening", async () => {
+    const name = uniqueName();
+    const db = await openLanChatDB({ name });
+    openDbs.push(db);
+    const storage = new IdbChatStorage(db);
+    const c = { ...conversation("dm:me|peer"), lastPreview: "private preview", draft: "private draft" };
+    await storage.saveOutgoing({ ...message("a", c.id, 0), text: "private body" }, c);
+    await storage.saveOutgoing({ ...message("b", c.id, 1), text: "private body" }, c);
+    await storage.patchConversation(c.id, { draft: "private revision" });
+    const [a,b] = await db.getAll("messages");
+    expect(JSON.stringify([a,b,await db.get("conversations", c.id)])).not.toContain("private");
+    expect(a?.sealed?.iv).toBeDefined();
+    expect(a?.sealed?.iv).not.toEqual(b?.sealed?.iv);
+    db.close();
+    const reopened = await openLanChatDB({ name });
+    openDbs.push(reopened);
+    const after = new IdbChatStorage(reopened);
+    expect((await after.getMessage("a"))?.text).toBe("private body");
+    expect(await after.getConversation(c.id)).toMatchObject({ lastPreview: "private preview", draft: "private revision" });
+  });
+
+  it("rejects ciphertext swapped between two messages", async () => {
+    const db = await openLanChatDB({ name: uniqueName() });
+    openDbs.push(db);
+    const storage = new IdbChatStorage(db);
+    const c = conversation("dm:me|peer");
+    await storage.saveOutgoing(message("a", c.id, 0), c);
+    await storage.saveOutgoing(message("b", c.id, 1), c);
+    const [a,b] = await db.getAll("messages");
+    await db.put("messages", { ...a!, sealed: b!.sealed! });
+    await expect(storage.getMessage("a")).rejects.toThrow();
+    expect((await storage.getMessage("b"))?.text).toBe("message 1");
+  });
+
+  it("does not silently replace a lost device key", async () => {
+    const name = uniqueName();
+    const db = await openLanChatDB({ name });
+    openDbs.push(db);
+    const c = conversation("dm:me|peer");
+    await new IdbChatStorage(db).saveOutgoing(message("a", c.id, 0), c);
+    await db.delete("keys", "device");
+    db.close();
+    await expect(openLanChatDB({ name })).rejects.toThrow();
+  });
+
+  it("never restores a message after a concurrent clear", async () => {
+    const db = await openLanChatDB({ name: uniqueName() });
+    openDbs.push(db);
+    const storage = new IdbChatStorage(db);
+    const c = conversation("dm:me|peer");
+    await storage.putConversation(c);
+    await Promise.all([storage.saveOutgoing(message("a", c.id, 0), c), storage.clearConversation(c.id)]);
+    expect(await storage.getMessage("a")).toBeUndefined();
   });
 });

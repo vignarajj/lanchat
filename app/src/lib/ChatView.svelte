@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import type { DeviceInfo } from "./device-identity.ts";
   import { isSilent, reactionText, type AppPayload } from "./app-message.ts";
   import { quoteLine, withQuote } from "./reply.ts";
   import { REACTIONS, reactionsByMessage } from "./reactions.ts";
@@ -43,6 +44,7 @@
   let {
     conversation,
     messages,
+    deviceInfo = {},
     files,
     group = null,
     selfProfileId,
@@ -94,6 +96,7 @@
     onaisettings: () => void;
     conversation: Conversation;
     messages: MessageRecord[];
+    deviceInfo?: Record<string, DeviceInfo>;
     files: FileRecord[];
     group?: GroupRecord | null;
     selfProfileId: string;
@@ -327,6 +330,7 @@
         !other.message.system &&
         !item.message.system &&
         other.message.direction === item.message.direction &&
+        other.message.proof?.key === item.message.proof?.key &&
         (other.message.authorId ?? other.message.senderId) === (item.message.authorId ?? item.message.senderId) &&
         Math.abs(other.ts - item.ts) < GROUP_MS &&
         new Date(other.ts).toDateString() === day;
@@ -945,6 +949,9 @@
               {#if !row.joinPrev}
                 <div class="flex items-baseline gap-2">
                   <span class="truncate text-[15px] font-bold">{name}</span>
+                  {#if !out && message.proof && deviceInfo[author]?.verified && deviceInfo[author]?.key === message.proof.key}
+                    <span class="shrink-0 text-good" title="Signed by a device you verified" role="img" aria-label="Verified sender device"><Icon name="shield" size={15} /></span>
+                  {/if}
                   <span class="shrink-0 text-xs text-ink-dim">{clockTime(message.ts)}</span>
                 </div>
               {/if}
@@ -1455,7 +1462,7 @@
           <p class="flex items-center gap-2 text-sm text-ink-dim"><StatusDot {online} size={9} />{online ? "Online" : "Offline"}</p>
         </div>
       </div>
-      <p class="text-sm text-ink-dim">Names aren’t verified. Confirm the recipient before sharing a file.</p>
+      <p class="text-sm text-ink-dim">Compare device codes in People before sharing a private file.</p>
       <div class="border-t border-line pt-4">
         <h3 class="font-semibold">Shared files</h3>
         {#each files.filter((f) => f.state === "complete") as file (file.id)}

@@ -9,20 +9,23 @@
 // v6: byExpiry indexes on messages and files for disappearing messages
 // (0.5 phase 7). Only records with `expiresAt` are indexed.
 
+// v7 adds encrypted chat content, device keys and contact pins.
+import { prepareVault, type MessageRow } from "./history-vault.ts";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type {
   Conversation,
   CustomSticker,
   FileRecord,
   GroupRecord,
-  MessageRecord,
   StatusRecord,
 } from "./storage.ts";
 
 export const DB_NAME = "lanchat";
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 export interface LanChatDB extends DBSchema {
+  contacts: { key: string; value: { key: string; verified: boolean } };
+  keys: { key: string; value: true | { history: CryptoKey; sender: CryptoKeyPair } };
   conversations: {
     key: string;
     value: Conversation;
@@ -30,7 +33,7 @@ export interface LanChatDB extends DBSchema {
   };
   messages: {
     key: string;
-    value: MessageRecord;
+    value: MessageRow;
     indexes: { byConversation: string; byConversationSeq: [string, number]; byExpiry: number };
   };
   files: {
@@ -61,9 +64,13 @@ export interface OpenDbOptions {
   onTerminated?: () => void;
 }
 
-export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase<LanChatDB>> {
-  return openDB<LanChatDB>(options.name ?? DB_NAME, DB_VERSION, {
+export async function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase<LanChatDB>> {
+  const connection = await openDB<LanChatDB>(options.name ?? DB_NAME, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, transaction) {
+      if (oldVersion < 7) {
+        db.createObjectStore("contacts");
+        db.createObjectStore("keys").put(true, "bootstrap");
+      }
       if (oldVersion < 1) {
         const conversations = db.createObjectStore("conversations", { keyPath: "id" });
         conversations.createIndex("byUpdatedAt", "updatedAt");
@@ -99,10 +106,18 @@ export function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase
       options.onBlocked?.(currentVersion, blockedVersion);
     },
     blocking(currentVersion, blockedVersion) {
+      connection.close();
       options.onBlocking?.(currentVersion, blockedVersion);
     },
     terminated() {
       options.onTerminated?.();
     },
   });
+  try {
+    await prepareVault(connection);
+    return connection;
+  } catch (error) {
+    connection.close();
+    throw error;
+  }
 }

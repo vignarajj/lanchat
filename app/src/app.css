@@ -844,3 +844,25 @@ body {
   .scrim.details-drawer { align-items: flex-end; }
   .scrim.details-drawer > .dialog { max-height: 92%; height: auto; max-width: none; border-radius: 1rem 1rem 0 0; }
 }
+
+.join-form {
+  background: var(--color-surface-0);
+  box-shadow: 0 16px 56px -22px color-mix(in srgb, var(--workspace-base) 32%, transparent);
+}
+.motion-control { background: var(--color-surface-2); border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) { .motion-control { display: none; } }
+
+/* The mobile conversation list covers the canvas. Keep a soft highlight behind its rows. */
+@media (max-width: 63.999rem) {
+  .workspace-list { position: relative; isolation: isolate; overflow: hidden; }
+  .workspace-list::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 88% 70%, color-mix(in srgb, var(--workspace-selection) 12%, transparent), transparent 58%);
+  }
+  html[data-motion="on"] .workspace-list::before { animation: list-glow 8s ease-in-out infinite alternate; }
+  @keyframes list-glow { from { opacity: .3; } to { opacity: 1; } }
+}
