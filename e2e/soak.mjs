@@ -30,12 +30,63 @@ if (process.env.SOAK_ROOT) setServerRoot(path.resolve(process.env.SOAK_ROOT));
 // Each person's app would be in front on their own device.
 addChromeArgs("--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows");
 // Connections are counted through weak references, so counting them does not keep them alive.
-setPageInit(`(() => {
+const COUNT_LINKS = `(() => {
   const seen = (window.__pcs = []);
   const Native = window.RTCPeerConnection;
   window.RTCPeerConnection = function (...a) { const pc = new Native(...a); seen.push(new WeakRef(pc)); return pc; };
   window.RTCPeerConnection.prototype = Native.prototype;
-})();`);
+})();`;
+// What happened on each link of this page, to explain a message that goes missing: the device proof and
+// greeting each way, every group message and acknowledgement, opening and closing. Kept over reloads.
+const TRACE = `(() => {
+  const load = Date.now();
+  const trace = [[load, "0", "load"]];
+  const all = () => [...JSON.parse(sessionStorage.getItem("soak.trace") || "[]"), ...trace];
+  addEventListener("pagehide", () => sessionStorage.setItem("soak.trace", JSON.stringify(all())));
+  const channels = [];
+  window.__soakTrace = all;
+  window.__soakChannels = () => channels.map((r) => r.deref()).filter(Boolean).map((dc) => ({ n: dc.__n, state: dc.readyState, peer: dc.__peer, key: dc.__key }));
+  const add = (dc, what, id) => trace.push([Date.now(), dc.__n, what, id]);
+  const note = (how, data, dc) => {
+    if (typeof data !== "string") return;
+    try {
+      const f = JSON.parse(data);
+      if (f.kind === "device-proof") {
+        if (how === "recv") dc.__key = f.proof.key.slice(-16);
+        add(dc, how + " proof", f.proof.key.slice(-16));
+      } else if (f.kind === "hello") {
+        if (how === "recv") dc.__peer = f.sender;
+        add(dc, how + " hello");
+      } else if (f.kind === "group-msg" || f.kind === "group-ack") {
+        add(dc, how + " " + f.kind.slice(6), f.kind === "group-ack" ? f.ackId : f.id);
+      }
+    } catch {}
+  };
+  const watch = (dc) => {
+    if (dc.__n) return dc;
+    dc.__n = (load % 1000000) + "." + channels.push(new WeakRef(dc));
+    dc.addEventListener("open", () => add(dc, "open"));
+    dc.addEventListener("close", () => add(dc, "closed"));
+    dc.addEventListener("message", (e) => note("recv", e.data, dc));
+    return dc;
+  };
+  const Counted = window.RTCPeerConnection;
+  window.RTCPeerConnection = function (...a) {
+    const pc = new Counted(...a);
+    // Registered before the app's own handlers, so the first frame of a link is seen too.
+    pc.addEventListener("datachannel", (e) => watch(e.channel));
+    const create = pc.createDataChannel.bind(pc);
+    pc.createDataChannel = (...b) => watch(create(...b));
+    return pc;
+  };
+  window.RTCPeerConnection.prototype = Counted.prototype;
+  const send = RTCDataChannel.prototype.send;
+  RTCDataChannel.prototype.send = function (data) {
+    note("send", data, watch(this));
+    return send.call(this, data);
+  };
+})();`;
+setPageInit(COUNT_LINKS + TRACE);
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
@@ -116,7 +167,7 @@ const held = (p) =>
           const context = ["lanchat-content-2", "messages", m.id, m.conversationId, m.direction, m.senderId, m.authorId ?? null, m.seq];
           const additionalData = new TextEncoder().encode(JSON.stringify(context));
           const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, await unwrapped, bytes);
-          return [m.id, JSON.parse(new TextDecoder().decode(clear)).text, m.state, m.receipts];
+          return [m.id, JSON.parse(new TextDecoder().decode(clear)).text, m.state, m.receipts, m.senderId];
         };
         Promise.all(groups.result.map(async g => [g.name, await Promise.all(messages.result
           .filter(m => m.conversationId === g.id && !m.system).map(read))]))
@@ -124,6 +175,24 @@ const held = (p) =>
       };
     };
   })`);
+
+/** What this page saw of one message, and of every link it has or had to the other person. */
+const linkStory = async (p, id, other, otherKey, started) => {
+  const [trace, channels] = await p.ev(`[window.__soakTrace(), window.__soakChannels()]`);
+  const seconds = (at) => ((at - started) / 1000).toFixed(1);
+  const theirs = new Set(trace.filter((t) => t[2] === "recv proof" && t[3] === otherKey).map((t) => t[1]));
+  for (const c of channels) if (c.peer === other || (c.state === "open" && !c.peer && !c.key)) theirs.add(c.n);
+  const load = Math.max(...trace.filter((t) => t[2] === "load").map((t) => t[0])) % 1000000;
+  return {
+    message: trace.filter((t) => t[3] === id).map((t) => `${seconds(t[0])}s ${t[2]} on ${t[1]}`),
+    links: [...theirs].slice(-6).map((n) => {
+      const now = channels.find((c) => c.n === n);
+      const events = trace.filter((t) => t[1] === n && !/ (msg|ack)$/.test(t[2])).map((t) => `${seconds(t[0])} ${t[2]}`);
+      return `${n}${now ? ` (now ${now.state}${now.peer ? "" : ", never greeted"})` : n.startsWith(`${load}.`) ? " (gone)" : " (before a reload)"}: ${events.join(", ")}`;
+    }),
+    warnings: await p.ev(`(document.body.innerText.match(/.*(verify|Device key|storage problem).*/gi) || []).join(" | ")`),
+  };
+};
 
 await run(`soak-${LABEL}`, async () => {
   const people = await roomWith("SOAK24", NICKS);
@@ -241,6 +310,22 @@ await run(`soak-${LABEL}`, async () => {
       const later = {};
       for (const nick of new Set(lost.map((x) => x.nick))) later[nick] = new Set((await held(byNick[nick]))[name]?.map((row) => row[1].slice(0, 30)));
       console.log(`  still missing three minutes later: ${lost.filter((x) => !later[x.nick].has(x.text)).length} of ${lost.length}`);
+      for (const x of lost.slice(0, 4)) {
+        const own = everything[x.by][name]?.find((row) => row[1].slice(0, 30) === x.text);
+        if (!own) continue;
+        const idOf = (nick) => everything[nick][name]?.find((row) => row[1].startsWith("soak ") && row[1].endsWith(` from ${nick}`))?.[4];
+        const keyOf = async (nick) => (await byNick[nick].ev(`window.__soakTrace().find((t) => t[2] === "send proof")?.[3]`));
+        console.log(`  ${x.nick} never got "${x.text}" (${own[0]}); ${x.by} still waits for ${x.pending}`);
+        for (const [me, them] of [[x.by, x.nick], [x.nick, x.by]]) {
+          console.log(`    ${me}, about ${them}: ${JSON.stringify(await linkStory(byNick[me], own[0], idOf(them), await keyOf(them), started))}`);
+        }
+      }
+      // Does a new connection bring them? That says whether they were only never offered again.
+      for (const nick of Object.keys(later)) await byNick[nick].reload();
+      await sleep(45_000);
+      const again = {};
+      for (const nick of Object.keys(later)) again[nick] = new Set((await held(byNick[nick]))[name]?.map((row) => row[1].slice(0, 30)));
+      console.log(`  still missing after they reconnected: ${lost.filter((x) => !again[x.nick].has(x.text)).length} of ${lost.length}`);
     }
   }
   check("long messages exercised", longMessages > 0);
