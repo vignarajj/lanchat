@@ -993,6 +993,8 @@ export class LanChatSession {
     };
     const introduce = async () => {
       if (!identity) return;
+      await pair.whenBindable();
+      if (this.pairs.get(peerId) !== pair) return;
       const proof = await identity.introduction(room, me, peerId, pair.identityBinding(true));
       if (this.pairs.get(peerId) === pair && pair.dataChannel?.readyState === "open")
         pair.dataChannel.send(proof);

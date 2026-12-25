@@ -95,6 +95,7 @@ export class PeerPair {
   /** Identifies this connection attempt in every relay payload we send. */
   readonly instance = randomId();
   private remote: string | undefined;
+  private bindingWaiters: (() => void)[] = [];
 
   constructor(
     private readonly signaling: Pick<SignalingClient, "relay">,
@@ -189,6 +190,7 @@ export class PeerPair {
     const instance = (payload as { instance?: unknown } | null)?.instance;
     if (this.remote === undefined && typeof instance === "string" && instance.length > 0) {
       this.remote = instance;
+      this.checkBinding();
     }
   }
 
@@ -197,6 +199,7 @@ export class PeerPair {
     try {
       this.makingOffer = true;
       await this.pc.setLocalDescription();
+      this.checkBinding();
       if (this.pc.localDescription) {
         this.signaling.relay(this.peerId, "sdp", {
           desc: { type: this.pc.localDescription.type, sdp: this.pc.localDescription.sdp },
@@ -234,9 +237,11 @@ export class PeerPair {
     try {
       this.settingAnswer = p.desc.type === "answer";
       await this.pc.setRemoteDescription(new RTCSessionDescription(p.desc));
+      this.checkBinding();
       await this.flushCandidates();
       if (p.desc.type === "offer") {
         await this.pc.setLocalDescription();
+        this.checkBinding();
         if (this.pc.localDescription) {
           this.signaling.relay(this.peerId, "sdp", {
             desc: { type: this.pc.localDescription.type, sdp: this.pc.localDescription.sdp },
@@ -286,10 +291,30 @@ export class PeerPair {
 
   /** Bind proof of possession to this specific DTLS association and both connection attempts. */
   identityBinding(outgoing: boolean): string {
+    const binding = this.readBinding(outgoing);
+    if (!binding) throw new Error("Missing WebRTC identity binding");
+    return binding;
+  }
+
+  /**
+   * Resolves once identityBinding can be built. The channel can report open while the browser is
+   * still applying the description the binding is read from. Also resolves if the pair is disposed.
+   */
+  whenBindable(): Promise<void> {
+    if (this.isDisposed || this.readBinding(true)) return Promise.resolve();
+    return new Promise((resolve) => this.bindingWaiters.push(resolve));
+  }
+
+  private checkBinding(): void {
+    if (!this.bindingWaiters.length || (!this.isDisposed && !this.readBinding(true))) return;
+    for (const resolve of this.bindingWaiters.splice(0)) resolve();
+  }
+
+  private readBinding(outgoing: boolean): string | null {
     const fingerprint = (sdp?: string) => /^a=fingerprint:sha-256 ([a-f0-9:]+)\r?$/im.exec(sdp ?? "")?.[1]?.toUpperCase();
     const local = fingerprint(this.pc.localDescription?.sdp);
     const remote = fingerprint(this.pc.remoteDescription?.sdp);
-    if (!local || !remote || !this.remote) throw new Error("Missing WebRTC identity binding");
+    if (!local || !remote || !this.remote) return null;
     const ends = [[this.instance, local], [this.remote, remote]];
     return JSON.stringify(outgoing ? ends : ends.reverse());
   }
@@ -307,6 +332,7 @@ export class PeerPair {
 
   dispose(): void {
     this.isDisposed = true;
+    this.checkBinding();
     this.dc?.close();
     this.pc.close();
   }

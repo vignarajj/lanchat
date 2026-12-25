@@ -150,6 +150,51 @@ async function joinedSession(events?: SessionEvents) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+describe("LanChatSession device proof", () => {
+  it("sends the proof when the channel opens before the browser has applied the remote description", async () => {
+    const { session, socket, pcs } = await joinedSession();
+    const proved: string[] = [];
+    session.identity = {
+      introduction: async (_room: string, _from: string, _to: string, binding: string) => {
+        proved.push(binding);
+        return "proof";
+      },
+    } as unknown as NonNullable<LanChatSession["identity"]>;
+    // A second person, so the pair is made with the identity in place.
+    socket.push({ type: "peers", peers: [{ id: "p2", nick: "Alice" }, { id: "p0", nick: "Zed" }] });
+    const pc = pcs.at(-1)! as unknown as FakePc & { setRemoteDescription(desc: RTCSessionDescriptionInit): Promise<void> };
+    const fingerprint = (byte: string) => `a=fingerprint:sha-256 ${byte}:${byte}\r\n`;
+    let apply = () => {};
+    pc.setRemoteDescription = (desc) =>
+      new Promise<void>((resolve) => {
+        apply = () => {
+          pc.remoteDescription = desc;
+          resolve();
+        };
+      });
+    pc.localDescription = { type: "offer", sdp: fingerprint("AA") };
+    socket.push({
+      type: "relay",
+      from: { id: "p0", nick: "Zed" },
+      kind: "sdp",
+      payload: { desc: { type: "answer", sdp: fingerprint("BB") }, createdAt: Date.now(), instance: "theirs" },
+    });
+    await flush();
+
+    // The browser reports the channel open while the answer is still being applied.
+    const channel = pc.channel!;
+    channel.readyState = "open";
+    channel.onopen?.();
+    await flush();
+    apply();
+    await flush();
+
+    expect(channel.sent).toEqual(["proof"]);
+    expect(proved[0]).toContain("BB:BB");
+    await session.leave();
+  });
+});
+
 describe("LanChatSession pair recovery", () => {
   afterEach(() => {
     vi.useRealTimers();
