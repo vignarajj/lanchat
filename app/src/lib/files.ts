@@ -1236,7 +1236,7 @@ export class FileTransferManager {
       this.sendComplete(peerId, record, false, "incomplete transfer");
       return;
     }
-    let blob: Blob;
+    let blob: Blob | { size: number };
     try {
       const actual = await incoming.digest.hex();
       if (actual !== frame.sha256) {
@@ -1257,7 +1257,7 @@ export class FileTransferManager {
     record.state = "complete";
     record.progress = record.size;
     // A file on disk is read from there; copying it into the database would double it.
-    if (!record.onDisk) record.blob = blob;
+    if (!record.onDisk) record.blob = blob as Blob;
     record.error = undefined;
     record.updatedAt = this.now();
     this.restartExpiry(record);

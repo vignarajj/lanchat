@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { hearOtherTabs, loadLockMinutes, saveBeforeLock, tellOtherTabs, watchForLock } from "./lib/app-lock.ts";
+  import { decryptBackup, encryptBackup, isEncryptedBackup } from "./lib/backup-crypto.ts";
+  import LockScreen from "./lib/LockScreen.svelte";
+  import PassphraseDialog from "./lib/PassphraseDialog.svelte";
+  import { EXPORT_ACCOUNT } from "./lib/passphrase.ts";
   import { eraseNotes, kindOf, newNote, saveNote } from "./lib/notes-db.ts";
   import { byListOrder, PINS_MAX } from "./lib/pins.ts";
   import type { AppPayload } from "./lib/app-message.ts";
@@ -31,6 +36,7 @@
   import { clearRecentRooms, forgetRoom, rememberRoom } from "./lib/recent-rooms.ts";
   import { clearKnownPeople, forgetPeople, offlinePeople, rememberPeople, type KnownPerson } from "./lib/known-people.ts";
   import { loadSidebarCollapsed, saveSidebarCollapsed } from "./lib/sidebar.ts";
+  import { forgetAdminToken } from "./lib/admin-api.ts";
   import { clearResume, loadResume, saveResume, type Resume } from "./lib/resume.ts";
   import { roomFromSearch } from "./lib/invite.ts";
   import { AiService } from "./lib/ai-service.ts";
@@ -83,6 +89,8 @@
     roomState: RoomControlsState;
     announcement: Announcement | null;
     joinRequests: { id: string; nick: string }[];
+    lockEnabled: boolean;
+    unlock: ((passphrase: string) => Promise<boolean>) | null;
   };
 
   let view = $state<View>(snapshot());
@@ -187,7 +195,7 @@
     if (view.taken) clearResume();
     else {
       const mine = view.announcement?.author === profile.id ? view.announcement.text : toRepin;
-      saveResume({ url: session.serverUrl, room: view.room, tab, chat: activeId, chatOpen: mobileChat, pinned: mine });
+      saveResume({ url: session.serverUrl, room: view.room, tab, chat: activeId, chatOpen: mobileChat, pinned: view.lockEnabled ? "" : mine });
     }
   });
 
@@ -396,6 +404,8 @@
       roomState: session.roomState,
       announcement: session.announcements?.current ?? null,
       joinRequests: session.joinRequests,
+      lockEnabled: session.lockEnabled,
+      unlock: session.unlock,
     };
   }
 
@@ -631,6 +641,76 @@
     };
   });
 
+  // App lock. Hidden at once, then reloaded, which leaves no key or message in the page.
+  let locking = $state(false);
+  async function lockNow(tellOthers = true): Promise<void> {
+    if (locking || !session.lockEnabled || session.unlock) return;
+    locking = true;
+    forgetForLock();
+    if (tellOthers) tellOtherTabs("lock");
+    await Promise.allSettled([saveBeforeLock(), flushDraft()]);
+    location.reload();
+  }
+  /** What outlives the page in this tab and would still be of use to someone at the lock screen. */
+  function forgetForLock(): void {
+    notice = "";
+    forgetAdminToken();
+    const saved = loadResume();
+    if (saved?.pinned) saveResume({ ...saved, pinned: "" });
+  }
+  const transferring = (): boolean => session.files?.transferring === true || session.groupFiles?.transferring === true;
+  /** Locking stops a transfer. That is asked first: once locking has begun nothing may call it off. */
+  let confirmLock = $state(false);
+  function askLock(): void {
+    if (transferring()) confirmLock = true;
+    else void lockNow();
+  }
+  // A browser may keep a page it left and show it again on Back, keys and all.
+  function pageLeft(): void {
+    if (!session.lockEnabled) return;
+    // Started before anything is hidden, while the note or draft being typed is still here.
+    void saveBeforeLock();
+    void flushDraft();
+    locking = true;
+    forgetForLock();
+  }
+  // After a crash the browser can bring a tab back without its page ever having been left.
+  $effect(() => {
+    if (view.unlock) forgetForLock();
+  });
+  function pageBack(event: PageTransitionEvent): void {
+    if (event.persisted && locking) location.reload();
+  }
+  $effect(() => {
+    if (!view.lockEnabled || view.unlock) return;
+    return watchForLock({
+      minutes: () => loadLockMinutes(),
+      busy: transferring,
+      lock: () => void lockNow(false),
+    });
+  });
+
+  // The lock may have been turned on in another tab since this one opened.
+  $effect(() => hearOtherTabs((message) => {
+    void session.refreshLock().then(() => {
+      if (message === "lock") void lockNow(false);
+    });
+  }));
+
+  async function changeAppLock(current: string | null, next: string | null): Promise<void> {
+    await session.setLock(current, next);
+    tellOtherTabs("changed");
+  }
+
+  async function eraseLocked(): Promise<void> {
+    await session.eraseLocked();
+    clearRecentRooms();
+    clearKnownPeople();
+    clearResume();
+    forgetAdminToken();
+    location.reload();
+  }
+
   /** Reload so every chat and manager starts from the merged history. */
   function reloadSoon(): void {
     setTimeout(() => {
@@ -644,11 +724,27 @@
     }, 2_500);
   }
 
+  /** An encrypted export waiting for its passphrase. */
+  let lockedImport = $state.raw<string | null>(null);
+
   async function importFile(file: File): Promise<void> {
+    if (importing) return;
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      notice = "That file could not be read.";
+      return;
+    }
+    if (isEncryptedBackup(text)) lockedImport = text;
+    else await importText(text);
+  }
+
+  async function importText(text: string): Promise<void> {
     if (importing) return;
     importing = true;
     try {
-      const { summary, takesOver } = await session.importHistory(await file.text());
+      const { summary, takesOver } = await session.importHistory(text);
       notice = `${summary}${takesOver ? " This browser now uses the profile from that history." : ""} Reloading…`;
       reloadSoon();
     } catch (error) {
@@ -877,7 +973,7 @@
   // chat they come back to never shows the older text.
   let pendingDraft: { id: string; text: string } | null = null;
 
-  function flushDraft(): void {
+  async function flushDraft(): Promise<void> {
     if (draftTimer) clearTimeout(draftTimer);
     draftTimer = null;
     const pending = pendingDraft;
@@ -888,7 +984,7 @@
     const saving = pending.id.startsWith("grp:")
       ? session.groupManager?.setDraft(pending.id, pending.text)
       : session.messenger?.setDraft(pending.id, pending.text);
-    void saving?.then(sync).catch(() => {
+    await saving?.then(sync).catch(() => {
       notice = "Couldn’t save this draft on the device. Copy it before leaving the chat.";
     });
   }
@@ -1021,7 +1117,7 @@
 
   async function downloadFile(id: string): Promise<void> {
     const record = files.find((f) => f.id === id) ?? (await session.storage?.getFile(id));
-    const blob = record?.onDisk ? await session.fileStore?.get(id) : record?.blob;
+    const blob = record && (await session.fileBlob(record).catch(() => undefined));
     if (!record || !blob) {
       notice = "File bytes are no longer stored locally.";
       return;
@@ -1067,9 +1163,21 @@
     };
   }
 
-  async function exportAll(): Promise<void> {
-    const json = await session.exportJSON({ type: "all" });
-    session.downloadExport(`lanchat-export-${new Date().toISOString().slice(0, 10)}.json`, json);
+  /** An export waiting for its passphrase. */
+  let exporting = $state.raw<{ name: string; scope: { type: "all" } | { type: "chat"; conversationId: string } } | null>(null);
+
+  async function saveExport(passphrase: string | null): Promise<void> {
+    if (!exporting) return;
+    const { name, scope } = exporting;
+    const json = await session.exportJSON(scope);
+    const day = new Date().toISOString().slice(0, 10);
+    if (passphrase === null) session.downloadExport(`${name}-${day}.json`, json);
+    else session.downloadExport(`${name}-${day}.encrypted.json`, await encryptBackup(json, passphrase));
+    exporting = null;
+  }
+
+  function exportAll(): void {
+    exporting = { name: "lanchat-export", scope: { type: "all" } };
   }
 
   /** The problem report: connections and errors only, saved for the person to send on. */
@@ -1079,14 +1187,10 @@
     downloadJSON(reportName(now), await makeReport({ version: __APP_VERSION__, protocol: PROTOCOL_VERSION }, snapshot, now));
   }
 
-  async function exportConversation(): Promise<void> {
+  function exportConversation(): void {
     if (!activeConversation) return;
-    const json = await session.exportJSON({ type: "chat", conversationId: activeConversation.id });
     const safeName = activeConversation.nick.replace(/[^a-z0-9_-]+/gi, "_").slice(0, 32) || "chat";
-    session.downloadExport(
-      `lanchat-${safeName}-${new Date().toISOString().slice(0, 10)}.json`,
-      json,
-    );
+    exporting = { name: `lanchat-${safeName}`, scope: { type: "chat", conversationId: activeConversation.id } };
   }
 
   function setTheme(pref: ThemePref): void {
@@ -1094,6 +1198,8 @@
     saveTheme(pref);
     applyTheme(pref);
   }
+
+  const locked = $derived(locking || view.unlock !== null);
 
   const stateLabel: Record<SignalingState, string> = {
     idle: "Not connected",
@@ -1113,7 +1219,9 @@
 
 <svelte:window
   onkeydown={searchShortcut}
-  onbeforeunload={(event) => { if (session.files?.transferring) event.preventDefault(); }}
+  onbeforeunload={(event) => { if (session.files?.transferring && !locking) event.preventDefault(); }}
+  onpagehide={pageLeft}
+  onpageshow={pageBack}
   ondragover={keepPage}
   ondrop={keepPage}
 />
@@ -1145,7 +1253,9 @@
 
 <div class="lan-app isolate flex h-[var(--visible-height,100dvh)] bg-surface-0 text-ink">
   <Backdrop quiet={!!view.self} />
-  {#if !view.self && resuming}
+  {#if locked}
+    <LockScreen onunlock={locking ? null : view.unlock} onerase={eraseLocked} />
+  {:else if !view.self && resuming}
     <div class="grid flex-1 place-items-center p-6 text-center">
       <div class="flex flex-col items-center gap-3" role="status">
         <Logo px={56} />
@@ -1331,7 +1441,7 @@
           <span class="banner-icon"><Icon name="database" size={18} /></span>
           <span class="min-w-0 flex-1 basis-56">This browser may clear your chats when space runs low. Export a backup.</span>
           <span class="ml-auto flex shrink-0 gap-2">
-            <button type="button" class="btn btn-primary btn-sm" onclick={() => void exportAll()}>Export all chats</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick={exportAll}>Export all chats</button>
             <button type="button" class="btn btn-sm" onclick={() => session.dismissStorageNotice()}>Not now</button>
           </span>
         </div>
@@ -1432,6 +1542,7 @@
                     oncancel={cancelFile}
                     onretryfile={retryFile}
                     ondownload={downloadFile}
+                    onloadfile={(file: FileRecord) => session.fileBlob(file)}
                     onclear={askClearConversation}
                     ongroupinfo={async (patch) => {
                       if (activeId && session.groupManager) await session.groupManager.updateInfo(activeId, patch);
@@ -1568,6 +1679,9 @@
                 {ai}
                 onsave={(patch) => session.updateProfile(patch)}
                 ontheme={setTheme}
+                lockEnabled={view.lockEnabled}
+                onlockchange={changeAppLock}
+                onlock={askLock}
                 onexport={exportAll}
                 onclear={askClearAll}
                 onimport={importFile}
@@ -1610,7 +1724,37 @@
   {/if}
 </div>
 
-{#if showAdmin}
+{#if locked}
+  <!-- Nothing from the open app stays over the lock screen. -->
+{:else if exporting}
+  <PassphraseDialog
+    account={EXPORT_ACCOUNT}
+    title="Export chats"
+    body="The file is encrypted with this passphrase. It cannot be recovered, so keep it somewhere safe. Pictures and other files are not in the export."
+    create
+    confirmLabel="Save encrypted"
+    plainLabel="Save without encryption"
+    onsubmit={saveExport}
+    onplain={() => void saveExport(null)}
+    oncancel={() => (exporting = null)}
+  />
+{:else if lockedImport !== null}
+  {@const text = lockedImport}
+  <PassphraseDialog
+    account={EXPORT_ACCOUNT}
+    title="Open an encrypted export"
+    body="Enter the passphrase this file was saved with."
+    confirmLabel="Import"
+    onsubmit={async (passphrase) => {
+      const json = await decryptBackup(text, passphrase);
+      lockedImport = null;
+      await importText(json);
+    }}
+    oncancel={() => (lockedImport = null)}
+  />
+{/if}
+
+{#if showAdmin && !locked}
   {#await screens.admin() then m}
     <m.default serverUrl={session.serverUrl || defaultSignalingUrl(location, import.meta.env.DEV)} onclose={closeAdmin} />
   {:catch}
@@ -1631,6 +1775,7 @@
   </div>
 {/if}
 
+{#if !locked}
 {#if incoming}
   <FileOfferCard
     files={incoming.files}
@@ -1771,6 +1916,14 @@
 {/if}
 
 <ConfirmDialog
+  open={confirmLock && !locked}
+  title="Lock and stop the transfer?"
+  body="A file is still being sent or received. Locking stops it, and it has to be sent again."
+  confirmLabel="Lock now"
+  onconfirm={() => { confirmLock = false; void lockNow(); }}
+  oncancel={() => (confirmLock = false)}
+/>
+<ConfirmDialog
   open={confirm !== null}
   title={confirm?.title ?? ""}
   body={confirm?.body ?? ""}
@@ -1784,3 +1937,4 @@
   }}
   oncancel={() => (confirm = null)}
 />
+{/if}

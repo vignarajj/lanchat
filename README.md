@@ -12,7 +12,7 @@
 
 [![A workshop group planning a meeting in LAN Chat, with a pinned contact, direct messages and an unsent draft](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace, recovery improvements, signed messages and encrypted local chat history. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
+> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace, recovery improvements, signed messages, encrypted local storage and the app lock. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
 
 ## Workspace
 
@@ -105,7 +105,7 @@ The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md)
   <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
 </p>
 
-The host manages rooms and introduces browsers. Messages and files travel directly between devices over encrypted WebRTC data channels. This protects them in transit. The source build signs direct and group messages. In **People → Verify device**, compare the codes in person or on a trusted call before selecting **Codes match**. A shield identifies messages from a device you verified. Saved chat bodies, drafts and previews are encrypted in this browser. See [storage and verification limits](SECURITY.md#what-encryption-protects). Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
+The host manages rooms and introduces browsers. Messages and files travel directly between devices over encrypted WebRTC data channels. This protects them in transit. The source build signs direct and group messages. In **People → Verify device**, compare the codes in person or on a trusted call before selecting **Codes match**. A shield identifies messages from a device you verified. Saved messages, files and notes are encrypted in this browser. Turn on **Settings → App lock** to require a passphrase to open them. See [storage and verification limits](SECURITY.md#what-encryption-protects). Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
 
 **History lives in each browser.** Keep the same server address and browser profile to keep seeing the same history. Export important chats and notes before clearing browser data. Save file contents separately.
 
@@ -189,7 +189,14 @@ These Chrome captures show the source build with sample conversations and an exa
 </table>
 
 <details>
-<summary>Certificate setup and more group views</summary>
+<summary>App lock, certificate setup and more group views</summary>
+
+<table>
+  <tr>
+    <td width="67%" valign="top"><a href="docs/screenshots/app-lock-desktop.png"><img src="docs/screenshots/app-lock-desktop.png" alt="App lock settings with a passphrase, a 15 minute time limit and Lock now"></a><br><strong>App lock settings</strong></td>
+    <td width="33%" valign="top"><a href="docs/screenshots/app-lock-phone.png"><img src="docs/screenshots/app-lock-phone.png" alt="The locked app asking for its passphrase"></a><br><strong>Locked</strong></td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -336,7 +343,7 @@ upgrade/rollback and known limits.
 
 ## Direct chat and files
 
-- Local history/profile/files/statuses/stickers live in IndexedDB (schema v6); small
+- Local history/profile/files/statuses/stickers live in IndexedDB (schema v8, content encrypted); small
   identity and theme preferences live in localStorage. No server-side history.
 - Delivery: `queued → pending → sent → delivered`, or `failed` with manual
   retry. `delivered` requires the receiver's ack after its durable write. No
@@ -351,7 +358,11 @@ upgrade/rollback and known limits.
 - Offline delivery (direct chats): messages to someone offline wait on the
   sender's device, survive a reload, and go out in order when both are next
   online in any room. Up to 100 can wait per chat. You can cancel them while waiting. Group catch-up uses copies held by members. File transfers require both sides online.
-- JSON export per chat or all chats includes messages, file metadata and the
+- App lock (Settings): a passphrase opens the chats, files and notes in this
+  browser. It locks by itself after 15 minutes without use, or the time you
+  choose. A forgotten passphrase cannot be recovered.
+- JSON export per chat or all chats, encrypted with a passphrase unless you
+  choose otherwise, includes messages, file metadata and the
   profile (all chats also adds custom stickers), not bytes or statuses.
   Clear history preserves profile/theme.
 - Move history to a new device: Settings → Move to another device shows a QR

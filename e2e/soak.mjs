@@ -101,18 +101,21 @@ const held = (p) =>
     open.onsuccess = () => {
       const db = open.result;
       const tx = db.transaction(["groups", "messages", "keys"]);
-      const device = tx.objectStore("keys").get("device");
+      const content = tx.objectStore("keys").get("content");
       const groups = tx.objectStore("groups").getAll();
       const messages = tx.objectStore("messages").getAll();
       tx.onabort = () => fail(tx.error);
       tx.oncomplete = () => {
         db.close();
+        const { kek, iv: wrapIv, wrapped } = content.result;
+        const unwrapped = crypto.subtle.decrypt({ name: "AES-GCM", iv: wrapIv, additionalData: new TextEncoder().encode("lanchat-content-key-1") }, kek, wrapped)
+          .then(raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]));
         const read = async m => {
           if (!m.sealed || m.text !== "") throw Error("Expected encrypted message");
           const { iv, bytes } = m.sealed;
-          const context = ["lanchat-history-1", "messages", m.id, m.conversationId, m.direction, m.senderId, m.authorId ?? null, m.seq];
+          const context = ["lanchat-content-2", "messages", m.id, m.conversationId, m.direction, m.senderId, m.authorId ?? null, m.seq];
           const additionalData = new TextEncoder().encode(JSON.stringify(context));
-          const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, device.result.history, bytes);
+          const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, await unwrapped, bytes);
           return [m.id, JSON.parse(new TextDecoder().decode(clear)).text];
         };
         Promise.all(groups.result.map(async g => [g.name, await Promise.all(messages.result

@@ -14,7 +14,7 @@ the admin, comes before everything else and goes out as a new version.
 ## What is in scope
 
 The server (`server/`), the app (`app/`), the install and service scripts (`scripts/`) and the way certificates are
-made and handed to devices. In particular: reaching the admin without the passcode, joining a room that is locked or
+made and handed to devices. In particular: reaching the admin without the passcode, getting past the app lock, joining a room that is locked or
 has a passcode, reading or changing someone else's chat or files, getting the server to run something or fetch
 something it should not, and weakening the content security policy.
 
@@ -28,11 +28,32 @@ Each browser profile on an origin has an ECDSA P-256 signing key. A connection p
 
 Direct and group message signatures cover content, sender, room, conversation, message ID, sequence and message options. Relays need the original signature and a known author key. Delivery metadata and timestamps are outside this guarantee. The shield does not certify names, attachments, administrative actions, old messages or imported history. An untrusted host can replace the app itself.
 
-### Encrypted local history
+### Encrypted local storage
 
-IndexedDB v7 uses AES-256-GCM with a fresh IV per write and record-specific authenticated data. Migration encrypts message bodies, formatting, stickers in messages, links, app payloads, drafts and chat previews. The browser holds non-exportable private and history keys in the same origin. Someone using the unlocked browser or running code on that origin can still read chats. This is not a separate password lock or protection against a compromised browser.
+One AES-256-GCM key in each browser profile seals message bodies and formatting, links, drafts, chat previews, group pictures and descriptions, file names and file bytes, status posts, stickers, notes and the key that signs messages. Each write uses a fresh nonce and is tied to its own record. Received files over 25 MiB are sealed in 1 MiB blocks as they arrive.
 
-Routing metadata, names, timestamps, standalone notes, status posts, file contents, downloads and JSON exports are outside this protection. Protect exports separately. Clearing site data can permanently remove both keys and history.
+That key is stored wrapped. Without an app lock, a key held by the browser unwraps it. This keeps chat text out of a casual look at the stored data. It does **not** stop someone who can open the browser, or who copies the whole browser profile.
+
+### App lock
+
+**Settings → App lock** wraps the key with a passphrase instead (PBKDF2-SHA-256, 600,000 rounds, at least 10 characters). The app asks for the passphrase before it opens anything. It locks when you choose **Lock now**, after a time without use (15 minutes unless changed), and whenever the page is closed or reloaded. Locking one tab locks the others, and going Back to an unlocked page asks again. You are offline while it is locked. A running file transfer puts the automatic lock off. Locking also signs the tab out of the admin page and drops an announcement you pinned. If large files from an older version cannot be encrypted yet, for lack of space, the lock refuses to turn on and says so.
+
+Nobody can recover a forgotten passphrase. The only way on is to erase the chats, files and notes in that browser.
+
+### Encrypted exports
+
+Chat and note exports are encrypted with a passphrase you choose, using the same key derivation and AES-256-GCM. **Save without encryption** still makes a plain JSON file. File bytes are not in either kind.
+
+### What this does not protect
+
+- **An app that is open and unlocked.** Whoever is at the keyboard can read it. Lock the computer or phone too.
+- **Details the app searches by:** ids, times, sizes, delivery states, and the names of people and groups. Your profile, recent rooms, known people, settings and an AI key you chose to remember are in the browser's local storage, unsealed.
+- **Files you save** to the computer, and unencrypted exports.
+- **Malicious code in the browser:** a hostile extension, or an untrusted host that replaces the app.
+- **Traces of older data.** Browsers can keep deleted or replaced records in their own files for a while. Turning the lock on does not clean them. Use full-disk encryption.
+- **Signing keys from earlier source builds** (after 0.13.0, before this change). They cannot be moved behind the lock without everyone comparing codes again. Browsers coming from 0.13.0 are not affected.
+
+Clearing site data permanently removes the key and the history.
 
 ## What is known and accepted
 
@@ -48,7 +69,9 @@ LAN Chat is built for a network whose people you trust. These are known, are wri
 
 A review of every message handler, the file and piece code, the server and the scripts is in
 [docs/SECURITY_REVIEW_0.10.md](docs/SECURITY_REVIEW_0.10.md) (seven findings, all fixed with tests). Dependencies are
-audited monthly by a workflow. What has not been done: an outside review, and a penetration test.
+audited monthly by a workflow. The app lock, the encrypted storage and the encrypted exports are newer. They had an internal
+review by an AI model on 25 December 2026: five security findings and one upgrade fault, fixed before release. What has not been done: an outside review, and a penetration test. The
+[brief for an outside reviewer](docs/SECURITY_REVIEW_BRIEF.md) says where to start.
 
 ## Supported versions
 

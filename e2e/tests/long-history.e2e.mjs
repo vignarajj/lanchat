@@ -16,7 +16,7 @@ await run("long-history", async () => {
       const db = open.result;
       const tx = db.transaction(["groups", "messages", "keys"], "readwrite");
       // Simulate a pending upgrade of legacy plaintext history on next open.
-      tx.objectStore("keys").delete("sealed");
+      tx.objectStore("keys").delete("sealed-8");
       const groups = tx.objectStore("groups").getAll();
       groups.onsuccess = () => {
         const id = groups.result.find((g) => g.name === "Long").id;

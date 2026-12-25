@@ -160,6 +160,11 @@ export class GroupFileManager {
     this.maxBytes = Math.min(bytes, MAX_FILE_BYTES);
   }
 
+  /** True while bytes are moving, so leaving the page would break something. */
+  get transferring(): boolean {
+    return this.activeOutgoing !== null || [...this.incoming.values()].some((i) => i.record.state === "receiving");
+  }
+
   get activeOutgoingId(): string | null {
     return this.activeOutgoing;
   }

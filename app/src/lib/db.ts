@@ -10,22 +10,20 @@
 // (0.5 phase 7). Only records with `expiresAt` are indexed.
 
 // v7 adds encrypted chat content, device keys and contact pins.
-import { prepareVault, type MessageRow } from "./history-vault.ts";
+// v8 seals files, statuses and stickers too, all with one content key that an app lock can close.
+import { prepareVault, type ContentKeyRecord, type DeviceKeyRecord, type FileRow, type MessageRow, type StatusRow, type StickerRow, type Unlock } from "./history-vault.ts";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type {
   Conversation,
-  CustomSticker,
-  FileRecord,
   GroupRecord,
-  StatusRecord,
 } from "./storage.ts";
 
 export const DB_NAME = "lanchat";
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 
 export interface LanChatDB extends DBSchema {
   contacts: { key: string; value: { key: string; verified: boolean } };
-  keys: { key: string; value: true | { history: CryptoKey; sender: CryptoKeyPair } };
+  keys: { key: string; value: true | DeviceKeyRecord | ContentKeyRecord };
   conversations: {
     key: string;
     value: Conversation;
@@ -38,7 +36,7 @@ export interface LanChatDB extends DBSchema {
   };
   files: {
     key: string;
-    value: FileRecord;
+    value: FileRow;
     indexes: { byConversation: string; byExpiry: number };
   };
   groups: {
@@ -48,12 +46,12 @@ export interface LanChatDB extends DBSchema {
   };
   statuses: {
     key: string;
-    value: StatusRecord;
+    value: StatusRow;
     indexes: { byExpiry: number };
   };
   stickers: {
     key: string;
-    value: CustomSticker;
+    value: StickerRow;
   };
 }
 
@@ -62,6 +60,8 @@ export interface OpenDbOptions {
   onBlocked?: (currentVersion: number, blockedVersion: number | null) => void;
   onBlocking?: (currentVersion: number, blockedVersion: number | null) => void;
   onTerminated?: () => void;
+  /** Asked when an app lock is on. Without it a locked database refuses to open. */
+  unlock?: Unlock;
 }
 
 export async function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDatabase<LanChatDB>> {
@@ -71,6 +71,7 @@ export async function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDa
         db.createObjectStore("contacts");
         db.createObjectStore("keys").put(true, "bootstrap");
       }
+      if (oldVersion < 8) transaction.objectStore("keys").put(true, "new-content");
       if (oldVersion < 1) {
         const conversations = db.createObjectStore("conversations", { keyPath: "id" });
         conversations.createIndex("byUpdatedAt", "updatedAt");
@@ -114,7 +115,7 @@ export async function openLanChatDB(options: OpenDbOptions = {}): Promise<IDBPDa
     },
   });
   try {
-    await prepareVault(connection);
+    await prepareVault(connection, options.unlock);
     return connection;
   } catch (error) {
     connection.close();

@@ -1,5 +1,21 @@
 # LAN Chat release readiness
 
+## Next source build: encrypted storage, app lock, encrypted exports
+
+Checked on 25 December 2026 on one Mac, before being committed. CI has not run on it yet. Repeat the launch checklist on the build you select.
+
+| Evidence | Result |
+| --- | --- |
+| Unit, server and UI tests, types | 904 and 22 passed. No type or Svelte errors. |
+| Browser checks | All 32 Chrome scenarios passed, including the new app lock and trusted hostname checks. |
+| Upgrade from 0.13.0 (before the review fixes, to be repeated) | Three profiles kept their history after the upgrade, and after a server-only rollback with the upgraded browser bundle. |
+| 500 MB file (before the review fixes, to be repeated) | The saved copy, read back from encrypted storage, matched the original SHA-256. |
+| Recovery run (before the review fixes, to be repeated) | Packaged server, ten people, 32 minutes, three restarts, eight reloads: no message lost, all 90 link ends open. Page memory 7.1 to 14 MiB, about as before (`results/soak-data-lock.json`). |
+| Safari (before the review fixes) | iPhone **Simulator**, iOS 26.5: joined, received a message and a picture, turned the lock on, locked, unlocked, and got a message sent while locked. Not a real phone. |
+| Packaging (before the review fixes, to be repeated) | npm rehearsal, network audit, license report and backup self-test passed. |
+
+Still open: a [pilot on real phones](PILOT_SCRIPT.md), an [outside security review](SECURITY_REVIEW_BRIEF.md), and a trial of the trusted hostname with a real domain, public certificate and LAN DNS. The hostname check uses a test authority and tells Chrome where the name leads.
+
 ## Current source build
 
 [CI on 24 December 2026](https://github.com/vignarajj/lanchat/actions/runs/51539576238) passed all five jobs for [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb). The build still reports 0.13.0. Use the commit and checksum to distinguish it from the published package.

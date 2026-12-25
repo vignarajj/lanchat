@@ -30,6 +30,10 @@ commit renames that heading to the version. The published downloads are on
 
 The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE.md) follow `main`. The published npm package remains on 0.13.0. Reload all browser clients after updating the host.
 
+- **App lock.** Settings → App lock asks for a passphrase before your chats, files and notes open in this browser. It locks after 15 minutes without use, when you press **Lock now**, and when the page is closed. A forgotten passphrase cannot be recovered. See [what it does not protect](SECURITY.md#what-this-does-not-protect).
+- **Stored files, statuses, stickers and notes are now encrypted** in the browser, as messages already were. Existing ones are converted the first time the new version opens. This cannot be undone: older versions cannot open the converted data.
+- **Exports are encrypted with a passphrase** unless you choose **Save without encryption**. Import accepts both kinds. Notes can now be imported as well as exported.
+- `pnpm check:hostname` checks a trusted hostname and its certificate before you send people to it.
 - Stalled chats retry when you return to the tab or regain network access. You can also use **People → Retry connection** without reloading the room or interrupting working links.
 - A compact navigation rail, collapsible chat sections, a left-aligned timeline and conversation details make it easier to follow a busy room. Use Ctrl+K or ⌘K to search.
 - Under **Settings → Appearance**, choose a workspace palette, custom primary colour, message size, compact spacing and desktop previews. A live example shows the changes before you leave Settings.

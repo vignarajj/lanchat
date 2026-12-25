@@ -89,7 +89,11 @@ If a name is taken, select **Join as** with the suggested name or type another o
 
 **Verify a sender.** Both people open **People → Verify device** beside each other’s name. Compare all eight groups in person or over a trusted call. If they match, each person selects **Codes match**. The shield marks messages signed by that device. If a device changes, use **Review device change** and compare again. Stop if the codes differ.
 
-**Keep history safe.** Messages, drafts and previews are encrypted automatically in this browser. Use the same browser profile and address to return. An unlocked profile can still read them. Exports are plain JSON. Imported messages that were waiting to send require a manual retry.
+**Keep history safe.** Messages, files and notes are encrypted automatically in this browser. Use the same browser profile and address to return. An export asks for a passphrase. You need it to import the file, and it cannot be recovered. **Save without encryption** makes a file anyone can read. Imported messages that were waiting to send require a manual retry.
+
+**Lock the app.** Anyone who sits down at your open browser can read your chats. To stop that, turn on **Settings → App lock** and choose a passphrase of at least 10 characters. The app then asks for it each time it opens, and locks by itself after 15 minutes without use. You can change the time, or press **Lock now**. While it is locked you are offline, and messages sent to you wait on the sender's device. Locking stops a file that is still moving, signs you out of the admin page and drops an announcement you pinned. If you forget the passphrase, the only way on is to erase the chats in this browser, so export a backup first.
+
+![App lock settings, with Lock now and the time without use](screenshots/app-lock-desktop.png)
 
 **One person:** open **People** and press **Message** next to their name (on a phone, the speech bubble). Type in
 the **Message** box and send. Your conversations stay under **Chats**.
@@ -174,7 +178,7 @@ Up to 100 direct messages can wait in each chat. If the queue is full, the next 
   **Search notes** finds one by its words. Press the note
   mark on a message, or **Save** on a code block, to keep it there. Notes stay in
   this browser, are never sent, and are not part of **Export all chats**: use
-  **Export notes**. **Clear all history** removes them too.
+  **Export notes**, and **Import notes** to bring them back. **Clear all history** removes them too.
 - **Pin a chat:** press the pin at the top of a chat or group to keep it at the
   top of your list; press it again to unpin. You can pin five.
 - **Ask the group (a poll):** in a group, press the poll button under the message

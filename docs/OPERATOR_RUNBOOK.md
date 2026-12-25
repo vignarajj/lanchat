@@ -154,7 +154,8 @@ file is damaged the server says so and does not start: restore it, or reset.
 - Storage is **best-effort** on the qualified devices (`navigator.storage
   .persisted()` returned false). The browser may evict it. Export anything
   that must be kept.
-- Export from Settings → Export all chats, or per chat → Export. JSON contains
+- Export from Settings → Export all chats, or per chat → Export. The file is
+  encrypted with a passphrase unless the person chooses otherwise. JSON contains
   messages, file metadata and the profile (all chats also has custom
   stickers), never file bytes or statuses.
 - Settings → Import history merges an export file into a browser, skipping
@@ -165,6 +166,9 @@ file is damaged the server says so and does not start: restore it, or reset.
   own only accepts its own profile's history. Use one device at a time: when
   the new one joins a room, the old one is signed out of it. File bytes are
   not moved; the old device keeps them until its history is cleared.
+- App lock (Settings) is set by each person in each browser. The host cannot
+  turn it on for them, see whether it is on, or recover a passphrase. A locked
+  browser is offline.
 - Clearing history preserves profile/theme and never deletes copies other
   peers already received. It cannot revoke screenshots or exported files.
 - Statuses expire locally after 24 hours; closed apps cannot guarantee exact
@@ -185,7 +189,7 @@ file is damaged the server says so and does not start: restore it, or reset.
    with no passcode and no rooms.
 5. Start `node server.mjs`; confirm `/health` reports the expected version and
    protocol.
-6. Close old tabs on every device, then open the same URL. Allow time for the encrypted history migration. Check old messages and drafts, then compare device codes in People. Old clients cannot complete the new handshake. Store any JSON exports privately.
+6. Close old tabs on every device, then open the same URL. Allow time for the encrypted history migration. It also encrypts stored files, so keep the page open on devices with many. Check old messages and drafts, then compare device codes in People. Old clients cannot complete the new handshake. Store any JSON exports privately.
 
 **Upgrading from 0.8:** rooms were not saved before, so none are carried over.
 Set the admin passcode, then add each room again with **the code people already
@@ -193,7 +197,7 @@ use** (Admin → Rooms → Add), and their recent rooms keep working.
 
 Rollback:
 
-- IndexedDB v7 cannot be opened by v6 clients. Keep the upgraded browser bundle. For a compatible v0.13.0 signaling rollback only, set `STATIC_DIR` to the absolute path of the upgraded `app/dist` directory and set `LINK_PREVIEWS=off ONE_USER_PER_IP=off`. Verify compatibility before deploying. Otherwise use a forward fix. Never clear site data to roll back.
+- IndexedDB v8 cannot be opened by older clients (0.13.0 uses v6). Keep the upgraded browser bundle. For a compatible v0.13.0 signaling rollback only, set `STATIC_DIR` to the absolute path of the upgraded `app/dist` directory and set `LINK_PREVIEWS=off ONE_USER_PER_IP=off`. Verify compatibility before deploying. Otherwise use a forward fix. Never clear site data to roll back.
 - Going back from 0.10 to 0.9: no schema change (the database stays at version
   6). Groups of more than five people do not work there. Groups made under 0.10 have no host, so 0.9 shows them as hosted by
   whoever made them and unavailable while that person is away; messages sent

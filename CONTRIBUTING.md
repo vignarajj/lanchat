@@ -16,7 +16,7 @@ These are the lines the project holds, so a change that crosses one needs a disc
   files go browser to browser.
 - **No new runtime dependency** without a reason in the issue. The dependency list is short on purpose
   ([docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
-- **No change to the signaling protocol (version 3) or the stored data (schema 6)** without an issue: both have to
+- **No change to the signaling protocol (version 3) or the stored data (schema 8)** without an issue: both have to
   work for people upgrading.
 - **The content security policy stays strict.** No inline scripts, no outside origins.
 - **It is for a trusted network**, not the open internet. The accepted risks are in

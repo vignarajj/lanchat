@@ -59,7 +59,8 @@ export function exportableFile(file: FileRecord): boolean {
 
 export function fileMetadata(file: FileRecord): FileMetadata {
   const { blob, ...rest } = file;
-  return { ...rest, stored: blob !== undefined || rest.onDisk === true };
+  delete rest.saved;
+  return { ...rest, stored: blob !== undefined || file.saved === true || rest.onDisk === true };
 }
 
 export class IdbChatStorage implements ChatStorage {
@@ -158,12 +159,12 @@ export class IdbChatStorage implements ChatStorage {
   }
 
   async listStickers(): Promise<CustomSticker[]> {
-    const all = await this.db.getAll("stickers");
+    const all = await Promise.all((await this.db.getAll("stickers")).map((row) => this.vault.openSticker(row)));
     return all.sort((a, b) => a.createdAt - b.createdAt);
   }
 
   async putSticker(sticker: CustomSticker): Promise<void> {
-    await this.db.put("stickers", sticker);
+    await this.db.put("stickers", await this.vault.sticker(sticker));
   }
 
   async deleteSticker(id: string): Promise<void> {
@@ -172,31 +173,36 @@ export class IdbChatStorage implements ChatStorage {
 
   async putFile(file: FileRecord): Promise<void> {
     return this.write(async () => {
-      await this.db.put("files", file);
+      await this.db.put("files", await this.vault.file(file));
     });
   }
 
   async getFile(id: string): Promise<FileRecord | undefined> {
-    return this.db.get("files", id);
+    const row = await this.db.get("files", id);
+    return row && this.vault.openFile(row);
+  }
+
+  async fileBlob(id: string): Promise<Blob | undefined> {
+    const row = await this.db.get("files", id);
+    return row && this.vault.fileBlob(row);
   }
 
   async listAllFiles(): Promise<FileRecord[]> {
-    return this.db.getAll("files");
+    return Promise.all((await this.db.getAll("files")).map((row) => this.vault.openFile(row)));
   }
 
   async listFiles(conversationId: string): Promise<FileRecord[]> {
-    return this.db.getAllFromIndex("files", "byConversation", conversationId);
+    const rows = await this.db.getAllFromIndex("files", "byConversation", conversationId);
+    return Promise.all(rows.map((row) => this.vault.openFile(row)));
   }
 
   async patchFile(id: string, patch: Partial<FileRecord>): Promise<void> {
     return this.write(async () => {
+      // Only progress and state may change here; the name and bytes are sealed by putFile.
+      if ("name" in patch || "blob" in patch) throw new Error("Cannot patch sealed file fields");
       const tx = this.db.transaction("files", "readwrite");
       const current = await tx.store.get(id);
-      if (current) {
-        const next = { ...current, ...patch, id };
-        if ("blob" in patch && patch.blob === undefined) delete next.blob;
-        await tx.store.put(next);
-      }
+      if (current) await tx.store.put({ ...current, ...patch, id });
       await tx.done;
     });
   }
@@ -257,15 +263,16 @@ export class IdbChatStorage implements ChatStorage {
   }
 
   async getStatus(authorId: string): Promise<StatusRecord | undefined> {
-    return this.db.get("statuses", authorId);
+    const row = await this.db.get("statuses", authorId);
+    return row && this.vault.openStatus(row);
   }
 
   async listStatuses(): Promise<StatusRecord[]> {
-    return this.db.getAll("statuses");
+    return Promise.all((await this.db.getAll("statuses")).map((row) => this.vault.openStatus(row)));
   }
 
   async putStatus(status: StatusRecord): Promise<void> {
-    await this.db.put("statuses", status);
+    await this.db.put("statuses", await this.vault.status(status));
   }
 
   async deleteStatus(authorId: string): Promise<void> {
@@ -308,6 +315,7 @@ export class IdbChatStorage implements ChatStorage {
     conversations = await Promise.all(conversations.map((row) => this.vault.openSummary("conversations", row)));
     groups = await Promise.all(groups.map((row) => this.vault.openSummary("groups", row)));
     messages = await Promise.all(messages.map((row) => this.vault.openMessage(row)));
+    files = await Promise.all(files.map((row) => this.vault.openFile(row)));
     return {
       app: "lanchat",
       version: 1,
@@ -350,6 +358,8 @@ export class IdbChatStorage implements ChatStorage {
       const conversations = await Promise.all(data.conversations.map((conversation) => this.vault.summary("conversations", conversation.id, conversation)));
       const groups = await Promise.all(data.groups.map((group) => this.vault.summary("groups", group.id, group)));
       const messages = await Promise.all(data.messages.map((message) => this.vault.message(message)));
+      const files = await Promise.all(data.files.map((file) => this.vault.file(file)));
+      const sealedStickers = await Promise.all(data.stickers.map((sticker) => this.vault.sticker(sticker)));
       const tx = this.db.transaction(["conversations", "groups", "messages", "files", "stickers"], "readwrite");
       const result: ImportResult = { conversations: 0, groups: 0, messages: 0, files: 0, stickers: 0, skipped: 0 };
       const merge = async <T extends { id: string }>(
@@ -369,10 +379,10 @@ export class IdbChatStorage implements ChatStorage {
       await merge("conversations", conversations, "conversations");
       await merge("groups", groups, "groups");
       await merge("messages", messages, "messages");
-      await merge("files", data.files, "files");
+      await merge("files", files, "files");
       const stickers = tx.objectStore("stickers");
       let room = stickerLimit - (await stickers.count());
-      for (const sticker of data.stickers) {
+      for (const sticker of sealedStickers) {
         if ((await stickers.getKey(sticker.id)) !== undefined) result.skipped += 1;
         else if (room > 0) {
           await stickers.put(sticker);

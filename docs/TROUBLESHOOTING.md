@@ -45,6 +45,10 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check w
 | A file is never offered or not received | Not accepted within 5 minutes (1 in a group), or the person went away | Send it again while both are on screen. |
 | A file is refused for its size | Over 100 MB to or from a phone, 25 MB in a group, or the admin's limit | Send a smaller one, or use two computers. |
 | Old chats are gone | Browser data was cleared, another browser or profile, or a different address for the server | Use the same address and browser. Import an export file if you have one. |
+| "LAN Chat is locked" | The app lock is on in this browser | Enter the passphrase. It cannot be recovered: **Forgot it?** erases the chats in this browser. Import a backup afterwards if you have one. |
+| The app lock will not turn on because of large files | Files from an older version are not encrypted yet and space is short | Free some space on the device, or remove large files under **Files**, then try again. |
+| "There is not enough space to finish the upgrade" | Converting stored chats needs some free space | Free space and reload. Nothing is lost; do not clear the browser data. |
+| An export will not open | Wrong passphrase, or the file was changed | Use the passphrase chosen when it was saved. There is no other way to open it. |
 | Warning that storage may not last | The browser has not promised to keep the data | **Settings > Export all chats** now and then. |
 
 ## The server

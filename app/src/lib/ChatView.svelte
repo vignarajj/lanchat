@@ -70,6 +70,7 @@
     oncancel,
     onretryfile,
     ondownload,
+    onloadfile = async (file: FileRecord) => file.blob,
     onclear,
     ongroupinfo,
     onexport,
@@ -128,6 +129,8 @@
     oncancel: (transferId: string) => void;
     onretryfile: (transferId: string) => void;
     ondownload: (transferId: string) => void;
+    /** The bytes of a stored file, opened when they are to be shown. */
+    onloadfile?: (file: FileRecord) => Promise<Blob | undefined>;
     onclear: () => void;
     /** Change a group's name, picture or description. */
     ongroupinfo?: (patch: { name: string; photo: string; about: string }) => Promise<void>;
@@ -689,7 +692,12 @@
 
   function openViewer(file: FileRecord): void {
     const kind = previewKind(file);
-    if (file.blob && opensInViewer(kind)) viewing = { file, blob: file.blob, kind };
+    if (!opensInViewer(kind)) return;
+    void onloadfile(file).then(
+      (blob) => (blob ? (viewing = { file, blob, kind }) : ondownload(file.id)),
+      // Saving says what is wrong.
+      () => ondownload(file.id),
+    );
   }
 
   // True while the history is scrolled to the end, so a picture or video
@@ -1083,7 +1091,7 @@
       {:else}
         {@const file = item.file}
         {@const look = fileIcon(file)}
-        {@const kind = file.state === "complete" && file.blob ? previewKind(file) : null}
+        {@const kind = file.state === "complete" && (file.blob || file.saved) ? previewKind(file) : null}
         <div class="timeline-indent mt-3 flex animate-fade flex-col items-start">
           <span class="mb-1 text-xs text-ink-dim">{file.direction === "out" ? selfNick : group && file.authorId ? memberNick(file.authorId) : conversation.nick} · {clockTime(file.createdAt)}</span>
           <div class="card w-full max-w-sm bg-surface-1 p-3">
@@ -1103,8 +1111,8 @@
                 </div>
               </div>
             </div>
-            {#if kind && file.blob}
-              <FilePreview blob={file.blob} name={file.name} {kind} onopen={() => openViewer(file)} onload={mediaLoaded} />
+            {#if kind}
+              <FilePreview load={() => onloadfile(file)} name={file.name} {kind} onopen={() => openViewer(file)} onload={mediaLoaded} />
             {/if}
             {#if active.has(file.state)}
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3"
