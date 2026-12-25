@@ -81,6 +81,9 @@ await run("workspace", async () => {
     getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() === "#007c66"`));
   await ana.view(390, 844, "dark");
   check("phone opens a full-screen conversation", await ana.ev('!document.querySelector(".workspace-rail").offsetWidth && document.documentElement.scrollWidth <= innerWidth'));
+  // A test browser is always told it may clear chats; that notice hides the chat in this picture.
+  await ana.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Not now")?.click()`);
+  await sleep(300);
   await ana.shot("phone");
   await ana.press("Back to conversations");
   await ana.press("Settings");

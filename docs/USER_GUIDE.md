@@ -88,6 +88,8 @@ straight in, unless the admin has set a passcode or locked the room.
 The first time you join under a name, the app asks you to **choose a 6-digit PIN** and type it twice. The browser
 you are on then gets in without it.
 
+<img src="screenshots/join-phone-pin.png" width="280" alt="Joining under a name that is taken, with the field for its 6-digit PIN">
+
 To join from another browser or device, type the **same name** and the room code, then **your PIN**. You are moved
 there: the browser you were using says the room was opened elsewhere and stays out until you choose **Use here**.
 Each browser asks for the PIN only once. Your chats stay in the browser they are in (to bring them over, use
