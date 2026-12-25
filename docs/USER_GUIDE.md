@@ -83,9 +83,23 @@ before asking that room again.
 You only need approval when you use **Ask to join**. With a code or link you go
 straight in, unless the admin has set a passcode or locked the room.
 
+### Your PIN
+
+The first time you join under a name, the app asks you to **choose a 6-digit PIN** and type it twice. The browser
+you are on then gets in without it.
+
+To join from another browser or device, type the **same name** and the room code, then **your PIN**. You are moved
+there: the browser you were using says the room was opened elsewhere and stays out until you choose **Use here**.
+Each browser asks for the PIN only once. Your chats stay in the browser they are in (to bring them over, use
+**Settings → Move to another device**), and others see the new browser as a new device to verify.
+
+The PIN also lets you into a locked or passcode room you already belong to. Change it under **Settings → Your PIN**.
+Forgotten it? Ask your admin to reset your name, then choose a new one. After five wrong tries, wait 15 minutes; the
+browsers you already use still work.
+
 ## 3. Start chatting
 
-If a name is taken, select **Join as** with the suggested name or type another one. Each browser profile has its own identity. Rejoining from another tab in the same profile moves the session there.
+If a name is taken, enter its PIN if it is yours; if not, select **Join as** with the suggested name or type another one. Each browser profile has its own identity. Rejoining from another tab in the same profile moves the session there.
 
 **Verify a sender.** Both people open **People → Verify device** beside each other’s name. Compare all eight groups in person or over a trusted call. If they match, each person selects **Codes match**. The shield marks messages signed by that device. If a device changes, use **Review device change** and compare again. Stop if the codes differ.
 
@@ -194,7 +208,7 @@ Up to 100 direct messages can wait in each chat. If the queue is full, the next 
 - **Status:** press **Add status** under **Chats** to share a photo with the room
   for 24 hours.
 - **Invite someone:** press the QR button at the top.
-- **Settings:** change your name, picture (a photo or an emoji you pick) and theme; export or import your
+- **Settings:** change your name, picture (a photo or an emoji you pick), theme and PIN; export or import your
   history; move it to another device with a QR code.
 - **Leave:** press the exit button, at the top on a phone and at the bottom of the
   menu on a computer.
@@ -224,6 +238,7 @@ go back to it, and join a room by its code to get the owner controls:
 | Rooms | Add a room (with a new code, or one people already use), rename it, show it in nearby rooms, lock it, set a room passcode, copy its code, delete it. Deleting signs everyone out; chats and files stay on their devices. |
 | Name and logo | Replace "LAN Chat" and its icon with your own (PNG, JPEG or WebP). Others see the change when their page next loads. |
 | File size | Set the largest file anyone may send: 10, 25, 100 or 500 MiB, 2 GiB, or no limit. People in rooms follow it at once. |
+| Names and PINs | Everyone who has a PIN, and in how many browsers. **Reset** one for someone who forgot it: they choose a new PIN the next time. Reset only for someone you know is asking, as the next browser to use the name takes it. |
 | Change passcode | Needs the current one. |
 
 ![Desktop admin panel with join address, rooms and file limits](screenshots/admin-desktop.png)
@@ -239,7 +254,8 @@ room**. Everyone else sees who the admin is.
 - Refreshing the page keeps you in the room, on the same screen.
 - A room stays until the admin deletes it, even when it is empty or the server
   restarts.
-- Use one tab at a time. Opening LAN Chat again moves your seat to the new tab.
+- Use one tab at a time. Opening LAN Chat again, or joining with your name and PIN elsewhere, moves your seat
+  there.
 
 ## If something goes wrong
 
@@ -249,6 +265,8 @@ room**. Everyone else sees who the admin is.
 | "Couldn't reach the room server" | Install the certificate (step 1), then reload. |
 | "There is no room with that code" | Check the code. The admin may have deleted the room. |
 | The room is full or closed | The room has no space left, or the admin locked it. |
+| "This name is taken here" | If the name is yours from another browser, enter your PIN. If not, pick another name. |
+| "Too many wrong PINs" | Wait 15 minutes, or use a browser you have joined from before. |
 | "Can't reach the room server" | People already connected carry on chatting. The app keeps trying and joins again by itself when the server is back; **Try now** tries at once. |
 | "Cannot connect to …" or "No direct link from this device is opening" | Try **People → Retry connection** first. If it stays disconnected, quit the browser completely and reopen it. Check it may use the local network (Mac, iPhone, iPad: **Privacy & Security > Local Network**; Windows: allow it through the firewall on private networks). Turn off any VPN and use the same Wi-Fi. |
 | A file was not received | Send it again, and accept it within 5 minutes (1 minute in a group). |

@@ -41,7 +41,7 @@ describe("RoomStore", () => {
     const store = new RoomStore();
     store.join("ABC123", "p1", "alice", "profile-1");
     const takeover = store.join("ABC123", "p2", "alice-renamed", "profile-1");
-    expect(takeover).toMatchObject({ ok: true, takeover: { evictedId: "p1" } });
+    expect(takeover).toMatchObject({ ok: true, takeover: { evictedIds: ["p1"] } });
     const room = store.roomOf("ABC123");
     expect(room?.peers.has("p1")).toBe(false);
     expect(room?.peers.get("p2")?.nick).toBe("alice-renamed");
@@ -51,7 +51,7 @@ describe("RoomStore", () => {
     const store = new RoomStore();
     store.join("ABC123", "p1", "alice");
     const dup = store.join("ABC123", "p2", "alice");
-    expect(dup).toMatchObject({ ok: true, takeover: { evictedId: "p1" } });
+    expect(dup).toMatchObject({ ok: true, takeover: { evictedIds: ["p1"] } });
     const room = store.roomOf("ABC123");
     expect(room?.peers.has("p1")).toBe(false);
     expect(room?.peers.get("p2")?.nick).toBe("alice");

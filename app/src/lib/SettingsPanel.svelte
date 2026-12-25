@@ -1,6 +1,8 @@
 <script lang="ts">
   import AppearancePanel from "./AppearancePanel.svelte";
   import AppLockSection from "./AppLockSection.svelte";
+  import PinSection from "./PinSection.svelte";
+  import type { PinChangeResult } from "./signaling.ts";
   import { isPhone } from "./device.ts";
   import { canNotify, notifyWanted, setNotifyWanted } from "./offer-alert.ts";
   import { untrack } from "svelte";
@@ -16,7 +18,7 @@
   import { brand } from "./brand.svelte.ts";
   import type { AiService } from "./ai-service.ts";
 
-  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, lockEnabled, onlockchange, onlock, onexport, onclear, onimport, onmove, onreport }: {
+  let { profile, themePref, storageWarning, storagePersisted = null, ai, onsave, ontheme, lockEnabled, onlockchange, onlock, onexport, onclear, onimport, onmove, onreport, onchangepin }: {
     profile: Profile;
     themePref: ThemePref;
     storageWarning: string;
@@ -37,6 +39,8 @@
     onmove: () => void;
     /** Save the problem report. */
     onreport: () => void;
+    /** Change the rejoin PIN; needs the room server connection. */
+    onchangepin: (pin: string, newPin: string) => Promise<PinChangeResult>;
   } = $props();
 
   let importInput = $state<HTMLInputElement | null>(null);
@@ -254,6 +258,8 @@
   <AiSettingsSection {ai} />
 
   <AppLockSection enabled={lockEnabled} onchange={onlockchange} {onlock} />
+
+  <PinSection onchange={onchangepin} />
 
   <div>
     {@render sectionTitle("Data & history")}

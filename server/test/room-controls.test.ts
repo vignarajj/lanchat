@@ -60,7 +60,7 @@ describe("room ownership", () => {
     store.join(ROOM, "p1", "alice", "pidA");
     store.join(ROOM, "p2", "bob", "pidB");
     const takeover = store.join(ROOM, "p3", "alice", "pidA");
-    expect(takeover).toMatchObject({ ok: true, takeover: { evictedId: "p1" } });
+    expect(takeover).toMatchObject({ ok: true, takeover: { evictedIds: ["p1"] } });
     store.remove("p1"); // the evicted socket closes
     advance(OWNER_GRACE_MS * 2);
     store.sweep();

@@ -110,6 +110,15 @@ const auth = new AdminAuth(adminStore);
 const store = new RoomStore();
 store.manage({
   rooms: adminStore.data.rooms ?? [],
+  people: adminStore.data.people ?? [],
+  savePeople: (people) => {
+    adminStore.data.people = people;
+    try {
+      adminStore.save();
+    } catch (error) {
+      console.error(`[lanchat] people could not be saved: ${(error as Error).message}`);
+    }
+  },
   isAdmin: (token) => auth.verify(token),
   save: (rooms) => {
     adminStore.data.rooms = rooms;

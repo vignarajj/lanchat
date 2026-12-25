@@ -1,5 +1,5 @@
 // Two real WebRTC links and a second browser behind the same address.
-import { check, joinRoom, open, roomWith, run } from "../lib.mjs";
+import { check, choosePin, joinRoom, open, roomWith, run } from "../lib.mjs";
 
 await run("verified-history", async () => {
   const [ana, ben] = await roomWith("SIG234", ["Ana", "Ben"]);
@@ -43,7 +43,8 @@ await run("verified-history", async () => {
   check("history and verification survive reload", true);
   const other = await open("Ana");
   await joinRoom(other, "SIG234");
-  await other.press("Join as Ana 2");
+  await other.press("Not you? Join as Ana 2");
+  await choosePin(other);
   await other.press("People");
   check("one click resolves the duplicate name", await other.gets("Ana 2"));
 });

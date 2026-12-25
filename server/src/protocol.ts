@@ -22,11 +22,20 @@ export interface JoinMessage {
   /** Wire protocol version the client speaks (plan §9 1.2). */
   pv: number;
   /**
-   * Optional persistent browser-profile id (plan §8 identity). Lets a second
-   * tab in the same browser profile take over even when the nickname changed.
-   * Older clients omit it; the server falls back to nick-based takeover.
+   * Persistent browser-profile id (plan §8 identity). Lets a second tab in the
+   * same browser profile take over even when the nickname changed. Required
+   * since version 4, with `key` and `signature`; optional here only so that an
+   * older client is told to reload rather than that its frame is bad.
    */
   pid?: string;
+  /** The browser's device public key: raw P-256, base64. */
+  key?: string;
+  /** `key`'s signature over `joinProofText("join", challenge, room, pid)`, base64. */
+  signature?: string;
+  /** The PIN of the person whose name (or profile id) this browser is taking up. */
+  pin?: string;
+  /** The PIN chosen for a name nobody holds. */
+  newPin?: string;
   /** Room passcode, needed only by a first-time joiner of a room that has one. */
   passcode?: string;
   /**
@@ -107,6 +116,18 @@ export interface RequestJoinMessage {
   listing: string;
   nick: string;
   pid?: string;
+  /** As in `join`; the signature is over `joinProofText("ask", challenge, listing, pid)`. */
+  key?: string;
+  signature?: string;
+  /** Needed when the name belongs to someone and this browser is not one of theirs. */
+  pin?: string;
+}
+
+/** In a room, from one of the person's own browsers: replace the PIN, giving the old one. */
+export interface PinChangeMessage {
+  type: "pin-change";
+  pin: string;
+  newPin: string;
 }
 
 /** The requester withdraws their pending request. Closing the socket does the same. */
@@ -135,7 +156,23 @@ export type ClientMessage =
   | DiscoverMessage
   | RequestJoinMessage
   | RequestCancelMessage
-  | RequestDecideMessage;
+  | RequestDecideMessage
+  | PinChangeMessage;
+
+/**
+ * Sent once on every connection. Join and ask-to-join sign it, so a signature
+ * taken from one connection says nothing on another.
+ */
+export interface ChallengeMessage {
+  type: "challenge";
+  challenge: string;
+}
+
+/** The answer to `pin-change`. Not an `error`: the session goes on either way. */
+export interface PinChangedMessage {
+  type: "pin-changed";
+  result: "ok" | "pin-wrong" | "pin-locked-out";
+}
 
 export interface JoinedMessage extends PeerInfo {
   type: "joined";
@@ -261,6 +298,8 @@ export interface RequestDeniedMessage {
 }
 
 export type ServerMessage =
+  | ChallengeMessage
+  | PinChangedMessage
   | JoinedMessage
   | PeersMessage
   | RelayForward
@@ -275,7 +314,29 @@ export type ServerMessage =
   | RequestDeniedMessage;
 
 /** Bump when a change breaks the wire contract; clients gate on this. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
+
+/** A PIN is six digits. */
+export const PIN_PATTERN = /^\d{6}$/;
+/** Wrong PINs for one person, or from one address, inside PIN_WINDOW_MS before both wait that long. */
+export const PIN_ATTEMPTS = 5;
+export const PIN_ATTEMPTS_PER_ADDRESS = 20;
+export const PIN_WINDOW_MS = 15 * 60_000;
+/** Browsers one person can have; the one unused longest is dropped. */
+export const DEVICES_PER_PERSON = 10;
+/** People the server holds, so that joining cannot grow its file without bound. */
+export const PEOPLE_CAPACITY = 2000;
+/** Longest base64 public key or signature accepted (both are 88 characters for P-256). */
+export const PROOF_MAX = 128;
+
+/**
+ * What a browser signs to show it holds its device key. `target` is the room
+ * code for a join and the listing id for a request to join, and `kind` keeps
+ * one from being used as the other.
+ */
+export function joinProofText(kind: "join" | "ask", challenge: string, target: string, pid: string): string {
+  return JSON.stringify([`lanchat.${kind}.v1`, challenge, target, pid]);
+}
 
 export const ROOM_CODE_LENGTH = 6;
 /** A-Z and 2-9: unambiguous when read aloud or scribbled on paper. */
@@ -370,6 +431,13 @@ export const FATAL_JOIN_ERRORS = [
   "no-room",
   "nick-taken",
   "address-in-use",
+  "pin-setup",
+  "pin-reset",
+  "pin-required",
+  "pin-wrong",
+  "pin-locked-out",
+  "identity-invalid",
+  "people-capacity",
 ] as const;
 
 export function validPasscode(passcode: unknown): passcode is string {
@@ -433,6 +501,12 @@ export function validRoomCode(room: unknown): room is string {
   return room.length === ROOM_CODE_LENGTH && /^[A-Z0-9]+$/.test(room);
 }
 
+const validPin = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === "string" && PIN_PATTERN.test(value));
+
+const validProofPart = (value: unknown): value is string | undefined =>
+  value === undefined || (typeof value === "string" && value.length > 0 && value.length <= PROOF_MAX);
+
 /** True when `value` parses as a ClientMessage, else null to close cleanly. */
 export function parseClientMessage(value: unknown): ClientMessage | null {
   if (value === null || typeof value !== "object") return null;
@@ -454,6 +528,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (join.admit !== undefined && (typeof join.admit !== "string" || join.admit.length === 0 || join.admit.length > 64)) {
         return null;
       }
+      if (!validProofPart(join.key) || !validProofPart(join.signature)) return null;
+      if (!validPin(join.pin) || !validPin(join.newPin)) return null;
       if (join.creator !== undefined && typeof join.creator !== "boolean") return null;
       if (join.admin !== undefined && (typeof join.admin !== "string" || join.admin.length === 0 || join.admin.length > 128)) {
         return null;
@@ -464,6 +540,10 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         nick: join.nick.trim(),
         pv: join.pv,
         ...(join.pid !== undefined ? { pid: join.pid } : {}),
+        ...(join.key !== undefined ? { key: join.key } : {}),
+        ...(join.signature !== undefined ? { signature: join.signature } : {}),
+        ...(join.pin !== undefined ? { pin: join.pin } : {}),
+        ...(join.newPin !== undefined ? { newPin: join.newPin } : {}),
         ...(join.passcode !== undefined ? { passcode: join.passcode } : {}),
         ...(join.creator ? { creator: true } : {}),
         ...(join.admit !== undefined ? { admit: join.admit } : {}),
@@ -511,12 +591,22 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
       if (ask.pid !== undefined && (typeof ask.pid !== "string" || ask.pid.length === 0 || ask.pid.length > 64)) {
         return null;
       }
+      if (!validProofPart(ask.key) || !validProofPart(ask.signature) || !validPin(ask.pin)) return null;
       return {
         type: "request-join",
         listing: ask.listing,
         nick: ask.nick.trim(),
         ...(ask.pid !== undefined ? { pid: ask.pid } : {}),
+        ...(ask.key !== undefined ? { key: ask.key } : {}),
+        ...(ask.signature !== undefined ? { signature: ask.signature } : {}),
+        ...(ask.pin !== undefined ? { pin: ask.pin } : {}),
       };
+    }
+    case "pin-change": {
+      const change = msg as PinChangeMessage;
+      if (typeof change.pin !== "string" || !PIN_PATTERN.test(change.pin)) return null;
+      if (typeof change.newPin !== "string" || !PIN_PATTERN.test(change.newPin)) return null;
+      return { type: "pin-change", pin: change.pin, newPin: change.newPin };
     }
     case "request-cancel":
       return { type: "request-cancel" };

@@ -13,6 +13,8 @@ export const ADMIN_PREFIX = "/admin/";
 const ROOMS_PATH = "/admin/rooms";
 const ROOM_PATH = "/admin/room";
 const ROOM_DELETE_PATH = "/admin/room/delete";
+const PEOPLE_PATH = "/admin/people";
+const PEOPLE_RESET_PATH = "/admin/people/reset";
 /** Largest request body: room settings, later a small logo. */
 const BODY_MAX = 100_000;
 
@@ -147,6 +149,8 @@ export interface AdminHttpContext extends AdminHttpOptions {
   discovery: boolean;
   roomChanged: (room: Room) => void;
   roomDeleted: (room: Room) => void;
+  /** A name was reset: these connected sessions were its people's. */
+  sessionsReset: (peerIds: string[]) => void;
   /** The file size limit changed: everyone in a room is told. */
   limitsChanged: () => void;
 }
@@ -185,8 +189,9 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       if (path === CONFIG_PATH) {
         return reply(200, { admin: true, ...(ctx.managedTls ? { managedTls: true } : {}), setUp: ctx.auth.isSetUp, canSetUp: !ctx.auth.isSetUp && local, ...ctx.auth.branding, maxFileBytes: ctx.auth.maxFileBytes });
       }
-      if (path === "/admin/session" || path === ROOMS_PATH) {
+      if (path === "/admin/session" || path === ROOMS_PATH || path === PEOPLE_PATH) {
         if (!ctx.auth.verify(bearer(req))) throw new HttpError(401, "signed-out", "sign in again");
+        if (path === PEOPLE_PATH) return reply(200, { people: ctx.rooms.adminPeople() });
         if (path === ROOMS_PATH) return reply(200, { rooms: ctx.rooms.adminRooms(), discovery: ctx.discovery, certificate: ctx.certificate?.(), addresses: ctx.addresses?.() ?? [] });
         return reply(200, { ok: true });
       }
@@ -248,6 +253,13 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       const room = ctx.rooms.removeRoom(text(body.code));
       if (!room) throw new HttpError(404, "no-room", "there is no room with that code");
       ctx.roomDeleted(room);
+      return reply(200, { ok: true });
+    }
+    if (path === PEOPLE_RESET_PATH) {
+      const sessions = ctx.rooms.resetName(text(body.name).trim());
+      if (!sessions) throw new HttpError(404, "not-found", "nobody has that name");
+      log(`a PIN was reset from ${address}`);
+      ctx.sessionsReset(sessions);
       return reply(200, { ok: true });
     }
     if (path === "/admin/passcode") {

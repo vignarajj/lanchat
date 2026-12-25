@@ -30,6 +30,8 @@ commit renames that heading to the version. The published downloads are on
 
 The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE.md) follow `main`. The published npm package remains on 0.13.0. Reload all browser clients after updating the host.
 
+- **A PIN to join from another browser.** Everyone chooses a 6-digit PIN the first time they join. With your name and PIN, another browser gets your seat, even where the server allows one session per IP. Knowing someone's name or profile id no longer lets anyone act as them. The admin can reset a forgotten name. See [your PIN](docs/USER_GUIDE.md#your-pin) and [what it does not protect](SECURITY.md#who-is-joining-device-keys-and-the-rejoin-pin).
+- **Signaling protocol 4.** Reload every browser after updating. Each person chooses a PIN on their first join. There is no server-only rollback from this version, and an older server drops the saved PINs.
 - **App lock.** Settings → App lock asks for a passphrase before your chats, files and notes open in this browser. It locks after 15 minutes without use, when you press **Lock now**, and when the page is closed. A forgotten passphrase cannot be recovered. See [what it does not protect](SECURITY.md#what-this-does-not-protect).
 - **Stored files, statuses, stickers and notes are now encrypted** in the browser, as messages already were. Existing ones are converted the first time the new version opens. This cannot be undone: older versions cannot open the converted data.
 - **Exports are encrypted with a passphrase** unless you choose **Save without encryption**. Import accepts both kinds. Notes can now be imported as well as exported.

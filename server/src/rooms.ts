@@ -9,6 +9,10 @@
 // stay until the admin deletes them. Owner controls then belong to whoever is
 // signed in as admin, and never pass to a member.
 //
+// Who someone is (people.ts) is decided here, before any of the room's own
+// rules: a browser the server does not know has to give the PIN of the person
+// whose name or profile id it takes up.
+//
 // Room controls (0.5 phase 2) live here too, because the server is the only
 // place that can enforce them: the creator owns the room, the owner can lock
 // it, require a passcode from new joiners, and remove a member. A removed
@@ -35,6 +39,7 @@ import {
   validRoomCode,
   validRoomName,
 } from "./protocol.ts";
+import { People, type Person } from "./people.ts";
 
 /** How many deleted room codes are remembered. */
 const DELETED_MAX = 1000;
@@ -77,8 +82,29 @@ export interface RoomChange {
   passcode?: string | null;
 }
 
+/** The person list as the admin's page shows it. */
+export interface AdminPerson {
+  name: string;
+  browsers: number;
+  /** When one of them last joined. */
+  seen: number;
+}
+
+/**
+ * The browser behind a join, its signature already checked by the server
+ * layer. Without one there are no people and no PINs (unit tests of the
+ * room rules).
+ */
+export interface Identity {
+  key: string;
+  pin?: string;
+  newPin?: string;
+}
+
 export interface Managed {
   rooms: SavedRoom[];
+  people?: Person[];
+  savePeople?: (people: Person[]) => void;
   /** Is this the token of an admin who is signed in right now? */
   isAdmin: (token: string) => boolean;
   save: (rooms: SavedRoom[]) => void;
@@ -93,6 +119,8 @@ export interface RoomPeer extends PeerInfo {
   joinedAt: number;
   /** The admin sign-in this connection joined with. */
   adminToken?: string;
+  /** The device key this connection proved it holds. */
+  key?: string;
   /** Which device this connection comes from (see `deviceKey`), when the server keeps one user per device. */
   device?: string;
 }
@@ -167,10 +195,25 @@ export type JoinResult =
       self: PeerInfo;
       peers: PeerInfo[];
       changed: boolean;
-      /** A later join from another tab took this nick over. */
-      takeover?: { evictedId: string };
+      /** Sessions of the same person that this join replaced. */
+      takeover?: { evictedIds: string[] };
     }
-  | { ok: false; code: string; message: string };
+  | Refusal;
+
+type Refusal = { ok: false; code: string; message: string };
+
+/**
+ * Who is asking. `known`: a browser of theirs. `pin`: another one, which gave
+ * the right PIN. `new`: nobody holds the name or the profile id.
+ */
+type Who = { kind: "known" | "pin"; person: Person } | { kind: "new" };
+
+const NICK_TAKEN: Refusal = { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
+const REMOVED: Refusal = { ok: false, code: "removed", message: "the room owner removed you from this room" };
+const LOCKED: Refusal = { ok: false, code: "room-locked", message: "the room owner has locked this room" };
+
+/** A join that stopped to ask for a PIN keeps its approval at least this long. */
+const ADMIT_WHILE_CHOOSING_MS = 5 * 60_000;
 
 export type RouteResult = "delivered" | "unknown-peer" | "closed";
 
@@ -205,17 +248,21 @@ export class RoomStore {
   private requestTimes = new Map<string, number[]>();
   /** Set when the server has an admin. */
   private managed: Managed | undefined;
+  private people: People;
 
   constructor(
     private readonly now: () => number = () => Date.now(),
     private readonly roomId: () => string = generateRoomCode,
     /** Tests raise the per-address request limit so one machine can play many people. */
-    private readonly options: { requestsPerAddress?: number } = {},
-  ) {}
+    private readonly options: { requestsPerAddress?: number; peopleCapacity?: number } = {},
+  ) {
+    this.people = new People([], now, undefined, options.peopleCapacity);
+  }
 
   /** From now on only `createRoom` makes rooms, and they are saved. */
   manage(managed: Managed): void {
     this.managed = managed;
+    this.people = new People(managed.people, this.now, managed.savePeople, this.options.peopleCapacity);
     for (const saved of managed.rooms) {
       const room = this.blank(saved.code);
       Object.assign(room, {
@@ -358,18 +405,59 @@ export class RoomStore {
     return [...this.rooms.values()].filter((room) => [...room.peers.values()].some((peer) => peer.adminToken !== undefined));
   }
 
+  /** The people whose names the room is holding for them: those of its remembered members who have a PIN. */
+  private reservers(room: Room | undefined, nick: string): Person[] {
+    const lower = nick.toLowerCase();
+    const found = new Set<Person>();
+    for (const [pid, name] of room?.people ?? []) {
+      if (name.toLowerCase() !== lower) continue;
+      const person = this.people.ofPid(pid);
+      if (person) found.add(person);
+    }
+    return [...found];
+  }
+
+  /** Decides who this browser is before any of the room's rules are applied. Changes nothing but the PIN tries. */
+  private identify(
+    room: Room | undefined,
+    nick: string,
+    pid: string,
+    identity: Identity,
+    address: string,
+  ): { ok: true; who: Who } | Refusal {
+    const mine = this.people.known(pid, identity.key);
+    const holders = this.reservers(room, nick);
+    if (mine && (holders.length === 0 || holders.includes(mine))) return { ok: true, who: { kind: "known", person: mine } };
+    // A profile id that is someone's takes their PIN, whatever name it comes with, and cannot be carried
+    // over to another person's name.
+    const owner = mine ? undefined : this.people.ofPid(pid);
+    if (owner && holders.length > 0 && !holders.includes(owner)) return NICK_TAKEN;
+    const candidates = owner ? [owner] : holders;
+    if (candidates.length === 0) return { ok: true, who: { kind: "new" } };
+    const checked = this.people.check(candidates, identity.pin, address);
+    return checked.ok ? { ok: true, who: { kind: "pin", person: checked.person } } : checked;
+  }
+
+  /** The identity keys of everything this person joins from, this browser included. */
+  private keysOf(who: Who | undefined, key: string): Set<string> {
+    const keys = new Set([key]);
+    if (who && who.kind !== "new") for (const device of who.person.devices) keys.add(identityKey("", device.pid));
+    return keys;
+  }
+
   /**
    * Join an existing room by code. Without an admin, the first person to
    * arrive with a new code creates the room and owns it; with one, an unknown
    * code is refused (see createRoom).
    *
-   * Duplicate-tab policy (plan §9 1.2): a second join with the same nick
-   * evicts the older session instead of failing — the newer tab wins, the
-   * evicted socket is closed by the server layer.
+   * With an `identity`, the browser has to be the person it says it is (see
+   * `identify`). Admitting a person closes their other sessions in the room,
+   * and only theirs; nothing is closed by a join that is refused.
    *
-   * Room controls: a removed identity is refused. Someone who has never been
-   * in the room is refused while it is locked, and needs the passcode when one
-   * is set. Members may always come back, so a reconnect never fails on them.
+   * Room controls: a removed person is refused on every one of their
+   * browsers. Someone who has never been in the room is refused while it is
+   * locked, and needs the passcode when one is set. Members may always come
+   * back, so a reconnect never fails on them.
    *
    * The creator owns the room whenever they are in it. `creator` is how their
    * browser says so: after a server restart the room is made again by whoever
@@ -380,7 +468,15 @@ export class RoomStore {
     id: string,
     nick: string,
     pid?: string,
-    options: { passcode?: string; address?: string; admit?: string; creator?: boolean; adminToken?: string; device?: string } = {},
+    options: {
+      passcode?: string;
+      address?: string;
+      admit?: string;
+      creator?: boolean;
+      adminToken?: string;
+      device?: string;
+      identity?: Identity;
+    } = {},
   ): JoinResult {
     if (!validRoomCode(code)) {
       return { ok: false, code: "bad-code", message: "room code must be 6 characters" };
@@ -389,69 +485,103 @@ export class RoomStore {
       return { ok: false, code: "room-deleted", message: "the room was deleted" };
     }
     const key = identityKey(nick, pid);
+    const address = options.address ?? "";
+    const identity = pid === undefined ? undefined : options.identity;
     // The admin comes in whatever the room's controls say.
     const admin = options.adminToken !== undefined && this.managed?.isAdmin(options.adminToken) === true;
     let room = this.rooms.get(code);
     // Everyone left and nothing keeps the room: it is gone, so the next joiner
     // starts it afresh.
     if (room && this.dropIfOver(room)) room = undefined;
+    if (!room && this.managed) return { ok: false, code: "no-room", message: "there is no room with that code" };
+    let who: Who | undefined;
+    if (identity) {
+      const found = this.identify(room, nick, pid!, identity, address);
+      if (!found.ok) return found;
+      who = found.who;
+    }
+    const own = this.keysOf(who, key);
+    const isOwn = (other: string): boolean => own.has(other);
     if (room) {
       if (admin) {
-        room.removed.delete(key);
-      } else if (room.removed.has(key)) {
-        return { ok: false, code: "removed", message: "the room owner removed you from this room" };
+        for (const mine of own) room.removed.delete(mine);
+      } else if ([...own].some((mine) => room!.removed.has(mine))) {
+        return REMOVED;
       }
-      if (!admin && !room.members.has(key)) {
-        if (room.locked) {
-          return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
-        }
+      if (!admin && ![...own].some((mine) => room!.members.has(mine))) {
+        if (room.locked) return LOCKED;
         // A valid approval token stands in for the passcode, once. A locked
         // room has already refused above, and capacity is still checked below.
         if (room.passcodeHash && !this.validAdmit(room, key, options.admit)) {
-          const denied = this.checkPasscode(room, options.passcode, options.address ?? "");
+          const denied = this.checkPasscode(room, options.passcode, address);
           if (denied) return denied;
         }
       }
     } else {
-      if (this.managed) return { ok: false, code: "no-room", message: "there is no room with that code" };
       if (this.rooms.size >= MAX_ROOMS) {
         return { ok: false, code: "room-capacity", message: "too many active rooms" };
       }
+      // Kept only if the join succeeds.
       room = this.blank(code);
       room.ownerKey = key;
       room.ownerNick = nick;
-      this.rooms.set(code, room);
     }
+    const live = [...room.peers.values()].filter((peer) => peer.alive && peer.id !== id);
+    // The sessions that are this person's own, which this join replaces.
+    const sameSession = (peer: RoomPeer): boolean => {
+      if (identity) return isOwn(identityKey(peer.nick, peer.pid));
+      return (pid !== undefined && peer.pid === pid) || peer.nick === nick;
+    };
     // An IP can be shared by several people. If the operator explicitly limits
     // it, report that first so we never suggest a rename that cannot work.
     if (options.device !== undefined) {
-      for (const peer of room.peers.values()) {
-        if (!peer.alive || peer.id === id || peer.device !== options.device) continue;
-        const reconnect = pid !== undefined ? pid === peer.pid : peer.pid === undefined && peer.nick === nick;
+      for (const peer of live) {
+        if (peer.device !== options.device) continue;
+        const reconnect = identity
+          ? sameSession(peer)
+          : pid !== undefined
+            ? pid === peer.pid
+            : peer.pid === undefined && peer.nick === nick;
         if (!reconnect) {
           return { ok: false, code: "address-in-use", message: "this address already has a session in this room" };
         }
       }
     }
     // Only two legacy clients without profile IDs can reconnect by name alone.
-    for (const peer of room.peers.values()) {
-      if (!peer.alive || peer.id === id) continue;
-      if (peer.pid !== pid && peer.nick.toLowerCase() === nick.toLowerCase()) {
-        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
-      }
+    for (const peer of live) {
+      const theirs = identity ? !sameSession(peer) : peer.pid !== pid;
+      if (theirs && peer.nick.toLowerCase() === nick.toLowerCase()) return NICK_TAKEN;
     }
-    let evictedId: string | undefined;
-    for (const peer of room.peers.values()) {
-      const sameProfile = pid !== undefined && peer.pid === pid;
-      if ((sameProfile || peer.nick === nick) && peer.alive && peer.id !== id) {
-        // Newer tab takes over: drop the older session's roster slot now.
-        room.peers.delete(peer.id);
-        evictedId = peer.id;
-      }
-    }
-    if (room.peers.size >= ROOM_MAX_PEERS) {
+    // Newer session takes over.
+    const evictedIds = live.filter(sameSession).map((peer) => peer.id);
+    if (room.peers.size - evictedIds.length >= ROOM_MAX_PEERS) {
       return { ok: false, code: "room-full", message: "the room is full" };
     }
+    // Asked for last: nobody is made to choose a PIN for a join that would be refused anyway.
+    if (identity && who?.kind === "new") {
+      const refused =
+        identity.newPin === undefined
+          ? { ok: false as const, code: "pin-setup", message: "choose a PIN for this name" }
+          : this.people.full
+            ? { ok: false as const, code: "people-capacity", message: "the server holds too many names; ask the admin to reset one" }
+            : null;
+      if (refused) {
+        const approved = room.admitted.get(key);
+        if (approved && this.validAdmit(room, key, options.admit)) {
+          approved.expires = Math.max(approved.expires, this.now() + ADMIT_WHILE_CHOOSING_MS);
+        }
+        return refused;
+      }
+    }
+
+    // Admitted.
+    if (identity && who) {
+      if (who.kind === "new") this.people.create(nick, identity.newPin!, pid!, identity.key);
+      else this.people.attach(who.person, nick, pid!, identity.key);
+      this.people.save();
+    }
+    this.rooms.set(code, room);
+    for (const evicted of evictedIds) room.peers.delete(evicted);
     room.emptiedAt = undefined;
     room.peers.set(id, {
       id,
@@ -461,6 +591,7 @@ export class RoomStore {
       joinedAt: this.now(),
       ...(admin ? { adminToken: options.adminToken } : {}),
       ...(options.device !== undefined ? { device: options.device } : {}),
+      ...(identity ? { key: identity.key } : {}),
     });
     room.members.add(key);
     if (pid !== undefined) {
@@ -470,6 +601,9 @@ export class RoomStore {
     }
     room.admitted.delete(key);
     if (!this.managed) {
+      // Ownership follows the person to another of their browsers.
+      if (room.creatorKey !== undefined && isOwn(room.creatorKey)) room.creatorKey = key;
+      if (room.ownerKey !== undefined && isOwn(room.ownerKey)) room.ownerKey = key;
       if (options.creator) room.creatorKey ??= key;
       if (room.creatorKey === key) room.ownerKey = key;
       if (room.ownerKey === key) {
@@ -479,9 +613,46 @@ export class RoomStore {
     }
     this.save();
     const roster: PeerInfo[] = this.liveRoster(room);
-    return evictedId
-      ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedId } }
+    return evictedIds.length > 0
+      ? { ok: true, self: { id, nick }, peers: roster, changed: true, takeover: { evictedIds } }
       : { ok: true, self: { id, nick }, peers: roster, changed: true };
+  }
+
+  /** A person replaces their PIN from a browser already in a room as them. Null when `id` is not in one. */
+  changePin(id: string, pin: string, newPin: string, address: string): "ok" | "pin-wrong" | "pin-locked-out" | null {
+    const peer = this.find(id)?.peer;
+    if (!peer?.pid || !peer.key) return null;
+    const person = this.people.known(peer.pid, peer.key);
+    return person ? this.people.changePin(person, pin, newPin, address) : null;
+  }
+
+  /** Every name with a PIN, for the admin. One row for each, by name. */
+  adminPeople(): AdminPerson[] {
+    return this.people
+      .all()
+      .map((p) => ({ name: p.name, browsers: p.devices.length, seen: Math.max(0, ...p.devices.map((d) => d.seen)) }))
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || b.seen - a.seen);
+  }
+
+  /**
+   * The admin frees a name: everyone called that, or remembered under it by a
+   * room, loses their PIN and browsers, so the next to use it chooses a new
+   * one. Returns the connected sessions that were theirs, for the server layer
+   * to disconnect, or null when nobody has the name.
+   */
+  resetName(name: string): string[] | null {
+    const gone = new Set<Person>(this.people.all().filter((p) => p.name.toLowerCase() === name.toLowerCase()));
+    for (const room of this.rooms.values()) for (const person of this.reservers(room, name)) gone.add(person);
+    if (gone.size === 0) return null;
+    const sessions: string[] = [];
+    for (const room of this.rooms.values()) {
+      for (const peer of room.peers.values()) {
+        const person = peer.pid !== undefined ? this.people.ofPid(peer.pid) : undefined;
+        if (person && gone.has(person)) sessions.push(peer.id);
+      }
+    }
+    this.people.remove(gone);
+    return sessions;
   }
 
   private validAdmit(room: Room, key: string, token: string | undefined): boolean {
@@ -499,7 +670,14 @@ export class RoomStore {
    * when this profile was just denied, when this address is asking too often,
    * or when the room already holds too many open requests.
    */
-  requestJoin(listingId: string, requesterId: string, nick: string, pid: string | undefined, address: string): RequestResult {
+  requestJoin(
+    listingId: string,
+    requesterId: string,
+    nick: string,
+    pid: string | undefined,
+    address: string,
+    identity?: Identity,
+  ): RequestResult {
     const now = this.now();
     // Every attempt counts towards the address limit, so probing ids is bounded too.
     const times = (this.requestTimes.get(address) ?? []).filter((t) => now - t < REQUEST_WINDOW_MS);
@@ -519,10 +697,20 @@ export class RoomStore {
     }
     if (!room) return { ok: false, code: "request-unavailable", message: "that room is not available" };
     const key = identityKey(nick, pid);
-    if (room.removed.has(key)) {
-      return { ok: false, code: "removed", message: "the room owner removed you from this room" };
+    // A name that is someone's takes their PIN before members are asked anything.
+    let who: Who | undefined;
+    if (identity && pid !== undefined) {
+      const found = this.identify(room, nick, pid, identity, address);
+      if (!found.ok) {
+        // Being asked for the PIN is not one of the person's requests.
+        if (found.code === "pin-required") times.pop();
+        return found;
+      }
+      who = found.who;
     }
-    if (room.locked) return { ok: false, code: "room-locked", message: "the room owner has locked this room" };
+    const own = this.keysOf(who, key);
+    if ([...own].some((mine) => room.removed.has(mine))) return REMOVED;
+    if (room.locked) return LOCKED;
     const live = this.liveRoster(room).length;
     if (live >= ROOM_MAX_PEERS) return { ok: false, code: "room-full", message: "the room is full" };
     for (const peer of room.peers.values()) {
@@ -535,9 +723,7 @@ export class RoomStore {
     // So a different profile cannot ask under a name someone in the room has.
     const lower = nick.toLowerCase();
     for (const peer of room.peers.values()) {
-      if (peer.alive && peer.nick.toLowerCase() === lower) {
-        return { ok: false, code: "nick-taken", message: "someone in that room already uses that name" };
-      }
+      if (peer.alive && peer.nick.toLowerCase() === lower && !own.has(identityKey(peer.nick, peer.pid))) return NICK_TAKEN;
     }
     const until = this.denied.get(`${room.code}|${key}`);
     if (until !== undefined && until > now) {
@@ -839,9 +1025,16 @@ export class RoomStore {
     }
     const key = identityKey(target.nick, target.pid);
     if (key === owned.room.ownerKey || this.isAdminPeer(target)) return { ok: false, code: "unknown-peer", message: "no such peer" };
+    // Every browser of theirs goes with this one.
+    const person = target.pid !== undefined ? this.people.ofPid(target.pid) : undefined;
+    for (const pid of [target.pid, ...(person?.devices.map((d) => d.pid) ?? [])]) {
+      if (pid === undefined) continue;
+      owned.room.removed.add(identityKey("", pid));
+      owned.room.members.delete(identityKey("", pid));
+      owned.room.people.delete(pid);
+    }
     owned.room.removed.add(key);
     owned.room.members.delete(key);
-    if (target.pid !== undefined) owned.room.people.delete(target.pid);
     owned.room.peers.delete(targetId);
     this.save();
     return owned;

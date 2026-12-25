@@ -14,7 +14,9 @@ import {
   PROTOCOL_VERSION,
   ROOM_CODE_LENGTH,
   codeAlphabet,
+  joinProofText,
   type ClientMessage,
+  type PinChangedMessage,
   type ServerMessage,
 } from "@protocol";
 
@@ -66,6 +68,20 @@ export function defaultSignalingUrl(
 export const RECONNECT_WINDOW_MS = 30_000;
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_CAP_MS = 15_000;
+
+/** Signs a server challenge with this browser's device key; undefined when there is no key to sign with. */
+export type Prover = (text: string) => Promise<{ key: string; signature: string } | undefined>;
+
+/** A rejoin PIN typed for this join: the person's own, or the one chosen for a new name. Never stored. */
+export interface PinEntry {
+  pin?: string;
+  newPin?: string;
+}
+
+export type PinChangeResult = PinChangedMessage["result"] | "offline";
+
+/** How long to wait for the challenge. An older server sends none, and then says why it refuses the join. */
+export const CHALLENGE_WAIT_MS = 5_000;
 
 export interface SignalingEvents {
   onState?: (state: SignalingState, detail: string) => void;
@@ -186,7 +202,9 @@ export class SignalingClient {
     admit?: string,
     creator = false,
     admin?: string,
+    pins?: PinEntry,
   ): void {
+    this.pins = pins;
     this.url = url;
     this.room = room;
     this.nick = nick;
@@ -213,10 +231,15 @@ export class SignalingClient {
   private creator = false;
   /** This tab's admin sign-in, so the room treats us as its admin. */
   private admin: string | undefined;
+  /** Sent until we are in, so a connection lost on the way does not ask for the PIN again. */
+  private pins: PinEntry | undefined;
+  /** Set by the app once its device key is open. Without it the join is sent with no proof. */
+  prove: Prover | undefined;
+  private pinWaiting: ((result: PinChangeResult) => void) | null = null;
 
   /** Manual retry after the window expired (or after a deliberate stop). */
   retry(): void {
-    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit, this.creator, this.admin);
+    if (this.stopped) return this.connect(this.url, this.room, this.nick, this.profileId, this.passcode, this.admit, this.creator, this.admin, this.pins);
     this.attempt = 0;
     this.reconnecting = false;
     this.setState("connecting", "manual retry");
@@ -236,6 +259,22 @@ export class SignalingClient {
     }
     this.socket?.close();
     this.socket = null;
+    this.settlePin("offline");
+  }
+
+  /** Change the rejoin PIN of the person we are in the room as. */
+  changePin(pin: string, newPin: string): Promise<PinChangeResult> {
+    if (this.phase !== "online") return Promise.resolve("offline");
+    this.settlePin("offline");
+    return new Promise((resolve) => {
+      this.pinWaiting = resolve;
+      this.send({ type: "pin-change", pin, newPin });
+    });
+  }
+
+  private settlePin(result: PinChangeResult): void {
+    this.pinWaiting?.(result);
+    this.pinWaiting = null;
   }
 
   send(message: ClientMessage): void {
@@ -307,8 +346,12 @@ export class SignalingClient {
     const socket = this.socketFactory(this.url);
     this.socket = socket;
     previous?.close();
-    socket.addEventListener("open", () => {
-      if (socket !== this.socket) return;
+    let joined = false;
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const join = (proof?: { key: string; signature: string }) => {
+      if (socket !== this.socket || joined) return;
+      joined = true;
+      clearTimeout(waiting);
       socket.send(
         JSON.stringify({
           type: "join",
@@ -320,8 +363,15 @@ export class SignalingClient {
           ...(this.admit !== undefined ? { admit: this.admit } : {}),
           ...(this.creator ? { creator: true } : {}),
           ...(this.admin ? { admin: this.admin } : {}),
+          ...(proof ?? {}),
+          ...(this.pins ?? {}),
         }),
       );
+    };
+    socket.addEventListener("open", () => {
+      if (socket !== this.socket) return;
+      if (this.prove && this.profileId !== undefined) waiting = setTimeout(join, CHALLENGE_WAIT_MS);
+      else join();
     });
     socket.addEventListener("message", (ev) => {
       if (socket !== this.socket) return;
@@ -332,6 +382,17 @@ export class SignalingClient {
         return;
       }
       switch (msg.type) {
+        case "challenge": {
+          if (!this.prove || this.profileId === undefined) break;
+          clearTimeout(waiting);
+          const text = joinProofText("join", msg.challenge, this.room, this.profileId);
+          // A key that cannot sign still sends the join, so the server can say what is wrong.
+          void this.prove(text).then(join, () => join());
+          break;
+        }
+        case "pin-changed":
+          this.settlePin(msg.result);
+          break;
         case "joined":
           this.attempt = 0;
           this.reconnecting = false;
@@ -339,6 +400,7 @@ export class SignalingClient {
             this.clockOffsetMs = msg.serverTime - Date.now();
           }
           this.admit = undefined;
+          this.pins = undefined;
           this.setState("online");
           this.handlers.onJoined?.(msg);
           break;
@@ -370,6 +432,8 @@ export class SignalingClient {
         case "error":
           // fatal join problems stop the machine; transient ones just surface
           if ((FATAL_JOIN_ERRORS as readonly string[]).includes(msg.code)) {
+            // A wrong PIN is not sent again by a retry.
+            this.pins = undefined;
             this.handlers.onError?.(msg.code, msg.message);
             this.stop();
           } else {
@@ -379,7 +443,9 @@ export class SignalingClient {
       }
     });
     socket.addEventListener("close", (ev) => {
+      clearTimeout(waiting);
       if (this.stopped || socket !== this.socket) return;
+      this.settlePin("offline");
       // The server closes with a policy code on takeover/version faults; the
       // message handler already surfaced them. Reconnect only on transport loss.
       this.scheduleReconnect(`closed (${ev.code})`);

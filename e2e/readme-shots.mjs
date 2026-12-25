@@ -18,6 +18,13 @@ await lib.run("readme-shots", async () => {
   await sleep(400);
   await dana.shot("join-phone-certificate");
 
+  // A name that is already someone's here, from another browser: the PIN prompt.
+  const second = await lib.open("Ana Lee", 390, 800, "light");
+  await lib.joinRoom(second, "TEAM42");
+  await second.has("This name is taken here");
+  await second.ev(`document.activeElement?.blur()`);
+  await second.shot("join-phone-pin");
+
   // People: everyone linked.
   for (const p of [ana, ben, cleo]) await p.view(1280, 800, "light");
   await ana.press("People");

@@ -4,7 +4,7 @@
 
 import { checkPersistence, dismissNotice, shouldShowNotice } from "./storage-persistence.ts";
 import { LINK_STUCK_MS } from "./link-trouble.ts";
-import { SignalingClient, type SignalingState } from "./signaling.ts";
+import { SignalingClient, type PinChangeResult, type PinEntry, type SignalingState } from "./signaling.ts";
 import { didCreate } from "./recent-rooms.ts";
 import {
   PeerPair,
@@ -153,7 +153,8 @@ export class LanChatSession {
   room = "";
   peers: PeerInfo[] = [];
   channelStates: Record<string, ChannelState> = {};
-  error: { code: string; message: string } | null = null;
+  /** `room` is set on a PIN error: the room to offer again. */
+  error: { code: string; message: string; room?: string } | null = null;
   taken = "";
   log: string[] = [];
   storageWarning = "";
@@ -434,6 +435,13 @@ export class LanChatSession {
     };
     this.signaling.onError = (code, message) => {
       note(`error:${code}`);
+      if (code.startsWith("pin-")) {
+        // Back to the join screen, which asks for the PIN. A tab already in the room is here
+        // because the admin reset the name, so the screen is told which room it was.
+        this.error = { code, message, room: this.room };
+        void this.leave();
+        return;
+      }
       if (code === "removed" || code === "room-deleted") {
         // Removed, or the room itself was deleted: it is over for this browser.
         void this.leave().then(() => {
@@ -1230,6 +1238,7 @@ export class LanChatSession {
     passcode?: string,
     admit?: string,
     resumed = false,
+    pins?: PinEntry,
   ): Promise<void> {
     await this.init();
     this.resumedRoom = resumed ? roomCode : "";
@@ -1265,8 +1274,20 @@ export class LanChatSession {
     await this.roomReady;
     const code = passcode?.trim();
     const adminToken = loadAdminToken(apiBase(url) ?? "");
-    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit, didCreate(roomCode), adminToken || undefined);
+    const identity = this.identity;
+    this.signaling.prove = identity && ((text) => identity.prove(text));
+    this.signaling.connect(url, roomCode, this.profile.nick, this.profile.id, code ? code : undefined, admit, didCreate(roomCode), adminToken || undefined, pins);
     this.emit();
+  }
+
+  /** Proof for asking to join a listed room, made with the same device key as a join. */
+  async prove(text: string) {
+    await this.init();
+    return this.identity?.prove(text);
+  }
+
+  changePin(pin: string, newPin: string): Promise<PinChangeResult> {
+    return this.signaling.changePin(pin, newPin);
   }
 
   async leave(): Promise<void> {

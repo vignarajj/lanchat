@@ -23,8 +23,7 @@ await run("rooms", async () => {
   await ben.set("code", "ZZZZZZ");
   await ben.press("Join room");
   check("an unknown code gets a plain message", await ben.gets("There is no room with that code"));
-  await ben.set("code", code);
-  await ben.press("Join room");
+  await joinRoom(ben, code);
   await ben.has("Invite with QR code");
   await ben.press("People");
   await ben.has("Admin: Ada");

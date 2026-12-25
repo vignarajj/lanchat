@@ -1,5 +1,6 @@
 // Check one origin with two builds, the same room folder and three persistent browser profiles.
-import { check, createGroup, directChat, openGroup, ROOT, roomWith, run, setServerRoot, startServer, stopServer } from "./lib.mjs";
+import { check, choosePin, createGroup, directChat, openGroup, ROOT, roomWith, run, setServerRoot, startServer, stopServer } from "./lib.mjs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 if (!process.env.E2E_OLD_ROOT) throw new Error("Set E2E_OLD_ROOT to a built checkout of the preceding release");
@@ -7,6 +8,10 @@ const previous = resolve(process.env.E2E_OLD_ROOT);
 const candidate = process.env.E2E_CANDIDATE_ROOT ? resolve(process.env.E2E_CANDIDATE_ROOT) : ROOT;
 if (previous === candidate) throw new Error("The previous checkout must be separate");
 process.env.LINK_PREVIEWS = "off";
+const protocolOf = (root) => {
+  const source = resolve(root, "server/src/protocol.ts");
+  return existsSync(source) ? /PROTOCOL_VERSION = (\d+)/.exec(readFileSync(source, "utf8"))?.[1] : undefined;
+};
 setServerRoot(previous);
 await run("release-roundtrip", async () => {
   const people = await roomWith("UPG234", ["Ana", "Ben", "Cal"]);
@@ -16,6 +21,11 @@ await run("release-roundtrip", async () => {
     setServerRoot(root);
     await startServer({ env });
     for (const p of people) await p.reload();
+    for (const p of people) {
+      await p.until(`!!document.getElementById("pin-again") || document.body.innerText.includes("Invite with QR code")`, "back after the switch", 40000);
+      // The first join under a release with the rejoin PIN chooses one.
+      if (await p.ev(`!!document.getElementById("pin-again")`)) await choosePin(p);
+    }
     for (const p of people) await p.has("Invite with QR code", 40000);
     await directChat(ana, "Ben");
     await directChat(ben, "Ana");
@@ -42,6 +52,12 @@ await run("release-roundtrip", async () => {
   await ben.say("Group after update");
   await ana.has("Group after update");
   await cal.has("Group after update");
+
+  // Across a protocol change the upgraded app cannot join the older server, so there is nothing to revert to.
+  if (protocolOf(previous) !== protocolOf(candidate)) {
+    console.log("  [observed] the signaling protocol changed: no server-only rollback to check");
+    return;
+  }
 
   // IndexedDB v8 is a one-way migration. Revert the signaling service only,
   // keeping the upgraded browser bundle on the original origin.
