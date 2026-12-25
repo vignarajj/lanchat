@@ -24,8 +24,7 @@ await run("room-panel", async () => {
   await openRow(ada, "Design");
 
   const ben = await open("Ben");
-  await ben.set("code", "DSGN42");
-  await ben.press("Join room");
+  await joinRoom(ben, "DSGN42");
   await ben.has("Invite with QR code");
   await ada.has("1 here");
   check("the list shows who is online", true);

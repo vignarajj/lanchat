@@ -8,6 +8,7 @@ import path from "node:path";
 import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deviceKey, startServer } from "../src/index.ts";
+import { challengeOf, signed } from "./browser.ts";
 import { FATAL_JOIN_ERRORS, PROTOCOL_VERSION } from "../src/protocol.ts";
 import { RoomStore } from "../src/rooms.ts";
 
@@ -38,7 +39,7 @@ describe("RoomStore", () => {
     const store = new RoomStore();
     store.join("ABC123", "a", "test", "pid-1", { device: DEVICE });
     const again = store.join("ABC123", "b", "renamed", "pid-1", { device: DEVICE });
-    expect(again).toMatchObject({ ok: true, takeover: { evictedId: "a" } });
+    expect(again).toMatchObject({ ok: true, takeover: { evictedIds: ["a"] } });
   });
 
   it("reports the strict IP policy first even for duplicate names", () => {
@@ -91,7 +92,7 @@ describe("one name, one person", () => {
   it("lets the same browser profile come back under its own name, taking its seat over", () => {
     const store = new RoomStore();
     store.join("ABC123", "a", "Ana", "pid-1");
-    expect(store.join("ABC123", "b", "Ana", "pid-1")).toMatchObject({ ok: true, takeover: { evictedId: "a" } });
+    expect(store.join("ABC123", "b", "Ana", "pid-1")).toMatchObject({ ok: true, takeover: { evictedIds: ["a"] } });
   });
 
   it("gives the name back when the first person has left", () => {
@@ -105,7 +106,7 @@ describe("one name, one person", () => {
   it("keeps the older rule for clients that send no profile id: the same name takes the seat over", () => {
     const store = new RoomStore();
     store.join("ABC123", "a", "Ana");
-    expect(store.join("ABC123", "b", "Ana")).toMatchObject({ ok: true, takeover: { evictedId: "a" } });
+    expect(store.join("ABC123", "b", "Ana")).toMatchObject({ ok: true, takeover: { evictedIds: ["a"] } });
   });
 
   it("is the same name in another room, so only that room counts", () => {
@@ -154,8 +155,9 @@ describe("the server", () => {
       ws.on("error", reject);
       setTimeout(() => reject(new Error("no answer")), 3000);
     });
+    const challenged = challengeOf(ws);
     await new Promise<void>((resolve) => ws.once("open", () => resolve()));
-    ws.send(JSON.stringify({ type: "join", room: "DEV123", nick, pid, pv: PROTOCOL_VERSION }));
+    ws.send(JSON.stringify(signed({ type: "join", room: "DEV123", nick, pid, pv: PROTOCOL_VERSION }, await challenged)));
     const answer = await first;
     opened.push(ws);
     return answer;

@@ -24,12 +24,18 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check w
 | "Couldn't reach the room server" | Server stopped, or the certificate is not trusted | Check `status`; install the certificate; reload. |
 | "There is no room with that code" | Typo, or the room was deleted | Ask the admin for the code. |
 | "This room is locked" or a passcode question | The admin set it | Ask the admin. |
+| "This name is taken here" | Someone in the room has a PIN under that name | If it is you, enter your PIN. If not, use the suggested name. |
 | Name already in use | Another profile is using that name | Use the suggested name or return to the original browser. |
+| "Too many wrong PINs" | Five wrong tries for that name, or twenty from one address | Wait 15 minutes, or use a browser already joined from. |
+| PIN forgotten | It cannot be recovered | The admin resets the name at `/admin` → Names and PINs. |
+| "The admin reset your name" | What it says | Choose a new PIN. |
+| "This browser could not prove who it is" | A stale page | Reload. |
+| "The server cannot take any more names" | 2000 people are saved | The admin resets names no longer used. |
 | One session per IP | The operator enabled a shared-address restriction | Changing names will not help. Ask the operator to set `ONE_USER_PER_IP=off` and restart. |
 | Device key changed | A browser profile has a different key | Confirm the change independently, then compare codes under People. Stop if they differ. |
 | Could not verify connection | An older client may still be open | Close old tabs and reload both devices. Keep site data intact. |
-| "You opened this room in another tab or on another device" | Only one seat per person | Use that tab, or join again here. |
-| Admin passcode forgotten | It cannot be recovered | Stop the server, run `node server.mjs admin reset` (source: `pnpm admin reset`). Rooms and settings are erased; chats on devices stay. |
+| "This room was opened in another tab or on another device" | Only one seat per person | Use that one, or choose **Use here**. |
+| Admin passcode forgotten | It cannot be recovered | Stop the server, run `node server.mjs admin reset` (source: `pnpm admin reset`). Rooms, settings and PINs are erased; chats on devices stay. |
 
 ## Chatting and files
 

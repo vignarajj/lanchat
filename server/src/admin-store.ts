@@ -1,12 +1,14 @@
-// What the admin sets (0.9), kept in one small file on the server. There is
-// no database: this file is the whole of the server's lasting state, and
-// deleting it is how an admin whose passcode is forgotten starts again.
+// What the admin sets (0.9), and who holds which name (their PINs, hashed, and
+// browsers), kept in one small file on the server. There is no database: this
+// file is the whole of the server's lasting state, and deleting it is how an
+// admin whose passcode is forgotten starts again.
 //
 // Messages and files never reach the server, so none are ever in here.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { validAppName, validFileLimit, validLogo, validRoomCode, validRoomName } from "./protocol.ts";
+import { PROOF_MAX, validAppName, validFileLimit, validLogo, validNick, validRoomCode, validRoomName } from "./protocol.ts";
+import type { Person } from "./people.ts";
 import type { SavedRoom } from "./rooms.ts";
 
 export const ADMIN_FILE = "admin.json";
@@ -21,6 +23,8 @@ export interface AdminData {
   version: 1;
   passcode?: PasscodeHash;
   rooms?: SavedRoom[];
+  /** People with a PIN. An older server drops this at its next save. */
+  people?: Person[];
   /** Absent means the built-in name and logo. */
   appName?: string;
   logo?: string;
@@ -56,6 +60,25 @@ function savedRoom(value: unknown): SavedRoom {
   return room;
 }
 
+const short = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= PROOF_MAX;
+
+function savedPerson(value: unknown): Person {
+  const person = value as Person;
+  const ok =
+    !!person &&
+    validNick(person.name) &&
+    hex(person.pin?.salt) &&
+    hex(person.pin?.hash) &&
+    Array.isArray(person.devices) &&
+    person.devices.every((d) => !!d && short(d.pid) && short(d.key) && Number.isFinite(d.seen));
+  if (!ok) throw new AdminStoreError("a saved person is damaged");
+  return {
+    name: person.name,
+    pin: { salt: person.pin.salt, hash: person.pin.hash },
+    devices: person.devices.map(({ pid, key, seen }) => ({ pid, key, seen })),
+  };
+}
+
 /** The stored data, or an error naming what is wrong with it. */
 export function parseAdminData(text: string): AdminData {
   let raw: unknown;
@@ -73,6 +96,8 @@ export function parseAdminData(text: string): AdminData {
   }
   const { rooms } = raw as AdminData;
   if (rooms !== undefined && !Array.isArray(rooms)) throw new AdminStoreError("the room list is damaged");
+  const { people } = raw as AdminData;
+  if (people !== undefined && !Array.isArray(people)) throw new AdminStoreError("the list of people is damaged");
   const { appName, logo } = raw as AdminData;
   if (appName !== undefined && !validAppName(appName)) throw new AdminStoreError("the app name is damaged");
   if (logo !== undefined && !validLogo(logo)) throw new AdminStoreError("the logo is damaged");
@@ -82,6 +107,7 @@ export function parseAdminData(text: string): AdminData {
     version: 1,
     ...(passcode ? { passcode: { salt: passcode.salt, hash: passcode.hash } } : {}),
     ...(rooms ? { rooms: rooms.map(savedRoom) } : {}),
+    ...(people ? { people: people.map(savedPerson) } : {}),
     ...(appName !== undefined ? { appName } : {}),
     ...(logo !== undefined ? { logo } : {}),
     ...(maxFileBytes !== undefined ? { maxFileBytes } : {}),

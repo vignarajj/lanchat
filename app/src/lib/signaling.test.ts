@@ -4,13 +4,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CHALLENGE_WAIT_MS,
   PROTOCOL_VERSION,
   RECONNECT_WINDOW_MS,
   SignalingClient,
   defaultSignalingUrl,
   newRoomCode,
 } from "./signaling.ts";
-import { codeAlphabet, validRoomCode } from "@protocol";
+import { codeAlphabet, joinProofText, validRoomCode } from "@protocol";
 
 class FakeSocket {
   sent: unknown[] = [];
@@ -411,5 +412,103 @@ describe("newRoomCode", () => {
       return bytes;
     });
     expect(code).toBe(codeAlphabet()[0]!.repeat(6));
+  });
+});
+
+describe("SignalingClient with a device key", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function proving() {
+    const { client, sockets } = makeClient();
+    const signed: string[] = [];
+    client.prove = async (text) => {
+      signed.push(text);
+      return { key: "KEY", signature: `SIG${signed.length}` };
+    };
+    return { client, sockets, signed };
+  }
+  const connect = (client: SignalingClient, pins?: { pin?: string; newPin?: string }) =>
+    client.connect("wss://x", "ABC234", "op1", "profile-1", undefined, undefined, false, undefined, pins);
+
+  it("waits for the challenge and signs it with the room and profile id", async () => {
+    const { client, sockets, signed } = proving();
+    connect(client);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[0]!.sent).toEqual([]);
+    sockets[0]!.push({ type: "challenge", challenge: "c1" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(signed).toEqual([joinProofText("join", "c1", "ABC234", "profile-1")]);
+    expect(sockets[0]!.sent).toEqual([
+      { type: "join", room: "ABC234", nick: "op1", pv: PROTOCOL_VERSION, pid: "profile-1", key: "KEY", signature: "SIG1" },
+    ]);
+    await vi.advanceTimersByTimeAsync(CHALLENGE_WAIT_MS);
+    expect(sockets[0]!.sent).toHaveLength(1);
+  });
+
+  it("joins without a proof when an older server sends no challenge, so it can be refused by name", async () => {
+    const { client, sockets } = proving();
+    connect(client);
+    await vi.advanceTimersByTimeAsync(CHALLENGE_WAIT_MS);
+    expect(sockets[0]!.sent).toHaveLength(1);
+    expect(sockets[0]!.sent[0]).not.toHaveProperty("signature");
+  });
+
+  it("sends a PIN again if the connection drops before the answer, and never once in", async () => {
+    const { client, sockets } = proving();
+    connect(client, { pin: "123456" });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "challenge", challenge: "c1" });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.drop();
+    await vi.advanceTimersByTimeAsync(600);
+    sockets[1]!.push({ type: "challenge", challenge: "c2" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[1]!.sent[0]).toMatchObject({ pin: "123456", signature: "SIG2" });
+    sockets[1]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    sockets[1]!.drop();
+    await vi.advanceTimersByTimeAsync(600);
+    sockets[2]!.push({ type: "challenge", challenge: "c3" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[2]!.sent[0]).not.toHaveProperty("pin");
+    client.stop();
+  });
+
+  it("stops on a refused PIN and does not send it again by itself", async () => {
+    const { client, sockets } = proving();
+    const errors: string[] = [];
+    client.onError = (code) => errors.push(code);
+    connect(client, { newPin: "123456" });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "challenge", challenge: "c1" });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "error", code: "pin-required", message: "enter the PIN" });
+    expect(errors).toEqual(["pin-required"]);
+    client.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[1]!.push({ type: "challenge", challenge: "c2" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets[1]!.sent[0]).not.toHaveProperty("newPin");
+    client.stop();
+  });
+
+  it("asks to change the PIN and hands back the answer", async () => {
+    const { client, sockets } = makeClient();
+    await expect(client.changePin("111111", "222222")).resolves.toBe("offline");
+    connect(client);
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]!.push({ type: "joined", id: "p1", nick: "op1", room: "ABC234", peers: [] });
+    const changed = client.changePin("111111", "222222");
+    expect(sockets[0]!.sent.at(-1)).toEqual({ type: "pin-change", pin: "111111", newPin: "222222" });
+    sockets[0]!.push({ type: "pin-changed", result: "pin-wrong" });
+    await expect(changed).resolves.toBe("pin-wrong");
+    const lost = client.changePin("111111", "222222");
+    sockets[0]!.drop();
+    await expect(lost).resolves.toBe("offline");
+    client.stop();
   });
 });

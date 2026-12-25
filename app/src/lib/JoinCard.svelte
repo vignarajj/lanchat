@@ -3,7 +3,8 @@
   // in plain language; the signaling URL lives under "Advanced" because the
   // bundled app already knows it (same origin).
   import { untrack } from "svelte";
-  import { defaultSignalingUrl, newRoomCode, type SignalingState } from "./signaling.ts";
+  import { defaultSignalingUrl, newRoomCode, type PinEntry, type Prover, type SignalingState } from "./signaling.ts";
+  import { PIN_PATTERN } from "@protocol";
   import { roomFromSearch, validInviteCode } from "./invite.ts";
   import { forgetPeople } from "./known-people.ts";
   import { forgetRoom, loadRecentRooms, timeAgo, type RecentRoom, rememberCreated } from "./recent-rooms.ts";
@@ -35,6 +36,7 @@
     themePref,
     ontheme,
     onjoin,
+    prove,
     onreport,
   }: {
     phase: SignalingState;
@@ -53,7 +55,9 @@
     onreport: () => void;
     themePref: ThemePref;
     ontheme: (pref: ThemePref) => void;
-    onjoin: (url: string, room: string, nick: string, passcode?: string, admit?: string) => void;
+    onjoin: (url: string, room: string, nick: string, passcode?: string, admit?: string, pins?: PinEntry) => void;
+    /** Signs the server's challenge with this browser's device key, for asking to join a nearby room. */
+    prove?: Prover;
   } = $props();
 
   const defaultUrl = defaultSignalingUrl(typeof location !== "undefined" ? location : null, import.meta.env.DEV);
@@ -78,10 +82,26 @@
   // Read once: the form is built afresh each time the person is out of a room.
   let recent = $state<RecentRoom[]>(loadRecentRooms());
 
+  // The PIN the room wants: a new one for a name that is free, or the one the name already has.
+  let pinAsked = $state<"" | "new" | "known">("");
+  let pin = $state("");
+  let pinAgain = $state("");
+  let pinInput = $state<HTMLInputElement | null>(null);
+  /** The approval for a nearby room, kept so that answering a PIN prompt still uses it. */
+  let admitted: { room: string; token: string } | null = null;
+
+  /** A PIN belongs to one name in one room, so changing either starts again. */
+  function forgetPin(): void {
+    pinAsked = "";
+    pin = "";
+    pinAgain = "";
+  }
+
   function rejoin(room: RecentRoom): void {
     code = room.code;
     passcode = "";
     passcodeAsked = false;
+    forgetPin();
     if (!nick.trim()) {
       nickInput?.focus();
       return;
@@ -107,6 +127,16 @@
     // The field has just appeared: put the cursor in it.
     passcodeInput?.focus();
   });
+  $effect(() => {
+    if (!errorCode.startsWith("pin-")) return;
+    pinAsked = errorCode === "pin-setup" || errorCode === "pin-reset" ? "new" : "known";
+    pin = "";
+    pinAgain = "";
+    untrack(() => pinInput?.focus());
+  });
+  $effect(() => {
+    pinInput?.focus();
+  });
 
   $effect(() => {
     if (invited && nickInput && nick.trim().length === 0) nickInput.focus();
@@ -128,7 +158,14 @@
     "room-deleted": "That room was deleted.",
     "nick-taken": "That name is in use. Return to the original tab or join with a different name.",
     "address-in-use": "This server allows one session per IP. Close the other session or ask the host to allow shared connections. Changing your name won’t help.",
+    "pin-reset": "The admin reset your name. Choose a new PIN to join again.",
+    "pin-wrong": "That PIN is not right. Check it and try again.",
+    "pin-locked-out": "Too many wrong PINs. Wait 15 minutes, or join from the browser you usually use.",
+    "identity-invalid": "This browser could not prove who it is. Reload the page and try again.",
+    "people-capacity": "The server cannot take any more names. Ask your admin to reset one.",
   };
+  /** Said by the PIN field itself, so not repeated as a problem. */
+  const PIN_PROMPTS = ["pin-setup", "pin-required"];
 
   let rejected = $state("");
   // Increment the existing suffix on repeated conflicts, keeping the 32-character limit.
@@ -147,11 +184,18 @@
   const busy = $derived(phase === "connecting" || phase === "reconnecting");
   const cleanCode = $derived(code.trim().toUpperCase());
   const invalidCode = $derived(/[^a-zA-Z0-9]/.test(code.trim()) || cleanCode.length > 6);
+  const pinReady = $derived(pinAsked === "" || (PIN_PATTERN.test(pin) && (pinAsked === "known" || pin === pinAgain)));
   const ready = $derived(
     nick.trim().length > 0 &&
       !busy &&
-      (mode === "create" || (!invalidCode && validInviteCode(cleanCode) && (!passcodeAsked || passcode.trim().length > 0))),
+      (mode === "create" || (!invalidCode && validInviteCode(cleanCode) && (!passcodeAsked || passcode.trim().length > 0) && pinReady)),
   );
+
+  /** Join the room in the form with whatever it has been asked for so far. */
+  function joinTyped(): void {
+    const pins = pinAsked === "new" ? { newPin: pin } : pinAsked === "known" ? { pin } : undefined;
+    onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined, admitted?.room === cleanCode ? admitted.token : undefined, pins);
+  }
 
   function submit(e: SubmitEvent): void {
     e.preventDefault();
@@ -162,7 +206,7 @@
       rememberCreated(created);
       onjoin(url.trim(), created, nick.trim());
     }
-    else onjoin(url.trim(), cleanCode, nick.trim(), passcodeAsked ? passcode.trim() : undefined);
+    else joinTyped();
   }
 
   const themes: { id: ThemePref; icon: "sun" | "moon" | "monitor"; label: string }[] = [
@@ -229,6 +273,7 @@
           id="nick"
           class="field"
           bind:value={nick}
+          oninput={forgetPin}
           maxlength="32"
           placeholder="How others will see you"
           autocomplete="nickname"
@@ -245,6 +290,7 @@
             oninput={() => {
               passcodeAsked = false;
               passcode = "";
+              forgetPin();
             }}
             maxlength="6"
             placeholder="ABC234"
@@ -275,6 +321,46 @@
               spellcheck="false"
             />
           </div>
+        {/if}
+
+        {#if pinAsked}
+          <div class="space-y-1.5">
+            <label class="block text-sm font-medium" for="pin">{pinAsked === "new" ? "Choose a 6-digit PIN" : "Your 6-digit PIN"}</label>
+            <input
+              bind:this={pinInput}
+              id="pin"
+              type="password"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              class="field tracking-[0.35em]"
+              bind:value={pin}
+              aria-describedby="pin-help"
+            />
+            <p id="pin-help" class="text-xs text-ink-dim">
+              {pinAsked === "new"
+                ? "This keeps your name yours. You will need it to join from another browser."
+                : "This name is taken here. If it is yours from another browser, enter its PIN."}
+            </p>
+          </div>
+          {#if pinAsked === "new"}
+            <div class="space-y-1.5">
+              <label class="block text-sm font-medium" for="pin-again">Type the PIN again</label>
+              <input
+                id="pin-again"
+                type="password"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                class="field tracking-[0.35em]"
+                bind:value={pinAgain}
+                aria-describedby="pin-again-help"
+              />
+              <p id="pin-again-help" class="text-xs text-bad" aria-live="polite">
+                {pinAgain.length === 6 && pin !== pinAgain ? "The two PINs are not the same." : ""}
+              </p>
+            </div>
+          {/if}
         {/if}
 
       </div>
@@ -311,6 +397,14 @@
       {#if taken}
         <p class="flex items-start gap-2 text-sm text-warn" role="alert"><Icon name="info" size={18} /> {taken}</p>
       {/if}
+      {#if pinAsked === "known" && errorCode.startsWith("pin-")}
+        <button type="button" class="btn btn-ghost btn-sm w-full" disabled={busy}
+          onclick={() => {
+            nick = suggestion;
+            forgetPin();
+            joinTyped();
+          }}>Not you? Join as {suggestion}</button>
+      {/if}
       {#if error && (error.code === "address-in-use" || error.code === "nick-taken")}
         {#if error.code === "address-in-use" ? rejected.endsWith("|" + cleanCode) : rejected === nick.trim() + "|" + cleanCode}
           <div class="rounded-control bg-surface-2 p-3 text-sm" role="status">
@@ -319,12 +413,13 @@
               <button type="button" class="btn btn-secondary mt-2 w-full" disabled={!ready}
                 onclick={() => {
                   nick = suggestion;
-                  onjoin(url.trim(), cleanCode, nick, passcodeAsked ? passcode.trim() : undefined);
+                  forgetPin();
+                  joinTyped();
                 }}>Join as {suggestion}</button>
             {/if}
           </div>
         {/if}
-      {:else if error}
+      {:else if error && !PIN_PROMPTS.includes(error.code)}
         <p class="flex items-start gap-2 text-sm text-bad" role="alert">
           <Icon name="alert" size={18} /> {ERROR_TEXT[error.code] ?? error.message}
         </p>
@@ -398,7 +493,18 @@
           {nick}
           {profileId}
           disabled={busy}
-          onadmitted={(room, token) => onjoin(url.trim(), room, nick.trim(), undefined, token)}
+          {prove}
+          onadmitted={(room, token, typed) => {
+            code = room;
+            forgetPin();
+            admitted = { room, token };
+            // The PIN given to ask is the PIN that joins.
+            if (typed) {
+              pinAsked = "known";
+              pin = typed;
+            }
+            onjoin(url.trim(), room, nick.trim(), undefined, token, typed ? { pin: typed } : undefined);
+          }}
         />
       {/if}
     </form>

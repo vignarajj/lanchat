@@ -57,7 +57,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.13.0","protocol":3,"rooms":0,"linkPreviews":false,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.13.0","protocol":4,"rooms":0,"linkPreviews":false,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### Admin
@@ -141,7 +141,10 @@ rejection.
 `data/admin.json` (readable only by the account that runs the server) holds
 what the admin set: the passcode and room passcodes as hashes; each room's
 code, name and controls, and the ids and nicknames of its members; the app name
-and logo; the file size limit. Messages and files never reach the server, so
+and logo; the file size limit; and for each person who has a rejoin PIN, their
+name, a hash of the PIN and the public keys of up to ten browsers (at most 2000
+people). A 6-digit PIN can be found from its hash by trying them all, so keep
+the file and its backups private. `admin reset` erases the people too. Messages and files never reach the server, so
 none are in it. Back it up together with `certs/` using
 `node scripts/backup.mjs create` (safe while the server runs; see `docs/SERVER_OPERATIONS.md`,
 which also covers running as a service). If the
@@ -195,9 +198,16 @@ file is damaged the server says so and does not start: restore it, or reset.
 Set the admin passcode, then add each room again with **the code people already
 use** (Admin → Rooms → Add), and their recent rooms keep working.
 
+**Upgrading to protocol 4 (rejoin PIN):** tell people beforehand. Every browser
+has to reload, and the first time each person joins they are asked to choose a
+PIN. A name belongs to whoever claims it first, so reset a name (Admin → Names
+and PINs) if the wrong person got it. Anyone who used two browsers enters the
+same PIN in the second.
+
 Rollback:
 
-- IndexedDB v8 cannot be opened by older clients (0.13.0 uses v6). Keep the upgraded browser bundle. For a compatible v0.13.0 signaling rollback only, set `STATIC_DIR` to the absolute path of the upgraded `app/dist` directory and set `LINK_PREVIEWS=off ONE_USER_PER_IP=off`. Verify compatibility before deploying. Otherwise use a forward fix. Never clear site data to roll back.
+- From protocol 4 there is no server-only rollback: the upgraded app cannot join an older server, and IndexedDB v8 cannot be opened by older clients (0.13.0 uses v6). Use a forward fix. Never clear site data to roll back.
+- An older server ignores the `people` list in `admin.json` and drops it at its next save, so every PIN is lost. Back up `data/` first if you try one.
 - Going back from 0.10 to 0.9: no schema change (the database stays at version
   6). Groups of more than five people do not work there. Groups made under 0.10 have no host, so 0.9 shows them as hosted by
   whoever made them and unavailable while that person is away; messages sent
@@ -225,7 +235,8 @@ Rollback:
 - Rooms are saved in `data/` and come back after a restart. Clients reconnect
   for as long as it takes (backoff up to 15 s, straight away when the network
   returns); people already connected keep chatting meanwhile. The log records admin sign-ins
-  that were refused, with the address, and never a passcode.
+  that were refused and PIN resets, with the address, and never a passcode or a
+  PIN.
 - No WAN-disconnected operation is promised for first load unless the bundle
   has already been loaded from the LAN origin. Optional AI requests go directly from the browser to the chosen model.
 
@@ -293,10 +304,12 @@ in another app.
 ## 7. Known limits (do not hide these)
 
 - Trusted LAN pilot only; nicknames are self-asserted, not authenticated
-  identities.
+  identities. The rejoin PIN keeps a name with whoever claimed it first in a
+  room; it does not say who that was.
 - Room controls (lock, passcode, remove, listing) belong to the admin and are
-  saved with the room. Removal bars a browser profile, and a person who clears
-  their browser data gets a new one; lock the room to keep newcomers out.
+  saved with the room. Removal bars every browser of that person, but someone
+  who clears their browser data and picks another name is new; lock the room to
+  keep newcomers out.
 - There is one shared admin passcode; anyone who knows it is the admin.
 - The file size limit is applied by the app on both ends. Files go from device
   to device, so the server cannot enforce it: a modified app could ignore it.

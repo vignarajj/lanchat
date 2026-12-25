@@ -34,6 +34,11 @@ const auth = new AdminAuth(adminStore);
 const store = new RoomStore();
 store.manage({
   rooms: adminStore.data.rooms ?? [],
+  people: adminStore.data.people ?? [],
+  savePeople: (people) => {
+    adminStore.data.people = people;
+    adminStore.save();
+  },
   isAdmin: (token) => auth.verify(token),
   save: (rooms) => {
     adminStore.data.rooms = rooms;

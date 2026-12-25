@@ -47,6 +47,7 @@
   import { preloadScreens, screens } from "./lib/screens.ts";
   import LoadFailed from "./lib/LoadFailed.svelte";
   import JoinCard from "./lib/JoinCard.svelte";
+  import type { PinEntry } from "./lib/signaling.ts";
   import ChatList from "./lib/ChatList.svelte";
   import { searchMessages, type SearchHit } from "./lib/search.ts";
   import ConfirmDialog from "./lib/ConfirmDialog.svelte";
@@ -78,7 +79,8 @@
     peers: PeerInfo[];
     channelStates: Record<string, ChannelState>;
     stuckLinks: Record<string, true>;
-    error: { code: string; message: string } | null;
+    /** `room` is set when the server wants a PIN, so the join form can name the room again. */
+    error: { code: string; message: string; room?: string } | null;
     taken: string;
     storageWarning: string;
     storageNotice: boolean;
@@ -792,9 +794,10 @@
     passcode?: string,
     admit?: string,
     resumed = false,
+    pins?: PinEntry,
   ): Promise<void> {
     try {
-      await session.join(url, room, nick, passcode, admit, resumed);
+      await session.join(url, room, nick, passcode, admit, resumed, pins);
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
       abandonResume();
@@ -1279,7 +1282,7 @@
         taken={view.taken}
         initialNick={hasChosenName || view.phase !== "idle" ? profile.nick : ""}
         profileId={profile.id}
-        initialCode={failedRoom}
+        initialCode={view.error?.room ?? failedRoom}
         storageWarning={view.storageWarning}
         moveNotice={moveReceive
           ? moveReceive.phase === "failed"
@@ -1288,7 +1291,8 @@
           : ""}
         {themePref}
         ontheme={setTheme}
-        onjoin={join}
+        onjoin={(url, room, nick, passcode, admit, pins) => join(url, room, nick, passcode, admit, false, pins)}
+        prove={(text) => session.prove(text)}
         onreport={saveReport}
       />
     </div>
@@ -1687,6 +1691,7 @@
                 onimport={importFile}
                 onmove={openMove}
                 onreport={saveReport}
+                onchangepin={(pin, newPin) => session.changePin(pin, newPin)}
               />
             {:catch}
               <LoadFailed />

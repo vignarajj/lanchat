@@ -6,8 +6,8 @@
 // with the room code and token it was given. Framework-free, with an injected
 // socket factory, so it runs headless in tests like SignalingClient.
 
-import type { ClientMessage, RoomListing } from "@protocol";
-import { defaultSocketFactory, type SignalingSocket, type SignalingSocketFactory } from "./signaling.ts";
+import { joinProofText, type ClientMessage, type RoomListing } from "@protocol";
+import { defaultSocketFactory, type Prover, type SignalingSocket, type SignalingSocketFactory } from "./signaling.ts";
 import {
   parseRequestApproved,
   parseRequestDenied,
@@ -39,10 +39,15 @@ export class DiscoveryClient {
   private socket: SignalingSocket | null = null;
   private phase: DiscoveryState = "idle";
   private gotList = false;
+  /** This connection's challenge, signed when asking to join. */
+  private challenge = "";
+  /** Counts asks and cancels, so a request cancelled while it was being signed is not sent. */
+  private asks = 0;
 
   constructor(
     private readonly events: DiscoveryEvents = {},
     private readonly socketFactory: SignalingSocketFactory = defaultSocketFactory,
+    private readonly prove?: Prover,
   ) {}
 
   get state(): DiscoveryState {
@@ -63,6 +68,7 @@ export class DiscoveryClient {
   open(url: string): void {
     this.close();
     this.gotList = false;
+    this.challenge = "";
     this.setState("connecting");
     let socket: SignalingSocket;
     try {
@@ -89,13 +95,24 @@ export class DiscoveryClient {
     });
   }
 
-  /** Ask the members of the listed room `listing` to let this person in. */
-  requestJoin(listing: string, nick: string, pid?: string): void {
-    this.send({ type: "request-join", listing, nick, ...(pid !== undefined ? { pid } : {}) });
+  /**
+   * Ask the members of the listed room `listing` to let this person in. `pin` is
+   * needed under a name that has one, from a browser the server does not know.
+   */
+  async requestJoin(listing: string, nick: string, pid?: string, pin?: string): Promise<void> {
+    const ask = ++this.asks;
+    const socket = this.socket;
+    let proof: { key: string; signature: string } | undefined;
+    if (this.prove && this.challenge && pid !== undefined) {
+      proof = await this.prove(joinProofText("ask", this.challenge, listing, pid)).catch(() => undefined);
+      if (ask !== this.asks || socket !== this.socket) return;
+    }
+    this.send({ type: "request-join", listing, nick, ...(pid !== undefined ? { pid } : {}), ...(proof ?? {}), ...(pin ? { pin } : {}) });
   }
 
   /** Withdraw the open request. */
   cancel(): void {
+    this.asks++;
     this.send({ type: "request-cancel" });
   }
 
@@ -115,6 +132,11 @@ export class DiscoveryClient {
     }
     if (frame === null || typeof frame !== "object") return;
     switch (frame.type) {
+      case "challenge": {
+        const { challenge } = frame as { challenge?: unknown };
+        if (typeof challenge === "string") this.challenge = challenge;
+        break;
+      }
       case "rooms": {
         const rooms = parseRooms(frame);
         if (rooms) {

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { challengeOf, signed } from "./browser.ts";
 import { RoomStore } from "../src/rooms.ts";
 import { startServer, type RunningServer } from "../src/index.ts";
 import { DISCOVERY_BATCH_MS, DISCOVERY_LIST_MAX, PROTOCOL_VERSION, ROOM_MAX_PEERS, ROOM_NAME_MAX, parseClientMessage, validRoomName, EMPTY_ROOM_GRACE_MS } from "../src/protocol.ts";
@@ -208,8 +209,11 @@ function connect(server: RunningServer): Promise<Peer> {
   const ws = new WebSocket(`wss://127.0.0.1:${server.port}`, { rejectUnauthorized: false });
   const inbox: Record<string, unknown>[] = [];
   const waiters: { type: string; resolve: (m: Record<string, unknown>) => void }[] = [];
+  const challenged = challengeOf(ws);
+  let challenge = "";
   ws.on("message", (data) => {
     const msg = JSON.parse(data.toString()) as Record<string, unknown>;
+    if (msg["type"] === "challenge") return;
     const idx = waiters.findIndex((w) => w.type === msg["type"]);
     if (idx >= 0) waiters.splice(idx, 1)[0]!.resolve(msg);
     else inbox.push(msg);
@@ -223,11 +227,12 @@ function connect(server: RunningServer): Promise<Peer> {
     });
   };
   return new Promise((resolve) => {
-    ws.once("open", () =>
+    ws.once("open", async () => {
+      challenge = await challenged;
       resolve({
         ws,
         inbox,
-        send: (msg) => ws.send(JSON.stringify(msg)),
+        send: (msg) => ws.send(JSON.stringify(signed(msg, challenge))),
         next,
         none: async (type, ms) => {
           await new Promise((r) => setTimeout(r, ms));
@@ -237,8 +242,8 @@ function connect(server: RunningServer): Promise<Peer> {
           ws.close();
           await new Promise<void>((r) => ws.on("close", () => r()));
         },
-      }),
-    );
+      });
+    });
     ws.once("error", () => { /* close carries the verdict */ });
   });
 }

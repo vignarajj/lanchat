@@ -383,6 +383,19 @@ export async function addRoom(p, name, code = "") {
   if (code) await p.has(code);
 }
 
+/** The PIN the checks give every person. */
+export const PIN = "135790";
+
+/** A name the server does not know yet is asked to choose a PIN, typed twice. */
+export async function choosePin(p, pin = PIN) {
+  await p.until(`!!document.getElementById("pin-again")`, "the new PIN fields");
+  await p.set("pin", pin);
+  await p.set("pin-again", pin);
+  await p.press("Join room");
+  await sleep(600);
+}
+
+/** Presses Join for this code, choosing a PIN if asked. Any other answer is left for the caller to check. */
 export async function joinRoom(p, code) {
   // A page that was reloaded or left for /admin has lost the name typed into it.
   await p.until(`!!document.getElementById("nick")`, "join screen");
@@ -390,6 +403,8 @@ export async function joinRoom(p, code) {
   await p.set("code", code);
   await p.press("Join room");
   await sleep(600);
+  await p.until(`![...document.querySelectorAll("button")].some((b) => /^(Connecting|Reconnecting)/.test(b.textContent.trim()))`, "an answer to the join");
+  if (await p.ev(`!!document.getElementById("pin-again")`)) await choosePin(p);
 }
 
 /** Admin makes a room, closes the panel; everyone then joins it. Returns the people. */

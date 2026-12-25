@@ -15,7 +15,7 @@ the admin, comes before everything else and goes out as a new version.
 
 The server (`server/`), the app (`app/`), the install and service scripts (`scripts/`) and the way certificates are
 made and handed to devices. In particular: reaching the admin without the passcode, getting past the app lock, joining a room that is locked or
-has a passcode, reading or changing someone else's chat or files, getting the server to run something or fetch
+has a passcode, getting in as someone else, reading or changing someone else's chat or files, getting the server to run something or fetch
 something it should not, and weakening the content security policy.
 
 ## What encryption protects
@@ -27,6 +27,21 @@ HTTPS delivers the web app. WSS protects signaling to the host. WebRTC data chan
 Each browser profile on an origin has an ECDSA P-256 signing key. A connection proof covers both profiles, the room, the WebRTC connection IDs and the DTLS certificate fingerprints. First contact remembers the public key. Compare all eight code groups independently before marking a device verified. A changed key blocks the link pending comparison. Removing a badge keeps the key pin.
 
 Direct and group message signatures cover content, sender, room, conversation, message ID, sequence and message options. Relays need the original signature and a known author key. Delivery metadata and timestamps are outside this guarantee. The shield does not certify names, attachments, administrative actions, old messages or imported history. An untrusted host can replace the app itself.
+
+### Who is joining: device keys and the rejoin PIN
+
+The server sends a fresh challenge on every connection. A join, and a request to join, must sign it (with the room or listing and the profile id) with the browser's P-256 signing key. A profile id alone, which other members can see, gets nobody in, and a captured signature is useless on another connection.
+
+A person is a name, a 6-digit PIN and up to ten browsers. A browser the server knows gets in with no PIN. A browser it does not know needs the PIN to use a name that someone in that room has, to use a profile id that is someone's, and to take their place: the right PIN closes their other session in the room, and only theirs. A removed person stays removed in every browser of theirs. The PIN goes to the server inside TLS, is stored as a salted scrypt hash in `data/admin.json`, and is not kept in the browser or written to the log. Five wrong tries for a person, or twenty from one address, within 15 minutes refuse further tries for 15 minutes. Browsers the server knows are not affected.
+
+What it does not do:
+
+- **It is six digits.** Anyone who copies `data/admin.json` can try all million against a hash. Treat the file and its backups like the certificate key.
+- **First claim wins.** A name belongs to whoever joins with it first, and so does a profile id the server has not seen, which includes everyone's right after upgrading. The admin can reset a name.
+- **Names are held per room,** for as long as the room remembers that member (the last 50). The same name in another room is not protected until its owner has joined there.
+- **Removal follows the person, not the human.** A browser the server has never seen, under a name nobody there holds, is a new person, as before. Lock the room or set a passcode to keep them out.
+- **Anyone on the network can spend your tries,** which stops you adding a new browser for 15 minutes. It does not affect the browsers you already use.
+- **A guessed PIN gets in under your name** as a new, unverified contact. It does not get your chats or groups. Compare device codes for that.
 
 ### Encrypted local storage
 

@@ -6,7 +6,7 @@
 // heartbeat, and SDP/ICE relay routing. Payload traffic must never appear
 // on this process; the spike pages enforce that contract over DataChannels.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { createServer as createHttps, type Server as HttpsServer } from "node:https";
 import { networkInterfaces } from "node:os";
@@ -16,7 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { createCompressor, isCompressible, pickEncoding } from "./compress.ts";
-import { RoomStore, type PendingRequest, type Room } from "./rooms.ts";
+import { RoomStore, type Identity, type PendingRequest, type Room } from "./rooms.ts";
+import { verifyProof } from "./people.ts";
 import { handleAdmin, isAdminRequest, type AdminHttpOptions } from "./admin-http.ts";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "./link-preview.ts";
 import {
@@ -29,6 +30,7 @@ import {
   MAX_CONNECTIONS_PER_IP,
   MAX_FRAME_BYTES,
   PROTOCOL_VERSION,
+  joinProofText,
   parseClientMessage,
   type ClientMessage,
   type RequestOutcome,
@@ -50,6 +52,8 @@ const CLOSE_FLUSH_MS = 1_000;
 interface Client {
   id: string;
   socket: WebSocket;
+  /** Sent to this connection alone; join and ask-to-join sign it. */
+  challenge: string;
   misses: number;
   /** Timestamps of data frames inside the current throttle window. */
   frameTimes: number[];
@@ -388,6 +392,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           discovery: roomDiscovery,
           roomChanged: broadcastState,
           roomDeleted: endRoom,
+          sessionsReset: resetSessions,
           limitsChanged: () => store.all().forEach(broadcastState),
           // A sign-in that ended takes its owner controls with it.
           signInsChanged: () => store.roomsWithAdmins().forEach(broadcastState),
@@ -497,6 +502,36 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       markRoomsDirty();
     };
 
+    /** The admin reset these people's PIN: they leave, and are asked to choose a new one to come back. */
+    const resetSessions = (peerIds: readonly string[]): void => {
+      for (const peerId of peerIds) {
+        const target = clients.get(peerId);
+        leaveRoom(peerId);
+        if (!target) continue;
+        send(target, { type: "error", code: "pin-reset", message: "the admin reset your name; choose a new PIN to join again" });
+        target.socket.close(4003, "pin reset");
+      }
+    };
+
+    /**
+     * The browser behind a join or a request to join, once its signature over this
+     * connection's challenge checks out; null when it does not.
+     */
+    const identityOf = (
+      client: Client,
+      kind: "join" | "ask",
+      target: string,
+      message: { pid?: string; key?: string; signature?: string; pin?: string; newPin?: string },
+    ): Identity | null => {
+      const { pid, key, signature, pin, newPin } = message;
+      if (pid === undefined || key === undefined || signature === undefined) return null;
+      if (!verifyProof(key, signature, joinProofText(kind, client.challenge, target, pid))) return null;
+      return { key, ...(pin !== undefined ? { pin } : {}), ...(newPin !== undefined ? { newPin } : {}) };
+    };
+
+    const refuseIdentity = (client: Client): void =>
+      send(client, { type: "error", code: "identity-invalid", message: "this browser could not prove who it is; reload the page" });
+
     /** Tell every member a request is over, so their prompts close and they see who decided. */
     const resolveForMembers = (
       room: Room | undefined,
@@ -542,6 +577,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
       const client: Client = {
         id,
         socket,
+        challenge: randomBytes(32).toString("base64url"),
         misses: 0,
         frameTimes: [],
         controlTimes: [],
@@ -549,6 +585,7 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
         throttledUntil: 0,
       };
       clients.set(id, client);
+      send(client, { type: "challenge", challenge: client.challenge });
 
       socket.on("message", (data) => {
         // Throttle (plan §9 1.2): sliding window, drop + warn, close on
@@ -611,9 +648,15 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             socket.close(4009, "version-mismatch");
             return;
           }
+          const identity = identityOf(client, "join", parsed.room, parsed);
+          if (!identity) {
+            refuseIdentity(client);
+            return;
+          }
           discovering.delete(id);
           dropRequest(id);
           const result = store.join(parsed.room, id, parsed.nick, parsed.pid, {
+            identity,
             ...(parsed.passcode !== undefined ? { passcode: parsed.passcode } : {}),
             ...(parsed.admit !== undefined ? { admit: parsed.admit } : {}),
             ...(parsed.creator ? { creator: true } : {}),
@@ -630,12 +673,12 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             send(client, { type: "error", code: result.code, message: result.message });
             return;
           }
-          if (result.takeover) {
-            const evicted = clients.get(result.takeover.evictedId);
+          for (const evictedId of result.takeover?.evictedIds ?? []) {
+            const evicted = clients.get(evictedId);
             if (evicted) {
               send(evicted, {
                 type: "session-taken",
-                message: "another tab joined with your nick",
+                message: "you joined from another tab or browser",
               });
               evicted.socket.close(4002, "session-taken");
             }
@@ -692,6 +735,12 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
           broadcastState(outcome.room);
           return;
         }
+        if (parsed.type === "pin-change") {
+          const result = store.changePin(id, parsed.pin, parsed.newPin, req.socket.remoteAddress ?? "");
+          if (result === null) send(client, { type: "error", code: "not-in-room", message: "join a room to change your PIN" });
+          else send(client, { type: "pin-changed", result });
+          return;
+        }
         if (parsed.type === "room-admin") {
           const claimed = store.claimAdmin(id, parsed.admin);
           if (claimed) broadcastState(claimed);
@@ -732,7 +781,12 @@ export function startServer(store: RoomStore, options: ServerOptions): Promise<R
             send(client, { type: "error", code: "in-room", message: "leave the room before asking to join another" });
             return;
           }
-          const asked = store.requestJoin(parsed.listing, id, parsed.nick, parsed.pid, req.socket.remoteAddress ?? "");
+          const identity = identityOf(client, "ask", parsed.listing, parsed);
+          if (!identity) {
+            refuseIdentity(client);
+            return;
+          }
+          const asked = store.requestJoin(parsed.listing, id, parsed.nick, parsed.pid, req.socket.remoteAddress ?? "", identity);
           if (!asked.ok) {
             send(client, { type: "error", code: asked.code, message: asked.message });
             return;

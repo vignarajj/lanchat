@@ -2,6 +2,7 @@
 // one. Headless, with a fake socket, like the signaling client tests.
 
 import { describe, expect, it } from "vitest";
+import { joinProofText } from "@protocol";
 import { DiscoveryClient, type DiscoveryState } from "./discovery.ts";
 
 class FakeSocket {
@@ -103,6 +104,36 @@ describe("DiscoveryClient", () => {
     expect(log.sent).toEqual([{ id: "r1", ttlMs: 120000 }]);
     expect(log.approved).toEqual([{ id: "r1", room: "ABC234", token: "tok" }]);
     expect(log.denied).toEqual([{ id: "r2", reason: "denied" }]);
+  });
+
+  it("signs a request with this connection's challenge and sends the PIN with it", async () => {
+    const sockets: FakeSocket[] = [];
+    const signed: string[] = [];
+    const client = new DiscoveryClient(
+      {},
+      () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      async (text) => {
+        signed.push(text);
+        return { key: "KEY", signature: "SIG" };
+      },
+    );
+    client.open("wss://x");
+    sockets[0]!.open();
+    sockets[0]!.push({ type: "challenge", challenge: "c1" });
+    await client.requestJoin("L1", "zed", "pid-z", "123456");
+    expect(signed).toEqual([joinProofText("ask", "c1", "L1", "pid-z")]);
+    expect(sockets[0]!.sent.at(-1)).toEqual({
+      type: "request-join", listing: "L1", nick: "zed", pid: "pid-z", key: "KEY", signature: "SIG", pin: "123456",
+    });
+    // Cancelled while it was being signed: nothing is asked.
+    const asking = client.requestJoin("L1", "zed", "pid-z");
+    client.cancel();
+    await asking;
+    expect(sockets[0]!.sent.at(-1)).toEqual({ type: "request-cancel" });
   });
 
   it("surfaces a refused ask by its code", () => {

@@ -4,6 +4,7 @@
   import { admin } from "./admin.svelte.ts";
   import { adminErrorText } from "./admin-api.ts";
   import AdminRooms from "./AdminRooms.svelte";
+  import AdminPeople from "./AdminPeople.svelte";
   import AdminBranding from "./AdminBranding.svelte";
   import AdminFiles from "./AdminFiles.svelte";
   import { modalFocus } from "./focus.ts";
@@ -162,6 +163,7 @@
         <AdminRooms />
         <AdminBranding />
         <AdminFiles />
+        <AdminPeople />
         <details class="group border-t border-line pt-4">
           <summary class="flex list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
             <Icon name="chevron" size={14} class="transition group-open:rotate-90" /> Change passcode

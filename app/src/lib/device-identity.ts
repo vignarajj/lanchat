@@ -112,6 +112,11 @@ export class DeviceIdentity {
     this.known.set(id, { ...info, verified: false });
   }
 
+  /** Shows the server this browser holds the key it names (rejoin PIN). */
+  prove(text: string) {
+    return this.sign(encoder.encode(text));
+  }
+
   signMessage(kind: ChatFrame["kind"], room: string, message: MessageRecord) {
     return this.sign(payload(kind, room, message));
   }

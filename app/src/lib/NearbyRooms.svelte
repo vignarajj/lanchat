@@ -5,8 +5,9 @@
   // cannot list rooms. Approval hands back the room code and a one-time token;
   // the parent joins with them. Lives inside the join form, so every button is
   // type="button".
-  import { onMount } from "svelte";
-  import type { RoomListing } from "@protocol";
+  import { onMount, untrack } from "svelte";
+  import { PIN_PATTERN, type RoomListing } from "@protocol";
+  import type { Prover } from "./signaling.ts";
   import { DiscoveryClient, type DiscoveryState } from "./discovery.ts";
   import Icon from "./Icon.svelte";
   import { admin } from "./admin.svelte.ts";
@@ -16,6 +17,7 @@
     nick,
     profileId,
     disabled = false,
+    prove,
     onadmitted,
   }: {
     url: string;
@@ -23,7 +25,10 @@
     profileId: string;
     /** The parent is busy joining. */
     disabled?: boolean;
-    onadmitted: (room: string, token: string) => void;
+    /** Signs the server's challenge with this browser's device key. */
+    prove?: Prover;
+    /** `pin` is the one typed to ask, when the name has one. */
+    onadmitted: (room: string, token: string, pin?: string) => void;
   } = $props();
 
   let rooms = $state<RoomListing[]>([]);
@@ -31,6 +36,15 @@
   let hasList = $state(false);
   let asked = $state<{ listing: string; name: string; waiting: boolean } | null>(null);
   let result = $state<string>("");
+  /** The room whose members are not asked until the PIN for this name is given. */
+  let pinFor = $state<{ listing: string; name: string } | null>(null);
+  let pin = $state("");
+  // The PIN is for one name: a different one starts again.
+  $effect(() => {
+    void nick;
+    pinFor = null;
+    pin = "";
+  });
 
   const DENIED_TEXT: Record<string, string> = {
     denied: "They said no this time.",
@@ -49,6 +63,9 @@
     "room-deleted": "That room was deleted.",
     "already-member": "You are already in that room in another tab.",
     "nick-taken": "Someone in that room already uses that name. Pick a different name.",
+    "pin-wrong": "That PIN is not right. Check it and try again.",
+    "pin-locked-out": "Too many wrong PINs. Wait 15 minutes, then try again.",
+    "identity-invalid": "This browser could not prove who it is. Reload the page and try again.",
     throttled: "Too many requests. Wait a moment and try again.",
   };
 
@@ -72,17 +89,27 @@
       result = "";
       // The request is settled; the browsing connection is no longer needed.
       client.close();
-      onadmitted(room, token);
+      const typed = pin;
+      pinFor = null;
+      pin = "";
+      onadmitted(room, token, typed || undefined);
     },
     onDenied: ({ reason }) => {
       asked = null;
       result = DENIED_TEXT[reason] ?? DENIED_TEXT["denied"]!;
     },
     onError: (code, message) => {
+      const listing = asked;
       asked = null;
+      if (listing && (code === "pin-required" || code === "pin-wrong")) {
+        pinFor = { listing: listing.listing, name: listing.name };
+        pin = "";
+        result = code === "pin-wrong" ? ERROR_TEXT[code]! : "";
+        return;
+      }
       result = ERROR_TEXT[code] ?? message ?? "Something went wrong.";
     },
-  });
+  }, undefined, untrack(() => prove));
 
   // Open once the address settles; a typed change in Advanced reconnects after a pause.
   $effect(() => {
@@ -95,11 +122,22 @@
   const nickOk = $derived(nick.trim().length > 0 && nick.trim().length <= 32);
   const visible = $derived(phase === "open" || (phase === "closed" && hasList));
 
+  function send(listing: string, name: string, typed?: string): void {
+    result = "";
+    asked = { listing, name, waiting: false };
+    void client.requestJoin(listing, nick.trim(), profileId, typed);
+  }
+
   function ask(room: RoomListing): void {
     if (!nickOk || asked || room.state !== "open") return;
-    result = "";
-    asked = { listing: room.id, name: room.name, waiting: false };
-    client.requestJoin(room.id, nick.trim(), profileId);
+    pinFor = null;
+    pin = "";
+    send(room.id, room.name);
+  }
+
+  function askWithPin(): void {
+    if (!pinFor || !nickOk || asked || !PIN_PATTERN.test(pin)) return;
+    send(pinFor.listing, pinFor.name, pin);
   }
 
   function cancel(): void {
@@ -173,6 +211,34 @@
       {#if !nickOk}
         <p class="text-xs text-ink-faint">Enter your name above to ask to join.</p>
       {/if}
+    {/if}
+
+    {#if pinFor && !asked}
+      <div class="space-y-2 rounded-control bg-surface-2 px-3.5 py-2.5">
+        <label class="block text-xs" for="ask-pin">
+          The name <span class="font-semibold">{nick.trim()}</span> is taken in {pinFor.name}. If it is yours, enter its PIN to ask to join.
+        </label>
+        <div class="flex gap-2">
+          <input
+            id="ask-pin"
+            type="password"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            class="field min-h-9 flex-1 py-1 tracking-[0.35em]"
+            bind:value={pin}
+            onkeydown={(event) => {
+              // Inside the join form: Enter asks, it does not join.
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              askWithPin();
+            }}
+          />
+          <button type="button" class="btn btn-primary btn-sm shrink-0" disabled={!PIN_PATTERN.test(pin) || disabled} onclick={askWithPin}>
+            Ask with PIN
+          </button>
+        </div>
+      </div>
     {/if}
 
     {#if asked}

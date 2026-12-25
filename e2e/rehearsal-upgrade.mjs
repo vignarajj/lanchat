@@ -8,7 +8,7 @@
 //
 // It prints what each side shows (this is a rehearsal, not a pass/fail gate: a rollback is allowed to lose
 // features, but not to lose the person's own messages). The checks cover what the runbook promises.
-import { run, check, roomWith, directChat, createGroup, openGroup, origin, sleep, startServer, stopServer, setServerRoot, ROOT } from "./lib.mjs";
+import { run, check, choosePin, roomWith, directChat, createGroup, openGroup, origin, sleep, startServer, stopServer, setServerRoot, ROOT } from "./lib.mjs";
 
 const OLD = process.env.E2E_OLD_ROOT;
 if (!OLD) {
@@ -51,6 +51,8 @@ await run("upgrade-rehearsal", async () => {
   await startServer();
   for (const p of [ana, ben, cal]) await p.reload();
   await sleep(6000);
+  // The first join under a release with the rejoin PIN chooses one.
+  for (const p of [ana, ben, cal]) if (await p.ev(`!!document.getElementById("pin-again")`)) await choosePin(p);
   for (const p of [ana, ben, cal]) await p.until(`!!document.querySelector('nav, [aria-label="Primary"]') || document.body.innerText.includes("Chats")`, "app after upgrade", 30000);
 
   await ana.press("Chats");

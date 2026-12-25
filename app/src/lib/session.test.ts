@@ -831,3 +831,29 @@ describe("LanChatSession links across a lost server connection", () => {
     await session.leave();
   });
 });
+
+describe("LanChatSession rejoin PIN", () => {
+  it("sends the chosen PIN with the join", async () => {
+    const sockets: FakeSocket[] = [];
+    const signaling = new SignalingClient(() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      queueMicrotask(() => socket.open());
+      return socket;
+    });
+    const session = new LanChatSession({ profile: alice, storage: new MemoryChatStorage(), signaling });
+    await session.join("wss://x", "ABC234", "Alice", undefined, undefined, false, { newPin: "482913" });
+    await Promise.resolve();
+    expect(sockets[0]!.sent[0]).toMatchObject({ type: "join", newPin: "482913" });
+    await session.leave();
+  });
+
+  it("goes back to the join screen, naming the room, when the server wants a PIN", async () => {
+    const { session, socket } = await joinedSession();
+    socket.push({ type: "error", code: "pin-reset", message: "the admin reset your name" });
+    await flush();
+    expect(session.self).toBeNull();
+    expect(session.phase).toBe("idle");
+    expect(session.error).toEqual({ code: "pin-reset", message: "the admin reset your name", room: "ABC234" });
+  });
+});

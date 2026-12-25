@@ -12,6 +12,7 @@ import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { RoomStore } from "../src/rooms.ts";
+import { challengeOf, signed } from "./browser.ts";
 import { CERT_PATH, hostLanAddresses, publicCertificates, serveStatic, startServer, type RunningServer } from "../src/index.ts";
 import { request as httpsRequest } from "node:https";
 import { LINK_PREVIEW_PATH, LinkPreviewer } from "../src/link-preview.ts";
@@ -47,8 +48,11 @@ function connect(headers?: Record<string, string>, port = server.port): Promise<
   const waiters: { type: string | null; resolve: (msg: Record<string, unknown>) => void }[] = [];
   let selfId = "";
   let open = true;
+  const challenged = challengeOf(socket);
+  let challenge = "";
   socket.on("message", (data) => {
     const msg = JSON.parse(data.toString()) as Record<string, unknown>;
+    if (msg["type"] === "challenge") return;
     // A typed waiter takes its message even when other, unread messages (such
     // as the "room" state broadcasts) are queued ahead of it.
     const idx = waiters.findIndex((w) => (w.type ? w.type === msg["type"] : inbox.length === 0));
@@ -70,12 +74,13 @@ function connect(headers?: Record<string, string>, port = server.port): Promise<
     });
   };
   return new Promise((resolve, reject) => {
-    socket.once("open", () =>
+    socket.once("open", async () => {
+      challenge = await challenged;
       resolve({
         ws: socket,
         id: () => selfId,
         next,
-        send: (msg: unknown) => socket.send(JSON.stringify(msg)),
+        send: (msg: unknown) => socket.send(JSON.stringify(signed(msg, challenge))),
         close: async () => {
           socket.close();
           await new Promise<void>((res) => socket.on("close", () => res()));
@@ -84,8 +89,8 @@ function connect(headers?: Record<string, string>, port = server.port): Promise<
           if (!open) return closeInfo.code;
           return await new Promise<number>((res) => socket.on("close", (code) => res(code)));
         },
-      }),
-    );
+      });
+    });
     socket.once("error", () => { /* close events carry the verdict */ });
   });
 }
@@ -150,7 +155,7 @@ describe("signaling", () => {
     const alpha = await connect();
     alpha.send(join("AAA222", "alpha"));
     const alphaSelf = await alpha.next<JoinedMsg>("joined");
-    expect(alphaSelf.peers).toEqual([{ id: expect.any(String), nick: "alpha" }]);
+    expect(alphaSelf.peers).toEqual([{ id: expect.any(String), nick: "alpha", pid: expect.any(String) }]);
     expect(typeof alphaSelf.serverTime).toBe("number");
     expect(Math.abs(alphaSelf.serverTime! - Date.now())).toBeLessThan(5_000);
 
@@ -184,14 +189,15 @@ describe("signaling", () => {
 
   it("takes over a duplicate tab: same nick evicts the old session", async () => {
     const first = await connect();
-    first.send(join("AAA222", "dup"));
+    const tab = { ...join("AAA222", "dup"), pid: "pid-dup" };
+    first.send(tab);
     await first.next("joined");
     const second = await connect();
-    second.send(join("AAA222", "dup"));
+    second.send(tab);
     const self = await second.next<JoinedMsg>("joined");
-    expect(self.peers).toEqual([{ id: expect.any(String), nick: "dup" }]);
+    expect(self.peers).toEqual([{ id: expect.any(String), nick: "dup", pid: "pid-dup" }]);
     await expect(first.next<{ message: string }>("session-taken")).resolves.toMatchObject({
-      message: "another tab joined with your nick",
+      message: "you joined from another tab or browser",
     });
     await expect(first.closed()).resolves.toBe(4002);
     await second.close();

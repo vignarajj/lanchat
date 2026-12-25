@@ -4,6 +4,9 @@
 // this local check only.
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
+const { readFileSync } = await import("node:fs");
+const protocol = Number(/PROTOCOL_VERSION\s*=\s*(\d+)/.exec(readFileSync(new URL("../server/src/protocol.ts", import.meta.url), "utf8"))?.[1]);
+
 const base = (process.env.LANCHAT_URL ?? "https://localhost:8444").replace(/\/$/, "");
 const checks = [];
 
@@ -20,7 +23,7 @@ await check("health", async () => {
   const res = await fetch(`${base}/health`);
   if (!res.ok) throw new Error(`status ${res.status}`);
   const body = await res.json();
-  if (!body.ok || !body.version || body.protocol !== 3) throw new Error(JSON.stringify(body));
+  if (!body.ok || !body.version || body.protocol !== protocol) throw new Error(JSON.stringify(body));
 });
 
 let assetPath = "";

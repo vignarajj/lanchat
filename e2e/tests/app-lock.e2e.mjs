@@ -3,7 +3,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BTN, check, directChat, fixture, open, origin, png, roomWith, run, sleep } from "../lib.mjs";
+import { BTN, check, directChat, fixture, joinRoom, open, origin, png, roomWith, run, sleep } from "../lib.mjs";
 
 const PASS = "four plain words here";
 const typeInto = (p, label, value) =>
@@ -145,8 +145,7 @@ await run("app-lock", async () => {
   await ben.press("Leave room");
   await ben.ev(`[...document.querySelectorAll('[role="alertdialog"] button')].at(-1).click()`);
   const cat = await open("Cat");
-  await cat.set("code", "LCK234");
-  await cat.press("Join room");
+  await joinRoom(cat, "LCK234");
   await cat.has("Invite with QR code");
   await cat.press("Settings");
   await cat.file('[aria-label="History file"]', path.join(downloads, name));
