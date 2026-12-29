@@ -50,6 +50,15 @@ wait_healthy() {
   return 1
 }
 
+# `bootout` returns while the old server is still stopping, and `bootstrap` fails until it has gone.
+stop_launchd() {
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  for _ in $(seq 1 150); do
+    launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 || return 0
+    sleep 0.2
+  done
+}
+
 install_launchd() {
   mkdir -p "$(dirname "$plist")" "$log_dir"
   {
@@ -75,7 +84,7 @@ install_launchd() {
     echo '</dict></plist>'
   } > "$plist"
   plutil -lint "$plist" >/dev/null
-  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  stop_launchd
   launchctl bootstrap "gui/$(id -u)" "$plist"
   launchctl enable "gui/$(id -u)/$label"
   launchctl kickstart -k "gui/$(id -u)/$label" >/dev/null 2>&1 || true
@@ -138,7 +147,7 @@ case "${1:-}" in
     ;;
   uninstall)
     if [ "$kind" = launchd ]; then
-      launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+      stop_launchd
       rm -f "$plist"
     else
       systemctl --user disable --now "$name.service" 2>/dev/null || true

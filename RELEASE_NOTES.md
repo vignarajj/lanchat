@@ -48,6 +48,10 @@ Signaling protocol 4 (was 3) and chat data schema 8 (was 6). The [workspace gall
 - Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.
 - Failed sends retain drafts. Group delivery and receipts wait for local storage to succeed. Import restores chat pins and valid games, polls and reactions.
 - Join and admin forms check room codes locally. Narrow screens expose extra chat actions under **+**.
+- **Upgrading a service on a Mac no longer stops the server.** `lanchat service install` over a running service
+  failed with "Bootstrap failed: 5" and left the server off (also in 0.13.0). It now waits for the old server to stop.
+- **Firefox no longer stays on "Rejoining room" after a reload.** The app waited for an answer to Firefox's question
+  about keeping data before it rejoined (also in 0.13.0).
 - **Help when someone cannot be reached.** If a direct link has not opened after 20 seconds, People now says who it
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.

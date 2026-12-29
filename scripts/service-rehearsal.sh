@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proves the service really does what scripts/service.sh says, on this computer: install it from a
-# release bundle, kill the server hard, and watch it come back; then let it renew an ending
-# certificate by itself; then remove it. Uses its own name and port, so a real service is untouched.
+# release bundle, kill the server hard, and watch it come back; install it again over itself;
+# then let it renew an ending certificate by itself; then remove it. Uses its own name and port, so a real
+# service is untouched.
 #
 #   pnpm package && bash scripts/service-rehearsal.sh release/lanchat-0.14.0
 #
@@ -44,6 +45,10 @@ if wait_healthy && [ "$(main_pid)" != "$first" ] && [ -n "$(main_pid)" ]; then c
 
 for n in 1 2; do kill -9 "$(main_pid)" 2>/dev/null || true; sleep 1; done
 wait_healthy && check "keeps coming back after repeated kills" ok || check "keeps coming back after repeated kills" no
+
+# Upgrading an npm install is `install` again while the old server is still running (docs/INSTALL.md).
+before="$(main_pid)"
+if bash scripts/service.sh install >/dev/null 2>&1 && wait_healthy && [ -n "$(main_pid)" ] && [ "$(main_pid)" != "$before" ]; then check "installs again over the running service" ok; else check "installs again over the running service" no; fi
 
 # A certificate that ends in 4 days, signed by the same authority, then another hard stop: the restart renews it.
 openssl req -new -newkey rsa:2048 -nodes -keyout "$CERT_DIR/key.pem" -out "$work/s.csr" -subj /CN=x 2>/dev/null

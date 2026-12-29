@@ -312,15 +312,16 @@ export class LanChatSession {
           this.storageWarning = "";
           this.emit();
         }
-        try {
-          if (typeof navigator !== "undefined" && typeof localStorage !== "undefined") {
-            const check = await checkPersistence(navigator.storage, localStorage);
-            this.storagePersisted = check.persisted;
-            this.storageNoticeDue = shouldShowNotice(check.record, check.persisted, Date.now());
-            this.emit();
-          }
-        } catch {
-          // Best-effort only; the storage caveat is documented in the UI.
+        // Never waited for: Firefox asks the person, and answers only when they do. Rejoining after
+        // a reload waits for this function. Best-effort; the storage caveat is documented in the UI.
+        if (typeof navigator !== "undefined" && typeof localStorage !== "undefined") {
+          void checkPersistence(navigator.storage, localStorage)
+            .then((check) => {
+              this.storagePersisted = check.persisted;
+              this.storageNoticeDue = shouldShowNotice(check.record, check.persisted, Date.now());
+              this.emit();
+            })
+            .catch(() => {});
         }
         // Disappearing messages that came due while the app was closed are
         // removed before anything is shown, even before joining a room.
