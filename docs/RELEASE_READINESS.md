@@ -4,40 +4,45 @@
 
 Date: 29 December 2026 · **Prepared, not published. The real-device pilot was not run: the owner chose to skip it.**
 
-Checked on one Mac, on commit `819ae51` and the package built from it (SHA-256 `c09216e048cbfbf8eb7f06a2df942e4ab0e2827f2db0726fb80511ed60f2df02`). That commit is on the local `release/0.14` branch; CI has not run on it.
+Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `78936fed78d49d3244bd7e0297ce04cf0cdf83127585c79effa89475b2f3815b`). That commit is on the local `release/0.14` branch; CI has not run on it.
 
 | Evidence | Result |
 | --- | --- |
-| Unit, server and UI tests, types | 944 unit and server, 22 UI and 5 report tests passed. No type or Svelte errors. |
+| Unit, server and UI tests, types | 945 unit and server, 22 UI and 5 report tests passed. No type or Svelte errors. |
 | Dependencies and reports | `pnpm audit` found nothing. Network audit, license report and 13 backup checks passed. |
-| Browser checks | All 34 Chrome scenarios and 13 workspace checks passed. |
-| Installation | Clean npm install of the package passed. |
-| Upgrade from 0.13.0 | Three profiles kept their direct and group history. There is no server-only rollback from protocol 4. |
-| Recovery run | Packaged server, ten people, 32 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.3 to 14.1 MiB, limit 14.6 (`results/soak-0.14.0.json`). |
+| Browser checks | All 36 Chrome scenarios and 13 workspace checks passed. |
+| Installation | Clean npm install of the package passed. The package holds `THIRD_PARTY_NOTICES.txt`. |
+| Upgrade from 0.13.0 | Three browser profiles kept their direct and group history. An installed npm package and an installed Mac service upgraded in place, keeping the certificate authority, admin passcode, room and history. There is no server-only rollback from protocol 4. |
+| Mac service | `lanchat service install` over a running service left it up in 6 of 6 tries. The service rehearsal passed 8 of 8. |
+| Recovery run | Packaged server, ten people, 32 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.2 to 14.2 MiB, limit 14.4 (`results/soak-0.14.0-d0d791d.json`). |
 | 500 MB file | The saved copy matched the original SHA-256, on one host. |
-| By hand in ego lite and a second browser | Admin and room, join with PIN, device codes, direct and group messages, a 3 MB file compared byte for byte, a poll, app lock with a wrong passphrase, the PIN from another browser, server stopped and started, note from a message, encrypted export, a 360 px screen. All worked. At 360 px the header cuts "LAN Chat" short. |
 
-### Fixes after that candidate
+Checked on the first candidate (`819ae51`) and not repeated:
 
-The package and tarball named above do not hold these fixes. They have to be rebuilt and checked again before release.
+| Evidence | Result |
+| --- | --- |
+| Three-hour recovery run | 180 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.2 to 14.0 MiB, limit 14.4 (`results/soak-0.14.0-3h.json`). Memory stopped rising at about minute 140, when the open chat reached the 200 messages it draws at once, and stayed between 13.7 and 14.4 MiB to the end. |
+| By hand in ego lite and a second browser | Admin and room, join with PIN, device codes, direct and group messages, a 3 MB file compared byte for byte, a poll, app lock with a wrong passphrase, the PIN from another browser, server stopped and started, note from a message, encrypted export, a 360 px screen. All worked. |
+
+By script through the real screens, with the fixes below in place: the 101st offline message is refused and stays editable; a refused save keeps the message and the poll; a double click makes one poll; an encrypted export imported on a new browser brought back messages, reaction, poll vote, game board and pin, and notes export and import worked.
+
+### Fixes since the first candidate
 
 | Found by | Fix |
 | --- | --- |
-| Upgrade rehearsal | `lanchat service install` over a running Mac service left the server stopped. It now waits (`76d935f`; rehearsal 8 of 8). |
+| Upgrade rehearsal | `lanchat service install` over a running Mac service left the server stopped. It now waits (`76d935f`). |
 | Firefox test build | A reload stayed on "Rejoining room" until Firefox's storage question was answered (`76d935f`). |
-| Screen size and text size checks | The phone header cut the workspace name; 200% text scrolled sideways. |
-| Accessibility check | No focus mark on the colour field; a 16 px "Verify device" button. |
-| Reading the code | An open page did not say to reload after a server update; no licence texts shipped with included libraries. |
-| Firefox test build | Every certificate authority had the same name, so Firefox could not get past the warning for a second server. New ones are named apart. |
-
-On the fixed tree (29 December, one Mac, headless Chrome): 945 unit and server tests, 22 UI tests and types passed; 36 of 36 browser checks passed; the package built with `THIRD_PARTY_NOTICES.txt` and a clean npm install of it passed. By script through the real screens: the 101st offline message is refused and stays editable; a refused save keeps the message and the poll; a double click makes one poll; an encrypted export imported on a new browser brought back messages, reaction, poll vote, game board and pin, and notes export and import worked.
+| Screen size and text size checks | The phone header cut the workspace name; 200% text scrolled sideways (`d0d791d`). |
+| Accessibility check | No focus mark on the colour field; a 16 px "Verify device" button (`d0d791d`). |
+| Reading the code | An open page did not say to reload after a server update; no licence texts shipped with included libraries (`d0d791d`). |
+| Firefox test build | Every certificate authority had the same name, so Firefox could not get past the warning for a second server. New ones are named apart (`d0d791d`). |
 
 **Not tried**
 
 - **The [pilot on real phones](PILOT_SCRIPT.md): skipped.** 0.14.0 has not run on any real phone or on a second computer.
 - A real iPhone or iPad, the ordinary Firefox release, desktop Safari and a screen reader. Safari was tried only in the iOS Simulator, Firefox only as a test build. iOS offers a strong password on the PIN fields; no field setting tried stops it.
 - Linux service recovery on this candidate (CI runs it on push), a server computer rebooting.
-- The three-hour recovery run (CI runs it on a `release/**` push).
+- The three-hour recovery run on `d0d791d` (CI runs it on a `release/**` push). The memory check in both recovery runs passed by 0.4 MiB or less, so it could fail narrowly on another machine.
 - An [outside security review](SECURITY_REVIEW_BRIEF.md), and a trusted hostname with a real domain and public certificate.
 
 ## Encrypted storage, app lock and encrypted exports (25 December 2026)
