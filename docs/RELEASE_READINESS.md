@@ -17,10 +17,25 @@ Checked on one Mac, on commit `819ae51` and the package built from it (SHA-256 `
 | 500 MB file | The saved copy matched the original SHA-256, on one host. |
 | By hand in ego lite and a second browser | Admin and room, join with PIN, device codes, direct and group messages, a 3 MB file compared byte for byte, a poll, app lock with a wrong passphrase, the PIN from another browser, server stopped and started, note from a message, encrypted export, a 360 px screen. All worked. At 360 px the header cuts "LAN Chat" short. |
 
+### Fixes after that candidate
+
+The package and tarball named above do not hold these fixes. They have to be rebuilt and checked again before release.
+
+| Found by | Fix |
+| --- | --- |
+| Upgrade rehearsal | `lanchat service install` over a running Mac service left the server stopped. It now waits (`76d935f`; rehearsal 8 of 8). |
+| Firefox test build | A reload stayed on "Rejoining room" until Firefox's storage question was answered (`76d935f`). |
+| Screen size and text size checks | The phone header cut the workspace name; 200% text scrolled sideways. |
+| Accessibility check | No focus mark on the colour field; a 16 px "Verify device" button. |
+| Reading the code | An open page did not say to reload after a server update; no licence texts shipped with included libraries. |
+| Firefox test build | Every certificate authority had the same name, so Firefox could not get past the warning for a second server. New ones are named apart. |
+
+On the fixed tree (29 December, one Mac, headless Chrome): 945 unit and server tests, 22 UI tests and types passed; 36 of 36 browser checks passed; the package built with `THIRD_PARTY_NOTICES.txt` and a clean npm install of it passed. By script through the real screens: the 101st offline message is refused and stays editable; a refused save keeps the message and the poll; a double click makes one poll; an encrypted export imported on a new browser brought back messages, reaction, poll vote, game board and pin, and notes export and import worked.
+
 **Not tried**
 
 - **The [pilot on real phones](PILOT_SCRIPT.md): skipped.** 0.14.0 has not run on any real phone or on a second computer.
-- Safari, Firefox, iPad and a screen reader on this candidate.
+- A real iPhone or iPad, the ordinary Firefox release, desktop Safari and a screen reader. Safari was tried only in the iOS Simulator, Firefox only as a test build. iOS offers a strong password on the PIN fields; no field setting tried stops it.
 - Linux service recovery on this candidate (CI runs it on push), a server computer rebooting.
 - The three-hour recovery run (CI runs it on a `release/**` push).
 - An [outside security review](SECURITY_REVIEW_BRIEF.md), and a trusted hostname with a real domain and public certificate.

@@ -39,14 +39,14 @@ open **Browser says "Not secure"? Install the certificate**, press **Download
 the certificate** (or open the same address with `/lanchat.crt` on the end), then:
 
 - **Mac:** open the file and add it to the login keychain. In Keychain Access,
-  double-click "LAN Chat local authority", open Trust, and set Secure Sockets
+  double-click the entry that starts with "LAN Chat local authority", open Trust, and set Secure Sockets
   Layer (SSL) to Always Trust.
 - **Windows:** open the file, choose Install Certificate, Current User, then
   "Place all certificates in the following store" and pick Trusted Root
   Certification Authorities. Finish, then Yes.
 - **iPhone / iPad:** allow the download, then Settings → Profile Downloaded →
   Install. After that, Settings → General → About → Certificate Trust Settings,
-  and turn on LAN Chat local authority.
+  and turn on the entry that starts with LAN Chat local authority.
 - **Android:** Settings, search for "CA certificate", choose Install anyway, and
   pick the file from Downloads.
 - **Firefox** keeps its own list: Settings → Privacy & Security → View

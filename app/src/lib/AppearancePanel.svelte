@@ -65,7 +65,7 @@
     <label class="text-sm font-semibold" for="primary-colour">Primary colour</label>
     <div class="flex items-center gap-2">
       <input aria-label="Primary colour hex" aria-invalid={!validHex} aria-describedby={validHex ? undefined : "hex-hint"}
-        class="h-10 w-24 rounded-md border border-line-strong px-2 font-mono text-sm uppercase aria-invalid:border-bad"
+        class="h-10 w-24 rounded-md border border-line-strong px-2 font-mono text-sm uppercase focus-visible:border-ink focus-visible:ring-1 focus-visible:ring-ink aria-invalid:border-bad"
         type="text" autocomplete="off" spellcheck="false" value={hex}
         oninput={(e) => editHex(e.currentTarget.value)}
         onkeydown={(e) => { if (e.key === "Escape") hex = prefs.primary; }} />

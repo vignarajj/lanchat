@@ -15,7 +15,8 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check t
 | The same warning in local IP mode on a device that was fine | The server certificate ended, or the server's address changed | On the server: `bash scripts/gen-certs.sh --if-needed`. The running server takes the new one within 10 minutes. Devices need nothing. |
 | Page does not load on any other device | Server stopped, wrong address, or a firewall | Check `status` on the server, the address, and the firewall rule in [INSTALL.md](INSTALL.md). |
 | Loads on some devices, not this one | Different or guest Wi-Fi, or a VPN | Join the same network; turn the VPN off. |
-| "This page is out of date" | The server was updated | Reload. |
+| "This page is out of date" or "The server was updated" | The server was updated | Reload. |
+| Firefox shows a certificate error with no way past it | The device trusts another LAN Chat authority with the same name, from a server set up before 0.14.0 | Remove the old "LAN Chat local authority" from the device's trusted certificates, or install the authority of this server. |
 
 ## Joining
 
@@ -27,6 +28,7 @@ If the layout differs from the [screenshots](../README.md#a-look-at-it), check t
 | "This name is taken here" | Someone in the room has a PIN under that name | If it is you, enter your PIN. If not, use the suggested name. |
 | Name already in use | Another profile is using that name | Use the suggested name or return to the original browser. |
 | "Too many wrong PINs" | Five wrong tries for that name, or twenty from one address | Wait 15 minutes, or use a browser already joined from. |
+| iPhone offers "Use Strong Password?" on a PIN field | iOS treats every hidden field as a new password | Tap ×, then type your 6 digits. |
 | PIN forgotten | It cannot be recovered | The admin resets the name at `/admin` → Names and PINs. |
 | "The admin reset your name" | What it says | Choose a new PIN. |
 | "This browser could not prove who it is" | A stale page | Reload. |

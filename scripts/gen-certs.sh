@@ -108,9 +108,11 @@ if [ ! -s ca.pem ] || [ ! -s ca-key.pem ]; then
       DNS:*) [ "$entry" = "DNS:localhost" ] || constraints="$constraints,permitted;$entry" ;;
     esac
   done
+  # Each authority has its own name: Firefox cannot get past the certificate error on a server whose
+  # authority has the same name as one the device already trusts.
   openssl req -x509 -newkey rsa:3072 -nodes \
     -keyout ca-key.pem -out ca.pem \
-    -days "$CA_DAYS" -subj "/CN=LAN Chat local authority" \
+    -days "$CA_DAYS" -subj "/CN=LAN Chat local authority $(openssl rand -hex 3)" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -addext "nameConstraints=critical,$constraints" 2>/dev/null

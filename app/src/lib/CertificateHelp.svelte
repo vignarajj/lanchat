@@ -20,8 +20,8 @@
     <ul class="space-y-2 text-ink-dim">
       <li><details>
         <summary class="cursor-pointer py-1 font-medium text-ink">Mac:</summary>
-        <p>open the file and add it to the login keychain. In Keychain Access, double-click
-        “LAN Chat local authority”, open Trust, and set Secure Sockets Layer (SSL) to Always Trust.</p>
+        <p>open the file and add it to the login keychain. In Keychain Access, double-click the entry
+        that starts with “LAN Chat local authority”, open Trust, and set Secure Sockets Layer (SSL) to Always Trust.</p>
       </details></li>
       <li><details>
         <summary class="cursor-pointer py-1 font-medium text-ink">Windows:</summary>
@@ -31,7 +31,7 @@
       <li><details>
         <summary class="cursor-pointer py-1 font-medium text-ink">iPhone / iPad:</summary>
         <p>allow the download, then Settings → Profile Downloaded → Install. After
-        that, Settings → General → About → Certificate Trust Settings, and turn on LAN Chat local authority.</p>
+        that, Settings → General → About → Certificate Trust Settings, and turn on the entry that starts with LAN Chat local authority.</p>
       </details></li>
       <li><details>
         <summary class="cursor-pointer py-1 font-medium text-ink">Android:</summary>

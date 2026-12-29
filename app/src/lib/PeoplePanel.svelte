@@ -298,7 +298,7 @@
             {problem ? "Verification failed" : state === "open" && !ready ? "Checking device…" : state === "open" ? "Connected" : state === "unstable" ? "Not answering, waiting…" : stuck ? "Cannot connect yet, still trying" : state === "failed" ? "Connection failed, retrying" : "Connecting…"}
           </span>
           {#if device?.code && state === "open" && !problem}
-            <button class="flex items-center gap-1 text-xs font-semibold underline underline-offset-2"
+            <button class="flex min-h-8 items-center gap-1 text-xs font-semibold underline underline-offset-2"
               aria-expanded={comparing === peer.id} onclick={() => comparing = comparing === peer.id ? "" : peer.id}>
               <Icon name="shield" size={13} /> {device.verified ? "Device verified" : "Verify device"}
             </button>

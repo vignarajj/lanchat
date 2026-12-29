@@ -1340,16 +1340,18 @@
       {/if}
       <!-- Mobile header (the open chat brings its own) -->
       {#if !(tab === "chats" && mobileChat)}
-        <header class="workspace-tone flex items-center gap-2.5 border-b border-line px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
+        <header class="workspace-tone flex flex-wrap items-center gap-1.5 border-b border-line px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 md:hidden">
           <Logo px={30} />
-          <span class="min-w-0 flex-1 truncate font-semibold tracking-tight whitespace-nowrap">{brand.name}</span>
-          {@render roomPill(true)}
-          <button class="icon-btn" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
-            <Icon name="qr" size={18} />
-          </button>
-          <button class="icon-btn icon-btn-danger" onclick={askLeave} aria-label="Leave room" title="Leave room">
-            <Icon name="logout" size={18} />
-          </button>
+          <span class="min-w-0 grow basis-18 truncate font-semibold tracking-tight whitespace-nowrap">{brand.name}</span>
+          <div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+            {@render roomPill(true)}
+            <button class="icon-btn" onclick={() => (showInvite = true)} aria-label="Invite with QR code" title="Invite with QR code">
+              <Icon name="qr" size={18} />
+            </button>
+            <button class="icon-btn icon-btn-danger" onclick={askLeave} aria-label="Leave room" title="Leave room">
+              <Icon name="logout" size={18} />
+            </button>
+          </div>
         </header>
       {/if}
 
@@ -1364,6 +1366,8 @@
           <span class="min-w-0 flex-1">
             {#if view.taken}
               This room was opened in another tab or on another device.
+            {:else if view.error?.code === "version-mismatch"}
+              The server was updated. Reload this page to carry on.
             {:else if view.phase === "dead"}
               Lost connection to the room server.
             {:else}
@@ -1376,7 +1380,11 @@
               <Icon name="retry" size={14} /> Try now
             </button>
           {/if}
-          {#if view.phase === "dead"}
+          {#if view.phase === "dead" && view.error?.code === "version-mismatch"}
+            <button class="btn btn-primary btn-sm" onclick={() => location.reload()}>
+              <Icon name="retry" size={14} /> Reload
+            </button>
+          {:else if view.phase === "dead"}
             <button
               class="btn btn-primary btn-sm"
               onclick={retryConnection}
@@ -1444,7 +1452,7 @@
         <div class="banner banner-info mx-3 mt-3 flex-wrap md:mx-6" role="status">
           <span class="banner-icon"><Icon name="database" size={18} /></span>
           <span class="min-w-0 flex-1 basis-56">This browser may clear your chats when space runs low. Export a backup.</span>
-          <span class="ml-auto flex shrink-0 gap-2">
+          <span class="ml-auto flex max-w-full flex-wrap justify-end gap-2">
             <button type="button" class="btn btn-primary btn-sm" onclick={exportAll}>Export all chats</button>
             <button type="button" class="btn btn-sm" onclick={() => session.dismissStorageNotice()}>Not now</button>
           </span>
@@ -1708,11 +1716,11 @@
         >
           {#each NAV as item (item.id)}
             <button
-              class="relative flex flex-col items-center gap-1 py-2 text-[11px] {tab === item.id ? 'font-semibold text-ink' : 'text-ink-dim'}"
+              class="relative flex min-w-0 flex-col items-center gap-1 py-2 text-[11px] {tab === item.id ? 'font-semibold text-ink' : 'text-ink-dim'}"
               aria-current={tab === item.id ? "page" : undefined}
               onclick={() => selectTab(item.id)}
             >
-              <span class="grid h-7 w-11 place-items-center rounded-full transition-colors {tab === item.id ? 'bg-accent text-accent-ink' : ''}">
+              <span class="grid h-7 w-11 max-w-full place-items-center rounded-full transition-colors {tab === item.id ? 'bg-accent text-accent-ink' : ''}">
                 <Icon name={item.icon} size={19} />
               </span>
               {item.label}

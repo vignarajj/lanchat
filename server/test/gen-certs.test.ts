@@ -89,6 +89,16 @@ describe("gen-certs.sh and its own certificates", () => {
     expect(read("ca.pem")).toBe(first[1]);
   }, SLOW);
 
+  it("gives every new authority a name of its own", () => {
+    // Firefox cannot get past the error on a server whose authority is named like one already trusted.
+    expect(run().status).toBe(0);
+    const first = issuer();
+    rmSync(at("ca.pem"));
+    rmSync(at("ca-key.pem"));
+    expect(run().status).toBe(0);
+    expect(issuer()).not.toBe(first);
+  }, SLOW);
+
   it("renews one of ours that is about to end", () => {
     expect(run().status).toBe(0);
     execFileSync("openssl", ["req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", at("key.pem"), "-out", at("s.csr"), "-subj", "/CN=lanchat"], { stdio: "ignore" });

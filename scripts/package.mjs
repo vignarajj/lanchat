@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { thirdPartyNotices } from "./notices.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const version = JSON.parse(readFileSync(path.join(root, "app", "package.json"), "utf8")).version;
@@ -63,6 +64,7 @@ const bundlePkg = {
   dependencies: { ws: serverPkg.dependencies.ws },
 };
 writeFileSync(path.join(bundle, "package.json"), `${JSON.stringify(bundlePkg, null, 2)}\n`);
+writeFileSync(path.join(bundle, "THIRD_PARTY_NOTICES.txt"), thirdPartyNotices(root));
 mkdirSync(path.join(bundle, "node_modules"), { recursive: true });
 cpSync(path.join(root, "server", "node_modules", "ws"), path.join(bundle, "node_modules", "ws"), {
   recursive: true,

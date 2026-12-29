@@ -19,7 +19,7 @@ const out = path.join(root, "release", "npm");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-for (const entry of ["server.mjs", "app/dist", "LICENSE"]) {
+for (const entry of ["server.mjs", "app/dist", "LICENSE", "THIRD_PARTY_NOTICES.txt"]) {
   cpSync(path.join(bundle, entry), path.join(out, entry), { recursive: true });
 }
 for (const script of ["gen-certs.sh", "run-server.sh", "service.sh", "backup.mjs", "verify-bundle.mjs"]) {
@@ -57,7 +57,7 @@ const pkg = {
   license: "MIT",
   type: "module",
   bin: { lanchat: "bin/lanchat.mjs" },
-  files: ["bin", "app/dist", "scripts", "server.mjs", "README.md", "LICENSE"],
+  files: ["bin", "app/dist", "scripts", "server.mjs", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.txt"],
   engines: { node: ">=26" },
   os: ["darwin", "linux"],
   dependencies: { ws: serverPkg.dependencies.ws },
