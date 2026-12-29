@@ -12,7 +12,7 @@
 
 [![A workshop group planning a meeting in LAN Chat, with a pinned contact, direct messages and an unsent draft](docs/screenshots/workspace.png)](docs/screenshots/workspace.png)
 
-> **Which version shows these screens?** [Build from main](#building-from-source-and-developing) for the redesigned workspace, recovery improvements, signed messages, encrypted local storage and the app lock. The [npm quick start](#quick-start) installs the published release, currently 0.13.0.
+> **Which version shows these screens?** Version 0.14.0 and newer: the redesigned workspace, recovery improvements, signed messages, encrypted local storage, the app lock and the rejoin PIN. 0.13.0 and older have the earlier layout and none of these. `/health` on the host shows the version.
 
 ## Workspace
 
@@ -64,7 +64,7 @@ The host creates a local certificate authority. **Verify the certificate with th
 <details>
 <summary><strong>Trying it alone, with two browsers on one computer</strong></summary>
 
-The source build allows several profiles to share an IP. Each needs a distinct name in the room. When a name is taken, select the suggested alternative. If you use the older npm release, enable shared connections explicitly.
+From 0.14.0 several profiles can share an IP. Each needs a distinct name in the room. When a name is taken, select the suggested alternative. If you use the older npm release, enable shared connections explicitly.
 
 ```sh
 ONE_USER_PER_IP=off npx lanchat-wifi
@@ -105,11 +105,11 @@ The full steps and the things to check are in [docs/INSTALL.md](docs/INSTALL.md)
   <img src="docs/media/how-it-works.svg" alt="Animated: the server introduces three browsers to each other; then messages go straight from device to device; if the server stops, the people already connected keep chatting" width="760">
 </p>
 
-The host manages rooms and introduces browsers. Messages and files travel directly between devices over encrypted WebRTC data channels. This protects them in transit. The source build signs direct and group messages. In **People → Verify device**, compare the codes in person or on a trusted call before selecting **Codes match**. A shield identifies messages from a device you verified. Saved messages, files and notes are encrypted in this browser. Turn on **Settings → App lock** to require a passphrase to open them. See [storage and verification limits](SECURITY.md#what-encryption-protects). Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
+The host manages rooms and introduces browsers. Messages and files travel directly between devices over encrypted WebRTC data channels. This protects them in transit. From 0.14.0, direct and group messages are signed. In **People → Verify device**, compare the codes in person or on a trusted call before selecting **Codes match**. A shield identifies messages from a device you verified. Saved messages, files and notes are encrypted in this browser. Turn on **Settings → App lock** to require a passphrase to open them. See [storage and verification limits](SECURITY.md#what-encryption-protects). Existing connections can keep working if the server stops. Joining, reloading and finding new people need the host online.
 
 **History lives in each browser.** Keep the same server address and browser profile to keep seeing the same history. Export important chats and notes before clearing browser data. Save file contents separately.
 
-**Optional requests can leave the network.** Rich link previews start off on `main`. On the published 0.13.0 release, set `LINK_PREVIEWS=off` to prevent automatic website requests. The host must enable them and the sender must request a preview. The host and website then receive the URL including its query. Optional AI tools send selected content to the configured model. See [operator settings](docs/OPERATOR_RUNBOOK.md).
+**Optional requests can leave the network.** Rich link previews start off from 0.14.0. On 0.13.0 and older, set `LINK_PREVIEWS=off` to prevent automatic website requests. The host must enable them and the sender must request a preview. The host and website then receive the URL including its query. Optional AI tools send selected content to the configured model. See [operator settings](docs/OPERATOR_RUNBOOK.md).
 
 ## How far to trust it
 
@@ -161,7 +161,7 @@ joining and chatting, with screenshots.
 
 ## A look at it
 
-These Chrome captures show the source build with sample conversations and an example host address. Open any picture at full size.
+These Chrome captures show version 0.14.0 with sample conversations and an example host address. Open any picture at full size.
 
 <table>
   <tr>
@@ -210,10 +210,11 @@ These Chrome captures show the source build with sample conversations and an exa
 
 ## What's new
 
-**On main** · A failed send keeps the draft, including when 100 direct messages are already queued. Delivery acknowledgements wait for local storage. Chat imports restore pins and supported reactions, polls and games. Timed messages stay protected from quoting, reactions and saving to notes even after the timer is switched off. See the [release notes](RELEASE_NOTES.md).
+See the [release notes](RELEASE_NOTES.md), which say what to do before upgrading.
 
-### Published releases
-
+- **0.14.0:** a new workspace layout with search and colour palettes, a PIN to join from another browser, device
+  verification and signed messages, encrypted storage with an optional app lock, and encrypted exports.
+  The upgrade converts what each browser has stored and cannot be undone.
 - **0.13.0:** reply to a message with a quote, react with an emoji, search your notes, and roll a die or toss a
   coin in a chat.
 - **0.12.0:** play tic-tac-toe or connect four in a chat, ask a group with a poll, keep your own text, code and

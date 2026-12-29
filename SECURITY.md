@@ -22,7 +22,7 @@ something it should not, and weakening the content security policy.
 
 HTTPS delivers the web app. WSS protects signaling to the host. WebRTC data channels encrypt messages and files in transit between connected devices. The server still provides the application code and peer introductions, sees connection metadata and manages room membership. Trust the host and confirm recipients independently. Display names are self-selected. A trusted hostname simplifies HTTPS setup but does not establish who owns a device.
 
-### Device verification in the source build
+### Device verification (from 0.14.0)
 
 Each browser profile on an origin has an ECDSA P-256 signing key. A connection proof covers both profiles, the room, the WebRTC connection IDs and the DTLS certificate fingerprints. First contact remembers the public key. Compare all eight code groups independently before marking a device verified. A changed key blocks the link pending comparison. Removing a badge keeps the key pin.
 

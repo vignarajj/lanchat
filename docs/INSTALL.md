@@ -11,7 +11,7 @@ One computer runs the server; everyone else only needs a browser. No `sudo` is n
 
 ## Trusted hostname
 
-The updated source supports access without per-device certificate installation. Use this path for teams with a domain and managed DNS. The published 0.13.0 package predates this option. The default installation below still works with a local authority.
+From 0.14.0 you can do without per-device certificate installation. Use this path for teams with a domain and managed DNS. 0.13.0 and older predate this option. The default installation below still works with a local authority.
 
 1. Reserve the host IP. Point a name you control, such as `chat.example.com`, to that private IP in your LAN DNS. Confirm that the server and phones on Wi-Fi resolve it. Keep port 8443 private and do not forward it from the internet.
 2. Obtain a publicly trusted certificate for that DNS name. [ACME DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) proves control with a public TXT record while the chat host stays private. Configure automatic renewal with your issuer. A public certificate can disclose the hostname through certificate transparency.
@@ -43,7 +43,7 @@ To switch back, stop the hostname instance, unset `LANCHAT_HOSTNAME`, restore th
 
 ## 1. Get it running
 
-The [workspace screenshots](../README.md#a-look-at-it) show the source build on `main`. The published npm package and release archive are currently 0.13.0. To prevent automatic link requests on that release, set `LINK_PREVIEWS=off` before starting the server or installing the service.
+The [workspace screenshots](../README.md#a-look-at-it) show 0.14.0 and newer. To prevent automatic link requests on 0.13.0 and older, set `LINK_PREVIEWS=off` before starting the server or installing the service.
 
 **The short way, from npm.** One command starts the server; your data and certificates are kept in `~/.lanchat`
 (`lanchat where` shows the folders), so upgrading never touches them:

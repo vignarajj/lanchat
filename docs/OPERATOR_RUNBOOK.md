@@ -3,7 +3,7 @@
 Applies to the versioned bundle `lanchat-<version>.tar.gz` (Phase 6). The
 bundle is a single HTTPS origin: static app + WSS signaling on one port.
 It has no cloud, CDN, telemetry, STUN or TURN dependency. The one outside
-request it can make is a link preview (§6). On `main`, previews are off by default. With the published 0.13.0 release, set `LINK_PREVIEWS=off` explicitly.
+request it can make is a link preview (§6). From 0.14.0 previews are off by default. With 0.13.0 and older, set `LINK_PREVIEWS=off` explicitly.
 
 Short versions: [install](INSTALL.md), [troubleshooting](TROUBLESHOOTING.md). This page has the detail.
 
@@ -47,7 +47,7 @@ Environment overrides:
 | `DATA_DIR` | `./data` | Where the admin's settings and the rooms are kept (0.9). See "Admin" below |
 | `LANCHAT_ROOT` | bundle directory | Base for certs/static paths |
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
-| `LINK_PREVIEWS` | `off` | Set `on` to allow explicit preview requests. On v0.13.0 set `off` explicitly. |
+| `LINK_PREVIEWS` | `off` | Set `on` to allow explicit preview requests. On 0.13.0 and older set `off` explicitly. |
 | `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
 | `LANCHAT_HOSTNAME` | unset | [Trusted hostname](INSTALL.md#trusted-hostname) for the updated source. Use a DNS name without scheme or port. Supply the full chain and key in a separate `CERT_DIR`. Use the issuer for renewal. |
 | `ONE_USER_PER_IP` | `off` | Set to `on` to restrict each IP to one profile per room. Shared addresses can represent multiple people. The same profile can reconnect. |
@@ -57,7 +57,7 @@ Health check (no message content, room codes or tokens):
 
 ```sh
 curl -sk https://localhost:8443/health
-# {"ok":true,"version":"0.13.0","protocol":4,"rooms":0,"linkPreviews":false,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
+# {"ok":true,"version":"0.14.0","protocol":4,"rooms":0,"linkPreviews":false,"roomDiscovery":true,"aiOrigins":[],"uptimeSeconds":…}
 ```
 
 ### Admin
@@ -242,7 +242,7 @@ Rollback:
 
 ### Link previews (the one outside request)
 
-Previews default to off in the source build. Check `/health` for `"linkPreviews":false`.
+Previews default to off from 0.14.0. Check `/health` for `"linkPreviews":false`.
 To enable them, set `LINK_PREVIEWS=on`, restart the server and reload clients. **Get link preview**
 sends the URL to `POST /link-preview`. The server can request the page and its picture. The site
 sees the server address and the URL query, which may contain secrets. The browser strips the fragment.

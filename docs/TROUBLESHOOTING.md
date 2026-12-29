@@ -5,7 +5,7 @@ show `"ok":true`. Then find what you see below.
 
 ## Opening the app
 
-If the layout differs from the [screenshots](../README.md#a-look-at-it), check whether the host installed the published 0.13.0 package or built from `main`. Both currently report the same version. Reload all open clients after a server update.
+If the layout differs from the [screenshots](../README.md#a-look-at-it), check the version at `/health`: the screenshots show 0.14.0 and newer. Reload all open clients after a server update.
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |

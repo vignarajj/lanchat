@@ -3,7 +3,7 @@
 LAN Chat runs in your browser without an account. Your phone or computer must be on the **same network** as the computer
 running LAN Chat. Only join trusted rooms. Display names are self-selected. Compare device codes before sharing private information.
 
-> This guide follows the source build on `main`. The published 0.13.0 release has the earlier layout. On 0.13.0 the host must set `LINK_PREVIEWS=off` to disable automatic site requests.
+> This guide follows version 0.14.0. 0.13.0 has the earlier layout. On 0.13.0 the host must set `LINK_PREVIEWS=off` to disable automatic site requests.
 
 Narrow screens put games, polls, developer tools and draft improvement under **+ (More actions)** when available.
 A refused send keeps your draft. If the waiting list is full, reconnect before sending again.

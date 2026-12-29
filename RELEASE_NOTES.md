@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.14.0](#0140) | 29 Dec 2026 | Prepared, not published. New workspace, rejoin PIN, signed messages, encrypted storage and app lock |
 | [0.13.0](#0130) | 22 Dec 2026 | Released, on GitHub and npm. Reply, reactions, notes search, dice and coin |
 | [0.12.0](#0120) | 22 Dec 2026 | Released, on GitHub and npm. Games, polls, notes and pinned chats |
 | [0.11.3](#0113) | 21 Dec 2026 | Released. Install with npm (package `lanchat-wifi`); a README with a demo and an animated picture |
@@ -26,14 +27,17 @@ commit renames that heading to the version. The published downloads are on
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
 
-## Not yet released
+## 0.14.0
 
-The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE.md) follow `main`. The published npm package remains on 0.13.0. Reload all browser clients after updating the host.
+Signaling protocol 4 (was 3) and chat data schema 8 (was 6). The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE.md) show this version.
+
+**Before upgrading from 0.13.0:** back up `data/`, and have people export any chat they cannot lose. Then replace the program, restart it and have everyone reload. Each person chooses a PIN on their first join, and what their browser has stored is converted the first time it opens. **There is no going back:** 0.13.0 cannot open the converted storage, and an older server drops the saved PINs.
 
 - **A PIN to join from another browser.** Everyone chooses a 6-digit PIN the first time they join. With your name and PIN, another browser gets your seat, even where the server allows one session per IP. Knowing someone's name or profile id no longer lets anyone act as them. The admin can reset a forgotten name. See [your PIN](docs/USER_GUIDE.md#your-pin) and [what it does not protect](SECURITY.md#who-is-joining-device-keys-and-the-rejoin-pin).
-- **Signaling protocol 4.** Reload every browser after updating. Each person chooses a PIN on their first join. There is no server-only rollback from this version, and an older server drops the saved PINs.
+- **One person per IP is now off by default** (on in 0.13.0), so people behind one address, or two browsers on one computer, can each join under their own name. To keep the old limit, start the server, or run `lanchat service install` again, with `ONE_USER_PER_IP=on`.
+- **Verify a device.** In **People → Verify device**, compare the codes with the other person. Direct and group messages are signed, and a shield marks those from a device you verified. See [what a shield does not tell you](SECURITY.md#device-verification-from-0140).
 - **App lock.** Settings → App lock asks for a passphrase before your chats, files and notes open in this browser. It locks after 15 minutes without use, when you press **Lock now**, and when the page is closed. A forgotten passphrase cannot be recovered. See [what it does not protect](SECURITY.md#what-this-does-not-protect).
-- **Stored files, statuses, stickers and notes are now encrypted** in the browser, as messages already were. Existing ones are converted the first time the new version opens. This cannot be undone: older versions cannot open the converted data.
+- **Stored messages, files, statuses, stickers and notes are now encrypted** in the browser. Existing ones are converted the first time the new version opens. This cannot be undone: older versions cannot open the converted data.
 - **Exports are encrypted with a passphrase** unless you choose **Save without encryption**. Import accepts both kinds. Notes can now be imported as well as exported.
 - `pnpm check:hostname` checks a trusted hostname and its certificate before you send people to it.
 - Stalled chats retry when you return to the tab or regain network access. You can also use **People → Retry connection** without reloading the room or interrupting working links.
@@ -47,9 +51,6 @@ The [workspace gallery](README.md#a-look-at-it) and [user guide](docs/USER_GUIDE
 - **Help when someone cannot be reached.** If a direct link has not opened after 20 seconds, People now says who it
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.
-- Your own name is no longer listed as an offline person after you join from another browser.
-- **Messages no longer stop between two people after a reconnection.** Now and then a new link opened but never
-  finished checking the other device, so those two missed each other's messages until one reloaded.
 
 **Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#current-source-build) include a 32-minute recovery run and a 500 MB transfer. The [device pilot](docs/PILOT_SCRIPT.md) remains open.
 
