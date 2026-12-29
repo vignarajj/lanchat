@@ -48,7 +48,7 @@ npm install -g lanchat-wifi
 lanchat service install
 ```
 
-**Skip certificate installation on phones and computers.** The updated source supports a hostname such as `https://chat.example.com:8443` with a trusted certificate and local DNS. [Set up a hostname](docs/INSTALL.md#trusted-hostname). The default IP setup below uses a local authority.
+**Skip certificate installation on phones and computers.** From 0.14.0, LAN Chat supports a hostname such as `https://chat.example.com:8443` with a trusted certificate and local DNS. [Set up a hostname](docs/INSTALL.md#trusted-hostname). The default IP setup below uses a local authority.
 
 <details>
 <summary><strong>IP mode only · Install the local certificate once per device</strong></summary>
@@ -115,17 +115,17 @@ The host manages rooms and introduces browsers. Messages and files travel direct
 
 Use LAN Chat with people you trust. A room code controls entry. Anyone can choose an available name, so compare device codes independently. Confirm recipients before sharing sensitive files. Keep the server off the public internet. See [known limits](SECURITY.md).
 
-The [24 December 2026 run](https://github.com/vignarajj/lanchat/actions/runs/51539576238) tested [360fa4f](https://github.com/vignarajj/lanchat/commit/360fa4fd650c9cf91d2017bc7583a322f555accb) with synthetic accounts.
+Version 0.14.0 was checked on one Mac on 29 December 2026 with synthetic accounts.
 
 | Check | Result |
 | --- | --- |
-| Automated checks | 861 unit and server tests, 18 UI tests, 5 recovery report tests and 13 backup checks passed. |
-| Browser sessions | All 29 Chrome scenarios passed. A browser rejoined the server within 15 seconds on each of three simulated outages. Workspace checks included keyboard search, draft retention and a 320 px layout. |
-| Recovery | Ten clients in two groups retained all 384 messages with matching IDs and text across three server restarts and eight reloads in 32 minutes. Median page heap rose from 6.8 to 13.3 MiB, close to the 13.6 MiB test limit. |
+| Automated checks | 944 unit and server tests, 22 UI tests, 5 recovery report tests and 13 backup checks passed. |
+| Browser sessions | All 34 Chrome scenarios passed. Workspace checks included keyboard search, draft retention and a small phone screen. |
+| Recovery | Ten clients in two groups retained all 384 messages with matching IDs and text across 3 server restarts and 8 reloads in 32 minutes. Median page heap rose from 7.3 to 14.1 MiB; the test limit was 14.6 MiB. |
 | Files | Two desktop profiles on one host transferred 500 MB. The saved file matched the source SHA-256. Interrupted transfers restart from zero. |
-| Installation | Clean npm installation, Linux service recovery and upgrade and rollback with 0.13.0 passed. Three browser profiles kept their history. |
+| Installation | Clean npm installation and upgrade from 0.13.0 passed. Three browser profiles kept their history. |
 
-**Where testing stops** · The 100-member test uses simulated connections. Phone images use emulated viewports. The [device pilot](docs/PILOT_SCRIPT.md) still covers real Wi-Fi interruptions, phone sleep, QR joining, cross-device transfers and a physical host reboot. See the [launch checklist](docs/LAUNCH_CHECKLIST.md).
+**Where testing stops** · The 100-member test uses simulated connections. Phone images use emulated viewports. 0.14.0 has not been tried on real phones. The [device pilot](docs/PILOT_SCRIPT.md), not yet run for it, covers real Wi-Fi interruptions, phone sleep, QR joining, cross-device transfers and a physical host reboot. See the [launch checklist](docs/LAUNCH_CHECKLIST.md).
 
 See [release evidence](docs/RELEASE_READINESS.md), [troubleshooting](docs/TROUBLESHOOTING.md) and [how to report a device result](CONTRIBUTING.md).
 
@@ -383,7 +383,7 @@ upgrade/rollback and known limits.
   numbers. Everything else stays download-only. All previewing happens in
   the browser, and the pdf.js decoders, fonts and CMaps are served by this
   server under `/pdfjs/`.
-- The first link gets a local card. Rich previews default to off on `main`.
+- The first link gets a local card. Rich previews default to off from 0.14.0.
   If the host sets `LINK_PREVIEWS=on`, the sender can press **Get link preview** to share
   the URL, including its query, with the server and site. Receiving a card makes no site request.
   On v0.13.0 set `LINK_PREVIEWS=off` to disable automatic website fetching.

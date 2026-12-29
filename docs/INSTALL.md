@@ -112,7 +112,7 @@ open instead: `bash scripts/run-server.sh`.
 
 ### Trying it alone
 
-Use two browser profiles with distinct names. The updated source allows them to share an IP by default. Set `ONE_USER_PER_IP=on` only if every participant has a distinct address. Older installations can set `ONE_USER_PER_IP=off` explicitly.
+Use two browser profiles with distinct names. From 0.14.0 they can share an IP by default. Set `ONE_USER_PER_IP=on` only if every participant has a distinct address. Older installations can set `ONE_USER_PER_IP=off` explicitly.
 
 Before upgrading, read the [storage and rollback instructions](OPERATOR_RUNBOOK.md#5-upgrade-and-rollback).
 

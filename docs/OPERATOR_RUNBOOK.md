@@ -49,7 +49,7 @@ Environment overrides:
 | `LANCHAT_VERSION` | bundle version | Reported by `/health` |
 | `LINK_PREVIEWS` | `off` | Set `on` to allow explicit preview requests. On 0.13.0 and older set `off` explicitly. |
 | `AI_ORIGINS` | empty (off) | Comma-separated model origins that people may call from their own browser for AI assist (0.7), for example `http://localhost:11434,https://api.example.com`. Empty leaves the Content-Security-Policy exactly as it was. Each entry is appended to `connect-src`. See "AI assist origins" below |
-| `LANCHAT_HOSTNAME` | unset | [Trusted hostname](INSTALL.md#trusted-hostname) for the updated source. Use a DNS name without scheme or port. Supply the full chain and key in a separate `CERT_DIR`. Use the issuer for renewal. |
+| `LANCHAT_HOSTNAME` | unset | [Trusted hostname](INSTALL.md#trusted-hostname) (0.14.0 and newer). Use a DNS name without scheme or port. Supply the full chain and key in a separate `CERT_DIR`. Use the issuer for renewal. |
 | `ONE_USER_PER_IP` | `off` | Set to `on` to restrict each IP to one profile per room. Shared addresses can represent multiple people. The same profile can reconnect. |
 | `ROOM_DISCOVERY` | `on` | `off` turns the nearby-rooms list and join requests off: nobody can list a room, ask for the list or ask to join. The admin must opt each room in even when it is on |
 

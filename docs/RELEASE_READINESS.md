@@ -1,6 +1,31 @@
 # LAN Chat release readiness
 
-## Next source build: encrypted storage, app lock, encrypted exports
+## 0.14.0 candidate
+
+Date: 29 December 2026 · **Prepared, not published. The real-device pilot was not run: the owner chose to skip it.**
+
+Checked on one Mac, on commit `819ae51` and the package built from it (SHA-256 `c09216e048cbfbf8eb7f06a2df942e4ab0e2827f2db0726fb80511ed60f2df02`). That commit is on the local `release/0.14` branch; CI has not run on it.
+
+| Evidence | Result |
+| --- | --- |
+| Unit, server and UI tests, types | 944 unit and server, 22 UI and 5 report tests passed. No type or Svelte errors. |
+| Dependencies and reports | `pnpm audit` found nothing. Network audit, license report and 13 backup checks passed. |
+| Browser checks | All 34 Chrome scenarios and 13 workspace checks passed. |
+| Installation | Clean npm install of the package passed. |
+| Upgrade from 0.13.0 | Three profiles kept their direct and group history. There is no server-only rollback from protocol 4. |
+| Recovery run | Packaged server, ten people, 32 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.3 to 14.1 MiB, limit 14.6 (`results/soak-0.14.0.json`). |
+| 500 MB file | The saved copy matched the original SHA-256, on one host. |
+| By hand in ego lite and a second browser | Admin and room, join with PIN, device codes, direct and group messages, a 3 MB file compared byte for byte, a poll, app lock with a wrong passphrase, the PIN from another browser, server stopped and started, note from a message, encrypted export, a 360 px screen. All worked. At 360 px the header cuts "LAN Chat" short. |
+
+**Not tried**
+
+- **The [pilot on real phones](PILOT_SCRIPT.md): skipped.** 0.14.0 has not run on any real phone or on a second computer.
+- Safari, Firefox, iPad and a screen reader on this candidate.
+- Linux service recovery on this candidate (CI runs it on push), a server computer rebooting.
+- The three-hour recovery run (CI runs it on a `release/**` push).
+- An [outside security review](SECURITY_REVIEW_BRIEF.md), and a trusted hostname with a real domain and public certificate.
+
+## Encrypted storage, app lock and encrypted exports (25 December 2026)
 
 Checked on 25 December 2026 on one Mac, on [e1f2db0](https://github.com/vignarajj/lanchat/commit/e1f2db0) and the package built from it (SHA-256 `a3247b034be7ac1fb474e0a380934354d45a10a913b6601c49b285d1e8eef687`). CI results are on [pull request 4](https://github.com/vignarajj/lanchat/pull/4). Repeat the launch checklist on the build you select.
 

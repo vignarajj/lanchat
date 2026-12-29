@@ -52,7 +52,9 @@ Signaling protocol 4 (was 3) and chat data schema 8 (was 6). The [workspace gall
   is, which side the cause is more likely on, and what to try: restart the browser, allow it to use the local
   network, turn off a VPN. Before, it said "Connecting…" with no end.
 
-**Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#current-source-build) include a 32-minute recovery run and a 500 MB transfer. The [device pilot](docs/PILOT_SCRIPT.md) remains open.
+**Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#0140-candidate) include a 32-minute recovery run and a 500 MB transfer.
+
+**Not tried:** this version on real phones or a second computer (the [device pilot](docs/PILOT_SCRIPT.md) was skipped), Safari, Firefox, iPad, a screen reader, or a trusted hostname with a real domain. No outside security review.
 
 ## 0.13.0
 
