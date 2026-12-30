@@ -4,7 +4,7 @@
 
 Date: 29 December 2026 · **Prepared, not published. The real-device pilot was not run: the owner chose to skip it.**
 
-Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `78936fed78d49d3244bd7e0297ce04cf0cdf83127585c79effa89475b2f3815b`). That commit is on the local `release/0.14` branch; CI has not run on it.
+Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `78936fed78d49d3244bd7e0297ce04cf0cdf83127585c79effa89475b2f3815b`). That code is on `main`; CI's results are below.
 
 | Evidence | Result |
 | --- | --- |
@@ -16,6 +16,16 @@ Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `
 | Mac service | `lanchat service install` over a running service left it up in 6 of 6 tries. The service rehearsal passed 8 of 8. |
 | Recovery run | Packaged server, ten people, 32 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.2 to 14.2 MiB, limit 14.4 (`results/soak-0.14.0-d0d791d.json`). |
 | 500 MB file | The saved copy matched the original SHA-256, on one host. |
+
+Checked by CI on [44a7df5](https://github.com/vignarajj/lanchat/commit/44a7df5b663b725ce212676da5f4a11435a7734d), which adds only these notes and recovery reports to `d0d791d`. CI builds its own candidate from the commit; the tarball above was not the thing tested.
+
+| Evidence | Result |
+| --- | --- |
+| [CI on the push to `main`](https://github.com/vignarajj/lanchat/actions/runs/52526606206), 29 December | All five jobs passed: tests, browser checks, Linux service recovery, workspace, and a 5-minute recovery run. |
+| [Three-hour CI run](https://github.com/vignarajj/lanchat/actions/runs/52676416614), 30 December: recovery and 500 MB | Passed. 180 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.1 to 13.9 MiB, limit 14.2. The saved 500 MB copy matched. |
+| The same run: browser checks | **35 of 36, so the run is marked failed.** `one-device` failed: its join step looked for the PIN fields before a slow machine had finished starting the app. The app showed the right screen. The step now waits (`e2e/lib.mjs`); all 36 passed on the Mac with the change. |
+
+With Chrome slowed eight times on the Mac, the first Join was three times answered only after more than 10 seconds, once over 60, with no change on the button meanwhile. It did not recur in 94 further tries and the cause is not known.
 
 Checked on the first candidate (`819ae51`) and not repeated:
 
@@ -41,8 +51,8 @@ By script through the real screens, with the fixes below in place: the 101st off
 
 - **The [pilot on real phones](PILOT_SCRIPT.md): skipped.** 0.14.0 has not run on any real phone or on a second computer.
 - A real iPhone or iPad, the ordinary Firefox release, desktop Safari and a screen reader. Safari was tried only in the iOS Simulator, Firefox only as a test build. iOS offers a strong password on the PIN fields; no field setting tried stops it.
-- Linux service recovery on this candidate (CI runs it on push), a server computer rebooting.
-- The three-hour recovery run on `d0d791d` (CI runs it on a `release/**` push). The memory check in both recovery runs passed by 0.4 MiB or less, so it could fail narrowly on another machine.
+- A server computer rebooting.
+- A three-hour recovery run of the tarball above on the Mac. The memory check in the recovery runs passed by 0.4 MiB or less, so it could fail narrowly on another machine.
 - An [outside security review](SECURITY_REVIEW_BRIEF.md), and a trusted hostname with a real domain and public certificate.
 
 ## Encrypted storage, app lock and encrypted exports (25 December 2026)
