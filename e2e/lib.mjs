@@ -401,7 +401,11 @@ export async function joinRoom(p, code) {
   await p.until(`!!document.getElementById("nick")`, "join screen");
   await p.ev(`(() => { const e = document.getElementById("nick"); if (e && !e.value) { e.value = ${JSON.stringify(p.nick)}; e.dispatchEvent(new Event("input", { bubbles: true })); } })()`);
   await p.set("code", code);
+  // The button only says "Connecting…" once the app has got itself ready, which on a slow machine takes a
+  // second or more. Watch from before the press, or that quiet moment passes for an answer to the join.
+  await p.ev(`(() => { window.__tried = false; new MutationObserver((_, seen) => { if ([...document.querySelectorAll("button")].some((b) => /^(Connecting|Reconnecting)/.test(b.textContent.trim()))) { window.__tried = true; seen.disconnect(); } }).observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
   await p.press("Join room");
+  await p.until(`window.__tried || !!document.getElementById("pin-again") || !document.getElementById("code")`, "the join to start").catch(() => {});
   await sleep(600);
   await p.until(`![...document.querySelectorAll("button")].some((b) => /^(Connecting|Reconnecting)/.test(b.textContent.trim()))`, "an answer to the join");
   if (await p.ev(`!!document.getElementById("pin-again")`)) await choosePin(p);
