@@ -212,6 +212,7 @@ These Chrome captures show version 0.14.0 with sample conversations and an examp
 
 See the [release notes](RELEASE_NOTES.md), which say what to do before upgrading.
 
+- **0.14.1:** a named room is shown by its name, with the room code beside it.
 - **0.14.0:** a new workspace layout with search and colour palettes, a PIN to join from another browser, device
   verification and signed messages, encrypted storage with an optional app lock, and encrypted exports.
   The upgrade converts what each browser has stored and cannot be undone.

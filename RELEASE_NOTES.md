@@ -9,6 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
+| [0.14.1](#0141) | 31 Dec 2026 | Prepared, not published. A named room is shown by its name |
 | [0.14.0](#0140) | 31 Dec 2026 | Released on npm and tagged on GitHub. New workspace, rejoin PIN, signed messages, encrypted storage and app lock |
 | [0.13.0](#0130) | 22 Dec 2026 | Released, on GitHub and npm. Reply, reactions, notes search, dice and coin |
 | [0.12.0](#0120) | 22 Dec 2026 | Released, on GitHub and npm. Games, polls, notes and pinned chats |
@@ -26,6 +27,18 @@ commit renames that heading to the version. The published downloads are on
 | [0.6.0](#060) | 9 Dec 2026 | Tagged |
 | [0.5.0](#050) | 8 Dec 2026 | Tagged |
 | [0.4.0](#040) | 4 Dec 2026 | First pilot candidate |
+
+## 0.14.1
+
+No change to the signaling protocol (still 4), the chat data (schema 8) or the dependencies.
+
+- **The room's name is shown.** A named room is now called by its name in the chat list, the top bar, the welcome
+  screen, People and the invite dialog, with the code under or beside it. Before, only the code was shown. A room
+  with no name looks as before.
+
+**Upgrading:** replace the program, restart it and have everyone reload. Nothing stored is converted.
+
+**Not tried:** this on real phones.
 
 ## 0.14.0
 

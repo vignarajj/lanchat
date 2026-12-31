@@ -4,7 +4,7 @@
 # then let it renew an ending certificate by itself; then remove it. Uses its own name and port, so a real
 # service is untouched.
 #
-#   pnpm package && bash scripts/service-rehearsal.sh release/lanchat-0.14.0
+#   pnpm package && bash scripts/service-rehearsal.sh release/lanchat-0.14.1
 #
 # Needs a user session that can run services (a logged-in Mac, or Linux with systemd --user).
 
