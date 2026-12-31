@@ -66,7 +66,7 @@ Signaling protocol 4 (was 3) and chat data schema 8 (was 6). The [workspace gall
 - The licence texts of the included libraries ship in `THIRD_PARTY_NOTICES.txt`.
 - On an iPhone, iOS may offer a strong password on a PIN field. Tap × and type the PIN.
 
-**Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#0140-candidate) include a 32-minute recovery run and a 500 MB transfer.
+**Reliability checks** · The [automated suite](docs/LAUNCH_CHECKLIST.md#reliability-tests) exercises reconnects, offline queues, group recovery and interrupted file transfers. [Recorded results](docs/RELEASE_READINESS.md#published-release-0140) include a 32-minute recovery run and a 500 MB transfer.
 
 **Not tried:** this version on real phones or a second computer (the [device pilot](docs/PILOT_SCRIPT.md) was skipped; Safari ran only in the iOS Simulator and Firefox only as a test build), a real iPad, a screen reader, or a trusted hostname with a real domain. No outside security review.
 
