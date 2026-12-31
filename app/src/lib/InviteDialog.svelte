@@ -18,8 +18,9 @@
   import { brand } from "./brand.svelte.ts";
   import { moveUrl, type MoveSendState } from "./move.ts";
 
-  let { room, origin, serverUrl, onclose, move = null, onclearlocal }: {
+  let { room, roomName = null, origin, serverUrl, onclose, move = null, onclearlocal }: {
     room: string;
+    roomName?: string | null;
     /** Origin of this page; the invite link opens the same app. */
     origin: string;
     /** Signaling URL; the certificate is served from the same host. */
@@ -138,8 +139,9 @@
             open until it finishes.
           </p>
         {:else}
-          <h2 id="invite-title" class="text-lg font-semibold tracking-tight">Invite to {room}</h2>
+          <h2 id="invite-title" class="text-lg font-semibold tracking-tight">Invite to {roomName ?? room}</h2>
           <p class="mt-1 text-sm text-ink-dim">Scan with a phone camera on this network to open the room.</p>
+          {#if roomName}<p class="mt-1 text-sm">Room code <span class="font-mono font-semibold tracking-[0.18em]">{room}</span></p>{/if}
         {/if}
       </div>
       <button class="icon-btn size-8" aria-label="Close" onclick={onclose}>

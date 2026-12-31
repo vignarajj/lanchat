@@ -176,6 +176,7 @@
   <div class="card mt-5 flex items-center gap-4 bg-surface-1 p-4">
     <span class="chip size-12 max-sm:hidden"><Icon name="wifi" size={24} /></span>
     <span class="min-w-0 flex-1">
+      {#if roomState.name}<span class="block truncate text-base font-semibold" title={roomState.name}>{roomState.name}</span>{/if}
       <span class="block text-xs text-ink-dim">Invite people on this network with the room code</span>
       <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="font-mono text-2xl font-semibold tracking-[0.3em]">{room}</span>

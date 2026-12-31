@@ -57,6 +57,9 @@ await run("admin-page", async () => {
   check("which still has no Create or Admin, even for the signed-in admin", !/Create a room|Create room/.test(await first.body()) && !(await first.can("Admin")));
   await joinRoom(first, "ADM234");
   await first.has("Invite with QR code");
+  await first.has("Welcome to Test room");
+  const header = await first.ev(`document.querySelector(".workspace-list").innerText`);
+  check("the room is called by its name, with its code under it", header.includes("Test room") && header.includes("Code ADM234"));
   await first.press("Settings");
   await first.has("Save diagnostics");
   check("Settings has no Admin entry", !(await first.body()).includes("manage rooms"));

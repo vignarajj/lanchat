@@ -352,6 +352,9 @@
   const peerCount = $derived(Math.max(0, view.peers.length - 1));
   const roomAttendance = $derived(peerCount === 0 ? "Only you so far" : `${peerCount} ${peerCount === 1 ? "other person" : "other people"} here`);
 
+  /** What people call the room: its name when it has one, else its code. */
+  const roomTitle = $derived(view.roomState.name ?? view.room);
+
   type Tab = "chats" | "groups" | "people" | "files" | "notes" | "settings";
   const NAV: { id: Tab; label: string; icon: IconName }[] = [
     { id: "chats", label: "Chats", icon: "chats" },
@@ -479,7 +482,7 @@
 
   function askDeleteRoom(): void {
     confirm = {
-      title: `Delete room ${view.room}?`,
+      title: `Delete room ${roomTitle}?`,
       body: "Everyone is signed out of it and the code stops working. Chats and files stay on each person's device.",
       label: "Delete room",
       action: async () => session.deleteRoom(),
@@ -816,7 +819,7 @@
 
   function askLeave(): void {
     confirm = {
-      title: `Leave room ${view.room}?`,
+      title: `Leave room ${roomTitle}?`,
       body: "You can rejoin with the same code. Your chat history stays in this browser. Your groups carry on without you in the room.",
       label: "Leave room",
       action: leave,
@@ -1236,11 +1239,19 @@
     class="group flex min-w-0 items-center gap-2 rounded-full border border-line-strong py-1 pr-1.5 pl-3 text-xs transition hover:border-ink-faint hover:bg-surface-2"
     onclick={copyRoom}
     title="Copy room code"
-    aria-label={`Room ${view.room}, ${stateLabel[view.phase]}. Copy room code`}
+    aria-label={`Room ${view.roomState.name ? `${view.roomState.name}, code ${view.room}` : view.room}, ${stateLabel[view.phase]}. Copy room code`}
   >
     <span class="size-2 shrink-0 rounded-full {stateDot[view.phase]}"></span>
     {#if !compact}<span class="text-ink-dim">{stateLabel[view.phase]}</span>{/if}
-    <span class="font-mono font-semibold tracking-[0.18em]">{view.room}</span>
+    {#if view.roomState.name}
+      <!-- A phone's top bar is narrow, so the code goes under the name there instead of beside it. -->
+      <span class="flex min-w-0 {compact ? 'flex-col items-start leading-tight' : 'items-center gap-2'}">
+        <span class="{compact ? 'max-w-28' : 'max-w-40'} truncate font-semibold" title={view.roomState.name}>{view.roomState.name}</span>
+        <span class="font-mono tracking-[0.18em] text-ink-dim {compact ? 'text-[10px]' : ''}">{view.room}</span>
+      </span>
+    {:else}
+      <span class="font-mono font-semibold tracking-[0.18em]">{view.room}</span>
+    {/if}
     <span class="grid size-6 shrink-0 place-items-center {copied ? 'text-good' : 'text-ink-dim'}">
       <Icon name={copied ? "check" : "copy"} size={13} stroke={2} />
     </span>
@@ -1472,10 +1483,13 @@
                       <Icon name="qr" size={21} />
                     </button>
                   </div>
+                  {#if view.roomState.name}
+                    <p class="truncate pt-1 font-semibold" title={view.roomState.name}>{view.roomState.name}</p>
+                  {/if}
                   <div class="flex items-center gap-3">
-                    <button class="flex items-center gap-1.5 py-1 font-semibold tracking-wide" onclick={copyRoom}
+                    <button class="flex items-center gap-1.5 py-1 tracking-wide {view.roomState.name ? 'text-xs text-ink-dim' : 'font-semibold'}" onclick={copyRoom}
                       aria-label={`Copy room code ${view.room}`} title="Copy room code">
-                      {view.room}
+                      {view.roomState.name ? `Code ${view.room}` : view.room}
                       <Icon name={copied ? "check" : "copy"} size={13} />
                       {#if view.roomState.locked || view.roomState.passcode}
                         <span title={view.roomState.locked ? "Room locked" : "Passcode needed to join"}><Icon name="lock" size={14} /></span>
@@ -1578,7 +1592,7 @@
                 <div class="grid flex-1 place-items-center p-8 text-center">
                   <div class="max-w-xs animate-fade">
                     <span class="chip mx-auto size-16 rounded-2xl!"><Icon name="chats" size={30} /></span>
-                    <h2 class="mt-4 text-lg font-semibold tracking-tight">{chatList.length ? "Pick a conversation" : "Welcome to " + view.room}</h2>
+                    <h2 class="mt-4 text-lg font-semibold tracking-tight">{chatList.length ? "Pick a conversation" : "Welcome to " + roomTitle}</h2>
                     <p class="mt-1 text-sm text-ink-dim">
                       {peerCount === 0 ? "Invite someone on your Wi-Fi to start chatting." : "Start a direct message or create a group with people in this room."}
                     </p>
@@ -1586,7 +1600,7 @@
                       class="btn btn-primary mt-5"
                       onclick={() => peerCount ? selectTab("people") : (showInvite = true)}
                     >
-                      <Icon name={peerCount ? "people" : "qr"} size={16} /> {peerCount ? "People in " + view.room : "Invite someone"}
+                      <Icon name={peerCount ? "people" : "qr"} size={16} /> {peerCount ? "People in " + roomTitle : "Invite someone"}
                     </button>
                   </div>
                 </div>
@@ -1851,6 +1865,7 @@
   {#await screens.invite() then m}
     <m.default
       room={view.room}
+      roomName={view.roomState.name}
       origin={location.origin}
       serverUrl={session.serverUrl}
       onclose={() => (showInvite = false)}
@@ -1864,6 +1879,7 @@
   {#await screens.invite() then m}
     <m.default
       room={view.room}
+      roomName={view.roomState.name}
       origin={location.origin}
       serverUrl={session.serverUrl}
       move={{ secret: moveSecret, state: moveSend }}
