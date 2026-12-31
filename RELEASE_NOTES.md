@@ -43,6 +43,7 @@ Signaling protocol 4 (was 3) and chat data schema 8 (was 6). The [workspace gall
 - Stalled chats retry when you return to the tab or regain network access. You can also use **People → Retry connection** without reloading the room or interrupting working links.
 - A compact navigation rail, collapsible chat sections, a left-aligned timeline and conversation details make it easier to follow a busy room. Use Ctrl+K or ⌘K to search.
 - Under **Settings → Appearance**, choose a workspace palette, custom primary colour, message size, compact spacing and desktop previews. A live example shows the changes before you leave Settings.
+- The palettes are Iris (the default), Tide, Azure, Fern, Persimmon and Slate, and the light and dark backgrounds take a light tint from the one you pick. A palette saved by an earlier 0.14.0 build moves to its replacement; a primary colour you picked yourself stays.
 - A poll now keeps its question and choices when a send fails. The Send poll button waits for the first submission to finish before allowing a retry.
 - Link previews now require the host to set `LINK_PREVIEWS=on` and the sender to request a preview. Reload all clients after upgrading.
 - Disappearing messages no longer offer saving to notes, replies or reactions. New chat exports strip older reaction quotes. Existing notes and backups are unchanged.

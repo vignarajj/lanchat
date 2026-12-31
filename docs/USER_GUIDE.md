@@ -22,7 +22,7 @@ On a computer, the left rail switches between chats, groups, people, files, note
 
 In **Settings → Appearance**, choose light, dark or system mode. Pick a palette to set the sidebar and primary colour together. To change just the primary colour, use the picker or paste a six-digit hex value such as `#007C66`. Set message size, compact spacing and desktop sidebar previews independently. **Reset workspace** restores the palette and layout while keeping your light or dark mode. These choices stay in this browser.
 
-![Appearance settings with the Lagoon palette and larger messages](screenshots/appearance.png)
+![Appearance settings with the Tide palette and larger messages](screenshots/appearance.png)
 
 ## 1. Open the app
 

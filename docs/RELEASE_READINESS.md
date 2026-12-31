@@ -17,6 +17,8 @@ Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `
 | Recovery run | Packaged server, ten people, 32 minutes, 3 restarts, 8 reloads: nothing missing (256 and 128 messages), all 90 link ends open, page memory 7.2 to 14.2 MiB, limit 14.4 (`results/soak-0.14.0-d0d791d.json`). |
 | 500 MB file | The saved copy matched the original SHA-256, on one host. |
 
+**31 December, new colours.** The palettes and background tints changed after the checks above; the signaling protocol, the stored data and the server did not. On the Mac: 947 unit and server tests, 22 UI tests, the reliability set, types, all 36 Chrome scenarios and 13 workspace checks passed, and a clean install of the npm package passed. The upgrade rehearsal, the Mac service checks, the recovery runs and the 500 MB file were not repeated. The screenshots in the README and the user guide were retaken.
+
 Checked by CI on [44a7df5](https://github.com/vignarajj/lanchat/commit/44a7df5b663b725ce212676da5f4a11435a7734d), which adds only these notes and recovery reports to `d0d791d`. CI builds its own candidate from the commit; the tarball above was not the thing tested.
 
 | Evidence | Result |
