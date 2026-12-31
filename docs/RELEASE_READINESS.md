@@ -1,8 +1,8 @@
 # LAN Chat release readiness
 
-## 0.14.0 candidate
+## Published release 0.14.0
 
-Date: 29 December 2026 · **Prepared, not published. The real-device pilot was not run: the owner chose to skip it.**
+Date: 29 December 2026 · **Published to npm on 31 December 2026. The real-device pilot was not run: the owner chose to skip it.**
 
 Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `78936fed78d49d3244bd7e0297ce04cf0cdf83127585c79effa89475b2f3815b`). That code is on `main`; CI's results are below.
 
@@ -18,6 +18,8 @@ Checked on one Mac, on commit `d0d791d` and the package built from it (SHA-256 `
 | 500 MB file | The saved copy matched the original SHA-256, on one host. |
 
 **31 December, new colours.** The palettes and background tints changed after the checks above; the signaling protocol, the stored data and the server did not. On the Mac: 947 unit and server tests, 22 UI tests, the reliability set, types, all 36 Chrome scenarios and 13 workspace checks passed, and a clean install of the npm package passed. The upgrade rehearsal, the Mac service checks, the recovery runs and the 500 MB file were not repeated. The screenshots in the README and the user guide were retaken.
+
+The npm package was published from tag `v0.14.0` (`810ec84`). The registry checksum matches the built file, and `npx lanchat-wifi@0.14.0 --version` says 0.14.0. [CI on that commit](https://github.com/vignarajj/lanchat/actions/runs/52922483412) passed all five jobs.
 
 Checked by CI on [44a7df5](https://github.com/vignarajj/lanchat/commit/44a7df5b663b725ce212676da5f4a11435a7734d), which adds only these notes and recovery reports to `d0d791d`. CI builds its own candidate from the commit; the tarball above was not the thing tested.
 
@@ -92,9 +94,9 @@ The verify, service and recovery jobs used the same tarball with SHA-256 `4e8978
 
 **Release decision** · Keep public release approval separate from merging source. Follow the [launch checklist](LAUNCH_CHECKLIST.md) and [physical device pilot](PILOT_SCRIPT.md) on the selected release bundle. Phone suspension, actual Wi-Fi loss, host reboot and 100 physical devices remain unverified. The service assumes trusted participants.
 
-## Published release 0.13.0
+## Earlier release 0.13.0
 
-The remaining evidence and limitations describe the published release and earlier versions.
+The remaining evidence and limitations describe 0.13.0 and earlier versions.
 
 Date: 2026-12-22 · Verdict: **can be released without the real-device pilot. Not proven ready for production.**
 

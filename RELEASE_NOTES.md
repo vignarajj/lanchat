@@ -9,7 +9,7 @@ commit renames that heading to the version. The published downloads are on
 
 | Version | Date | State |
 | --- | --- | --- |
-| [0.14.0](#0140) | 29 Dec 2026 | Prepared, not published. New workspace, rejoin PIN, signed messages, encrypted storage and app lock |
+| [0.14.0](#0140) | 31 Dec 2026 | Released on npm and tagged on GitHub. New workspace, rejoin PIN, signed messages, encrypted storage and app lock |
 | [0.13.0](#0130) | 22 Dec 2026 | Released, on GitHub and npm. Reply, reactions, notes search, dice and coin |
 | [0.12.0](#0120) | 22 Dec 2026 | Released, on GitHub and npm. Games, polls, notes and pinned chats |
 | [0.11.3](#0113) | 21 Dec 2026 | Released. Install with npm (package `lanchat-wifi`); a README with a demo and an animated picture |
