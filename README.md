@@ -165,7 +165,7 @@ These Chrome captures show version 0.14.0 with sample conversations and an examp
 
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="Lagoon palette with a custom gold primary colour and compact spacing"></a><br><strong>Appearance and live preview</strong></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="Tide palette with a custom gold primary colour and compact spacing"></a><br><strong>Appearance and live preview</strong></td>
     <td width="50%" valign="top"><a href="docs/screenshots/chat-desktop.png"><img src="docs/screenshots/chat-desktop.png" alt="Two people reviewing a JavaScript function with Copy and Wrap controls"></a><br><strong>Direct chat and code</strong></td>
   </tr>
   <tr>

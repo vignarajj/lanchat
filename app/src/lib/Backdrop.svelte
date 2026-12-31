@@ -51,8 +51,8 @@
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
-    --mint: color-mix(in srgb, var(--primary), #49cfb1 40%);
-    --violet: color-mix(in srgb, var(--workspace-selection), #8873ed 70%);
+    --mint: color-mix(in srgb, var(--primary), var(--workspace-selection) 40%);
+    --violet: color-mix(in srgb, var(--workspace-selection), var(--primary) 55%);
     background:
       radial-gradient(ellipse 55% 82% at 4% 22%, color-mix(in srgb, var(--mint) 20%, transparent), transparent),
       radial-gradient(ellipse 54% 78% at 97% 78%, color-mix(in srgb, var(--violet) 21%, transparent), transparent);

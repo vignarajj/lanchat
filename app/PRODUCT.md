@@ -39,9 +39,10 @@ held in server memory and disappear when empty or when the server restarts.
 ## Brand Commitments
 
 - Name: LAN Chat.
-- Interface is black and white, in a light and a dark theme.
-- Colour only carries function: errors, warnings, success, system messages and
-  whether a person is online (green) or offline (orange).
+- A coloured sidebar and primary action from the palette each person picks
+  (Iris by default), with surfaces lightly tinted to match, in light and dark.
+- Red, orange and green keep their meaning: errors, warnings, success, system
+  messages and whether a person is online (green) or offline (orange).
   Photos, emoji, stickers and shared files keep their own colours.
 
 ## Product Principles

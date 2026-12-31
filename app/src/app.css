@@ -2,16 +2,16 @@
 
 /* Neutral reading surfaces with a configurable primary action and workspace palette. */
 @theme {
-  /* Neutral surfaces (dark). */
-  --color-surface-0: #000000;
-  --color-surface-1: #0a0a0a;
-  --color-surface-2: #161616;
-  --color-surface-3: #242424;
-  --color-line: #242424;
-  --color-line-strong: #3a3a3a;
-  --color-ink: #fafafa;
-  --color-ink-dim: #a6a6a6;
-  --color-ink-faint: #8c8c8c;
+  /* Surfaces (dark), tinted by the chosen palette. */
+  --color-surface-0: color-mix(in srgb, var(--workspace-base) 18%, #0e0e11);
+  --color-surface-1: color-mix(in srgb, var(--workspace-base) 20%, #141418);
+  --color-surface-2: color-mix(in srgb, var(--workspace-base) 22%, #1d1d22);
+  --color-surface-3: color-mix(in srgb, var(--workspace-base) 24%, #2a2a31);
+  --color-line: color-mix(in srgb, var(--workspace-base) 22%, #292930);
+  --color-line-strong: color-mix(in srgb, var(--workspace-base) 24%, #41414a);
+  --color-ink: #f4f3f8;
+  --color-ink-dim: #b0aebb;
+  --color-ink-faint: #9a98a6;
 
   /* Defaults before workspace preferences load. */
   --color-accent: #fafafa;
@@ -86,16 +86,16 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --color-surface-0: #ffffff;
-  --color-surface-1: #fafafa;
-  --color-surface-2: #f2f2f2;
-  --color-surface-3: #e7e7e7;
-  --color-line: #e4e4e4;
-  --color-line-strong: #cfcfcf;
-  --color-ink: #0a0a0a;
-  --color-ink-dim: #4f4f4f;
-  --color-ink-faint: #6b6b6b;
+  --color-surface-1: color-mix(in srgb, var(--workspace-base) 3%, #fbfbfc);
+  --color-surface-2: color-mix(in srgb, var(--workspace-base) 6%, #f5f5f7);
+  --color-surface-3: color-mix(in srgb, var(--workspace-base) 9%, #ececef);
+  --color-line: color-mix(in srgb, var(--workspace-base) 8%, #e7e7ea);
+  --color-line-strong: color-mix(in srgb, var(--workspace-base) 12%, #d4d4d9);
+  --color-ink: #17161f;
+  --color-ink-dim: #4f4d5c;
+  --color-ink-faint: #64626f;
 
-  --color-accent: #0a0a0a;
+  --color-accent: #17161f;
   --color-accent-ink: #ffffff;
 
   --color-bad: #b3261e;
@@ -679,11 +679,11 @@ body {
 
 /* Workspace colours are local to this browser. Message text always uses the reading theme. */
 :root {
-  --workspace-base: #392047;
-  --primary: #007c66;
+  --workspace-base: #262357;
+  --primary: #5646d8;
   --primary-ink: #fff;
   --message-size: 16px;
-  --workspace-selection: #e3c7f3;
+  --workspace-selection: #d9d4ff;
 }
 .lan-app {
   --color-accent: var(--primary);
@@ -699,7 +699,7 @@ body {
 .lan-app .person-tile { border-radius: 24%; }
 .lan-app .person-tile.initials {
   background: var(--avatar-tint);
-  color: #211d2b;
+  color: #1c1a29;
   border-color: transparent;
   font-weight: 700;
 }
@@ -711,10 +711,10 @@ body {
   --color-line: #ffffff20;
   --color-line-strong: #ffffff45;
   --color-ink: #fff;
-  --color-ink-dim: #e5dae9;
-  --color-ink-faint: #d6c9df;
+  --color-ink-dim: color-mix(in srgb, #fff 86%, var(--workspace-base));
+  --color-ink-faint: color-mix(in srgb, #fff 78%, var(--workspace-base));
   --color-accent: var(--workspace-selection);
-  --color-accent-ink: #24172c;
+  --color-accent-ink: color-mix(in srgb, var(--workspace-base) 70%, #000);
   --color-good: #61e89f;
   --color-bad: #ffb0b6;
   --color-warn: #f9d78a;
@@ -751,8 +751,8 @@ body {
 .workspace-list .field { background: var(--color-surface-2); }
 .workspace-list .count { border-radius: 0.375rem; }
 .workspace-list .conversation-row[aria-current] {
-  --color-ink: #23162c;
-  --color-ink-dim: #472f50;
+  --color-ink: color-mix(in srgb, var(--workspace-base) 70%, #000);
+  --color-ink-dim: var(--workspace-base);
   background: var(--workspace-selection);
   color: var(--color-ink);
 }
@@ -826,7 +826,7 @@ body {
 .chat-head > .icon-btn-danger:hover { color: var(--color-bad); }
 .composer [role="toolbar"] { border-radius: 0.75rem 0.75rem 0 0; background: var(--color-surface-1); }
 .composer:focus-within { border-color: var(--color-ink-dim); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
-.scrim.details-drawer { display: flex; justify-content: flex-end; background: rgb(12 6 24 / 35%); }
+.scrim.details-drawer { display: flex; justify-content: flex-end; background: color-mix(in srgb, color-mix(in srgb, var(--workspace-base), #000 70%) 40%, transparent); }
 .scrim.details-drawer > .dialog { height: 100%; max-height: 100%; border-radius: 0; overflow-y: auto; }
 [data-density="compact"] .timeline-entry:not(.continued) { margin-top: 0.45rem; }
 [data-density="compact"] .timeline-entry { padding-block: 0; }

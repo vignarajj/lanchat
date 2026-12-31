@@ -45,7 +45,7 @@ await run("workspace", async () => {
   await ana.press("Cancel");
   await ana.press("Settings");
   await ana.has("Your workspace");
-  await ana.press("Lagoon");
+  await ana.press("Tide");
   await ana.setByLabel("Primary colour hex", "112233");
   check("dark hex choice updates the picker and uses white text", await ana.ev(`
     document.querySelector("#primary-colour").value === "#112233" &&
@@ -67,7 +67,7 @@ await run("workspace", async () => {
   await ana.press("Clear search");
   check("custom colours and spacing survive reload", await ana.ev(`document.documentElement.dataset.density === "compact" &&
     getComputedStyle(document.querySelector(".message-copy")).fontSize === "18px" &&
-    getComputedStyle(document.querySelector(".workspace-list")).backgroundColor === "rgb(16, 61, 70)" &&
+    getComputedStyle(document.querySelector(".workspace-list")).backgroundColor === "rgb(15, 58, 66)" &&
     !document.querySelector(".workspace-list .row-preview").offsetParent`));
   check("theme changes preserve the unsent draft", await ana.ev(`document.querySelector('[aria-label="Message"]').textContent === "Can we meet at 11?"`));
   await ana.until('!document.querySelector(\'[aria-label="Send message"]\').disabled', "enabled send action");
@@ -78,7 +78,7 @@ await run("workspace", async () => {
   check(`custom primary and contrasting ink (${sendColours.join(", ")})`,
     sendColours[0] === "rgb(253, 204, 98)" && sendColours[1] === "rgb(0, 0, 0)");
   check("another person keeps their own settings", await ben.ev(`document.documentElement.dataset.density === "comfortable" &&
-    getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() === "#007c66"`));
+    getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() === "#5646d8"`));
   await ana.view(390, 844, "dark");
   check("phone opens a full-screen conversation", await ana.ev('!document.querySelector(".workspace-rail").offsetWidth && document.documentElement.scrollWidth <= innerWidth'));
   // A test browser is always told it may clear chats; that notice hides the chat in this picture.

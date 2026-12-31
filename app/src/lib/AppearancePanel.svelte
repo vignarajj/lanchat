@@ -73,7 +73,7 @@
         value={prefs.primary} oninput={(e) => choose({ primary: e.currentTarget.value })} />
     </div>
     {#if !validHex}
-      <p id="hex-hint" class="w-full text-sm text-bad" role="status">Use six hex digits, like #007C66. <button class="underline" onclick={() => (hex = prefs.primary)}>Undo</button></p>
+      <p id="hex-hint" class="w-full text-sm text-bad" role="status">Use six hex digits, like #5646D8. <button class="underline" onclick={() => (hex = prefs.primary)}>Undo</button></p>
     {/if}
   </div>
   <fieldset class="flex flex-wrap items-center justify-between gap-2">
@@ -103,7 +103,7 @@
 
 <style>
   .mini-sidebar { background: var(--workspace-base); }
-  .mini-selected { background: var(--workspace-selection); color: #201627; }
+  .mini-selected { background: var(--workspace-selection); color: color-mix(in srgb, var(--workspace-base) 70%, #000); }
   .snug { margin-top: 0.25rem; }
   .palette:hover { background: var(--color-surface-2); }
   .palette[aria-pressed="true"] { border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink); }

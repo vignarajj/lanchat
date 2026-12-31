@@ -1,13 +1,23 @@
 /** Presentation only. Never include these browser preferences in a profile or export. */
 export const APPEARANCE_KEY = "lanchat.appearance.v1";
 export const palettes = [
-  { name: "Mulberry", sidebar: "#392047", primary: "#007c66", selection: "#e3c7f3" },
-  { name: "Lagoon", sidebar: "#103d46", primary: "#007987", selection: "#ade7e3" },
-  { name: "Cobalt", sidebar: "#1e3157", primary: "#3456cb", selection: "#c4daff" },
-  { name: "Orchard", sidebar: "#223e32", primary: "#427421", selection: "#c9e9b4" },
-  { name: "Ember", sidebar: "#4b2530", primary: "#ba462e", selection: "#ffd0b6" },
-  { name: "Graphite", sidebar: "#2a2c34", primary: "#595d71", selection: "#dadeec" },
+  { name: "Iris", sidebar: "#262357", primary: "#5646d8", selection: "#d9d4ff" },
+  { name: "Tide", sidebar: "#0f3a42", primary: "#0d7580", selection: "#b5e6e4" },
+  { name: "Azure", sidebar: "#14315c", primary: "#1f62c9", selection: "#c6dcff" },
+  { name: "Fern", sidebar: "#1c3b2b", primary: "#2b7549", selection: "#c8e9cf" },
+  { name: "Persimmon", sidebar: "#4a2316", primary: "#b4471b", selection: "#ffd3bd" },
+  { name: "Slate", sidebar: "#262b38", primary: "#505d78", selection: "#dbe0ec" },
 ] as const;
+
+/** Palettes saved by earlier 0.14.0 builds: the one that replaced each, and the primary colour it had then. */
+const renamed: Record<string, { name: string; primary: string }> = {
+  Mulberry: { name: "Iris", primary: "#007c66" },
+  Lagoon: { name: "Tide", primary: "#007987" },
+  Cobalt: { name: "Azure", primary: "#3456cb" },
+  Orchard: { name: "Fern", primary: "#427421" },
+  Ember: { name: "Persimmon", primary: "#ba462e" },
+  Graphite: { name: "Slate", primary: "#595d71" },
+};
 
 export interface Appearance {
   palette: string;
@@ -24,10 +34,13 @@ export const defaults: Appearance = {
 
 export function cleanAppearance(value: unknown): Appearance {
   const raw = (typeof value === "object" && value !== null ? value : {}) as Partial<Appearance>;
-  const preset = palettes.find((p) => p.name === raw.palette) ?? palettes[0];
+  const old = typeof raw.palette === "string" && Object.hasOwn(renamed, raw.palette) ? renamed[raw.palette] : undefined;
+  const preset = palettes.find((p) => p.name === (old?.name ?? raw.palette)) ?? palettes[0];
+  const saved = typeof raw.primary === "string" && /^#[a-f0-9]{6}$/i.test(raw.primary) ? raw.primary.toLowerCase() : undefined;
   return {
     palette: preset.name,
-    primary: typeof raw.primary === "string" && /^#[a-f0-9]{6}$/i.test(raw.primary) ? raw.primary.toLowerCase() : preset.primary,
+    // An old palette's own colour moves with the palette; a colour the person picked stays.
+    primary: saved === undefined || saved === old?.primary ? preset.primary : saved,
     compact: raw.compact === true,
     previews: raw.previews !== false,
     motion: raw.motion !== false,

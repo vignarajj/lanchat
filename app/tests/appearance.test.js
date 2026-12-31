@@ -18,7 +18,7 @@ it("previews custom colours, spacing and size, then restores defaults", () => {
   vi.stubGlobal("localStorage", { getItem: (key) => memory.get(key), setItem: (key, value) => memory.set(key, value) });
   view = mount(AppearancePanel, { target: document.body });
   flushSync();
-  button("Lagoon").click();
+  button("Tide").click();
   flushSync();
   const input = document.querySelector("#primary-colour");
   input.value = "#ffffdd";
@@ -26,7 +26,7 @@ it("previews custom colours, spacing and size, then restores defaults", () => {
   button("18 px").click();
   document.querySelectorAll("input[type=checkbox]").forEach((box) => box.click());
   flushSync();
-  expect(loadAppearance()).toEqual({ palette: "Lagoon", primary: "#ffffdd", size: 18, previews: false, compact: true, motion: false });
+  expect(loadAppearance()).toEqual({ palette: "Tide", primary: "#ffffdd", size: 18, previews: false, compact: true, motion: false });
   expect(document.documentElement.style.getPropertyValue("--primary-ink")).toBe("#000000");
   expect(document.documentElement.dataset.motion).toBe("off");
   button("Reset workspace").click();
@@ -55,19 +55,19 @@ it("accepts pasted hex colours and leaves the last valid choice intact while edi
   button("Undo").click();
   flushSync();
   expect(input.value).toBe("#fcdb37");
-  button("Lagoon").click();
+  button("Tide").click();
   flushSync();
-  expect(input.value).toBe("#007987");
+  expect(input.value).toBe("#0d7580");
 });
 
 it("applies this session’s choice and warns when storage is blocked", () => {
   vi.stubGlobal("localStorage", { getItem: () => "{broken", setItem: () => { throw new Error("blocked"); } });
   view = mount(AppearancePanel, { target: document.body });
   flushSync();
-  button("Cobalt").click();
+  button("Azure").click();
   flushSync();
   expect(document.body.textContent).toContain("until you reload");
-  expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#3456cb");
+  expect(document.documentElement.style.getPropertyValue("--primary")).toBe("#1f62c9");
 });
 
 it("lists pins only once and folds a section without losing its unread count", () => {
